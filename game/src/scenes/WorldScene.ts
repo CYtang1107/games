@@ -7,6 +7,7 @@ import { session } from '../game/runtime';
 import { MONSTER_RESPAWN_MS, TILE } from '../game/tuning';
 import { HOME_MAP } from '../world/homeMap';
 import { parseMap, tileAt, type NamedPoint, type WorldMap } from '../world/map';
+import { animateWater, ART_TEXTURE } from './artTiles';
 import { ArenaScene } from './ArenaScene';
 import type { InputSnapshot } from './controls';
 
@@ -37,6 +38,8 @@ export class WorldScene extends ArenaScene {
     this.gateSprites = new Map();
     this.gateKey = '';
     this.setupArena(this.map, this.map.playerSpawn);
+    let phase = 0;
+    this.time.addEvent({ delay: 450, loop: true, callback: () => animateWater(this, (phase = (phase + 1) % 3)) });
     this.map.monsterSpawns.forEach((sp, i) => this.spawnMonster(sp, i % 2 === 0 ? 'slime' : 'wolf'));
     this.mineBar = this.add.graphics().setDepth(7);
     this.events.off('wake', this.onReturn, this);
@@ -212,7 +215,7 @@ export class WorldScene extends ArenaScene {
       const spent = !this.ores.available(node.id, now);
       const cover = this.depleted.get(node.id);
       if (spent && !cover) {
-        this.depleted.set(node.id, this.add.image((node.x + 0.5) * TILE, (node.y + 0.5) * TILE, 'depleted').setDepth(1));
+        this.depleted.set(node.id, this.add.image((node.x + 0.5) * TILE, (node.y + 0.5) * TILE, ART_TEXTURE, 'ore_spent').setDepth(1));
       } else if (!spent && cover) {
         cover.destroy();
         this.depleted.delete(node.id);

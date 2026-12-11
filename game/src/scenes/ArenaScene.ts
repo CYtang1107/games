@@ -9,7 +9,9 @@ import {
   ATTACK_RADIUS, ATTACK_REACH, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_SPEED,
   PERFECT_DODGE_MS, TILE,
 } from '../game/tuning';
-import { isSolid, SOLID_KINDS, TILE_KINDS, type Grid, type Point, type TileKind } from '../world/map';
+import { isSolid, SOLID_KINDS, TILE_KINDS, tileAt, type Grid, type Point, type TileKind } from '../world/map';
+import { artFor } from '../world/tileArt';
+import { ART_INDEX, ART_TEXTURE } from './artTiles';
 import { Controls, type InputSnapshot } from './controls';
 
 interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
@@ -27,6 +29,10 @@ export abstract class ArenaScene extends Phaser.Scene {
   grid!: Grid;
   player!: Player;
   layer!: Phaser.Tilemaps.TilemapLayer;
+  /** The visible tiles. `layer` (one index per tile kind) is hidden and only handles collision. */
+  artLayer!: Phaser.Tilemaps.TilemapLayer;
+  /** Bumped whenever a tile changes, so the map knows to repaint. */
+  mapVersion = 0;
   controls!: Controls;
   monsters!: Phaser.Physics.Arcade.Group;
   prompt = '';
@@ -56,11 +62,17 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.uiOpen = false;
     this.auras = [];
     this.traps = [];
-    const data = grid.tiles.map((row) => row.map((k) => TILE_KINDS.indexOf(k)));
-    const tilemap = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
-    const tileset = tilemap.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
-    this.layer = tilemap.createLayer(0, tileset, 0, 0)!;
+    // Collision uses one tile index per kind on a hidden layer; the art layer is what you see.
+    const kinds = grid.tiles.map((row) => row.map((k) => TILE_KINDS.indexOf(k)));
+    const kindMap = this.make.tilemap({ data: kinds, tileWidth: TILE, tileHeight: TILE });
+    const kindSet = kindMap.addTilesetImage('kinds', 'kinds', TILE, TILE, 0, 0)!;
+    this.layer = kindMap.createLayer(0, kindSet, 0, 0)!.setVisible(false);
     this.layer.setCollision([...SOLID_KINDS].map((k) => TILE_KINDS.indexOf(k)));
+    const art = grid.tiles.map((row, y) => row.map((_, x) => this.artIndex(x, y)));
+    const artMap = this.make.tilemap({ data: art, tileWidth: TILE, tileHeight: TILE });
+    const artSet = artMap.addTilesetImage(ART_TEXTURE, ART_TEXTURE, TILE, TILE, 0, 0)!;
+    this.artLayer = artMap.createLayer(0, artSet, 0, 0)!.setDepth(0);
+    this.mapVersion = 0;
 
     const w = grid.width * TILE;
     const h = grid.height * TILE;
@@ -130,6 +142,17 @@ export abstract class ArenaScene extends Phaser.Scene {
   protected setTile(x: number, y: number, kind: TileKind): void {
     this.grid.tiles[y]![x] = kind;
     this.layer.putTileAt(TILE_KINDS.indexOf(kind), x, y);
+    // A wall's face and water's foam depend on their neighbours, so repaint the 3×3 around the change.
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (tileAt(this.grid, x + dx, y + dy) !== null) this.artLayer.putTileAt(this.artIndex(x + dx, y + dy), x + dx, y + dy);
+      }
+    }
+    this.mapVersion++;
+  }
+
+  private artIndex(x: number, y: number): number {
+    return ART_INDEX.get(artFor(this.grid, x, y)) ?? 0;
   }
 
   protected liveMonsters(): Monster[] {

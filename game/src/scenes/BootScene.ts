@@ -4,6 +4,7 @@ import { session, setSession } from '../game/runtime';
 import { Session } from '../game/session';
 import { safeStore } from '../game/storage';
 import { VIEW_W } from '../game/tuning';
+import { bakeArtTiles } from './artTiles';
 import { makeTextures } from './textures';
 
 const TEXT = { fontFamily: 'monospace', fontSize: '10px', color: '#e8f5e0', resolution: 2 };
@@ -21,6 +22,7 @@ export class BootScene extends Phaser.Scene {
 
   create(): void {
     makeTextures(this);
+    bakeArtTiles(this);
     const { store, persistent } = safeStore();
     const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
     const boot = Session.boot(store, seed);

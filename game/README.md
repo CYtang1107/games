@@ -5,8 +5,7 @@ Design: `../docs/superpowers/specs/2026-12-11-skill-leveling-rpg-design.md`.
 
 ## Status
 
-Plan 1 (rules core) is done: all game rules live in `src/core` and `src/data`, with tests.
-Plan 2A adds the first playable slice in Phaser (`src/scenes`, `src/entities`, `src/game`, `src/world`).
+Plan 1 (rules core) and Plan 2 (the playable game: home region, gates, skills, tomes, save data) are done.
 
 ## Commands (run in this folder)
 
@@ -18,13 +17,16 @@ Plan 2A adds the first playable slice in Phaser (`src/scenes`, `src/entities`, `
 - `npm run test:watch` — re-run tests on save
 - `npm run typecheck` — TypeScript check
 
-## How to play (Plan 2A slice)
+## How to play
 
 - Move: WASD or arrow keys. Attack: Space or J. Dodge roll: Shift or K. Interact: E (hold E to mine).
-- System panel: Tab or I. Close panels: Esc.
-- On a touch screen: stick bottom left; ATK, ROLL, E and SYS buttons on the right.
-- Fish at the river, mine in the cave to the north-east, fight in the forest, smith at the anvil in the house.
-- The game saves every minute and when the page is hidden or closed.
+- Skills: keys 1�4 (or click / tap the boxes at the bottom). Choose which skill sits on which key in the System panel.
+- System panel: Tab or I. Close panels: Esc. Save data (copy, download, load) is in the System panel.
+- On a touch screen: stick bottom left; ATK, ROLL, E and SYS buttons on the right; tap a hotkey box to cast.
+- Fish at the river, mine in the cave to the north-east, fight in the forest, smith and work tomes at the anvil in the house.
+- Gates (purple portals) open each in-game day (20 minutes of play). Inside: beat the boss and step into its light to clear the gate, or take the blue portal home with your loot. Falling in a gate loses that gate's loot.
+- Reaching level 10 opens a trial gate (gold); clearing it ranks you up to D.
+- The game saves every minute, when you enter or leave a gate, and when the page is hidden or closed.
 
 ## How it fits together
 

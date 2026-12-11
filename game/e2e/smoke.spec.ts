@@ -19,6 +19,17 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   await page.waitForFunction(() => Boolean((globalThis as any).ascentGame?.scene.getScene('world')?.player));
   await page.locator('canvas').click();
 
+  // The world camera starts at 1.5x; - and = step it.
+  const zoom = () => inWorld(page, 'w.cameras.main.zoom');
+  await expect.poll(zoom).toBe(1.5);
+  await page.keyboard.press('Minus');
+  await expect.poll(zoom).toBe(1);
+  await page.keyboard.press('Equal');
+  await page.keyboard.press('Equal');
+  await expect.poll(zoom).toBe(2);
+  await page.keyboard.press('Minus');
+  await expect.poll(zoom).toBe(1.5);
+
   // The Kenney sheets loaded and the composed tile strip exists.
   expect(await inWorld(page, "['town', 'dungeon', 'art'].every((k) => w.textures.exists(k))")).toBe(true);
 
@@ -67,6 +78,32 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   expect(resumed).toBe(gateId);
   const visited = await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('dungeon').run.visited.length as number);
   expect(visited).toBeGreaterThan(0); // the explored room survived the reload
+
+  // Falling in the gate: the gate is lost, the death screen opens at home, and 1 wakes the player at the home shrine.
+  await page.evaluate(() => { (globalThis as any).ascentGame.scene.getScene('dungeon').player.hp = 0; });
+  await page.waitForFunction(() => {
+    const g = (globalThis as any).ascentGame;
+    return g.scene.isActive('world') && g.scene.getScene('world').dead === true;
+  }, undefined, { timeout: 5000 });
+  const gateAfter = await page.evaluate(async (url) => {
+    const rt = await import(/* @vite-ignore */ url);
+    return rt.session().core.state.world.activeGate;
+  }, RUNTIME);
+  expect(gateAfter).toBeNull();
+  await page.keyboard.press('1');
+  await page.waitForFunction(() => (globalThis as any).ascentGame.scene.getScene('world').dead === false);
+  expect(await inWorld(page, '[w.playerTile().x, w.playerTile().y, w.uiOpen, w.player.hp > 0]')).toEqual([11, 30, false, true]);
+
+  // Walk up to the Riverside shrine and attune with E.
+  await page.evaluate(() => { (globalThis as any).ascentGame.scene.getScene('world').player.setPosition(28.5 * 16, 15.5 * 16); });
+  await page.waitForTimeout(150);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(120);
+  await page.keyboard.up('e');
+  await expect.poll(() => page.evaluate(async (url) => {
+    const rt = await import(/* @vite-ignore */ url);
+    return rt.session().core.state.world.shrines as string[];
+  }, RUNTIME)).toContain('home:riverside');
   expect(failed).toEqual([]);
   expect(errors).toEqual([]);
 });

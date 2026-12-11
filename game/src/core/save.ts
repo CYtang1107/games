@@ -55,9 +55,11 @@ function looksLikeGameState(x: any): x is GameState {
 }
 
 const isNum = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x);
+const isCount = (x: unknown): boolean => isNum(x) && (x as number) >= 0;
+const isObj = (x: unknown): boolean => !!x && typeof x === 'object' && !Array.isArray(x);
 
 function checkNumbers(errors: string[], label: string, obj: unknown, keys: readonly string[]): void {
-  if (!obj || typeof obj !== 'object') {
+  if (!isObj(obj)) {
     errors.push(`${label} is missing.`);
     return;
   }
@@ -66,59 +68,126 @@ function checkNumbers(errors: string[], label: string, obj: unknown, keys: reado
   }
 }
 
+function checkEntries(errors: string[], label: string, list: unknown): boolean {
+  if (!Array.isArray(list)) {
+    errors.push(`${label} is not a list.`);
+    return false;
+  }
+  let good = true;
+  for (const e of list) {
+    if (!isObj(e) || typeof (e as { id?: unknown }).id !== 'string') {
+      errors.push(`${label} has an invalid entry.`);
+      good = false;
+    }
+  }
+  return good;
+}
+
 /**
- * Deep check of a loaded save against the game data. Returns a list of problems (empty = fine).
+ * Deep check of a loaded save against the game data. Never throws.
+ * errors = structural problems (the save must be rejected).
+ * warnings = stale content that was repaired in place (unknown affixes, bases, hotkeys, equipped ids).
  * Also repairs nextId in place if it would reuse an existing id.
  */
-export function validateState(s: GameState, data: GameData = DATA): string[] {
+export function validateState(s: GameState, data: GameData = DATA): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
-  checkNumbers(errors, 'player.stats', s.player.stats, STATS);
-  checkNumbers(errors, 'behaviour.tags', s.behaviour.tags, TAGS);
-  checkNumbers(errors, 'behaviour.thresholdsHit', s.behaviour.thresholdsHit, TAGS);
-  if (!s.player.masteries || typeof s.player.masteries !== 'object') {
-    errors.push('player.masteries is missing.');
-  } else {
-    for (const a of ACTIVITIES) {
-      checkNumbers(errors, `player.masteries.${a}`, s.player.masteries[a], ['level', 'xp']);
+  const warnings: string[] = [];
+  try {
+    checkNumbers(errors, 'player', s.player, ['xp', 'level', 'statPoints']);
+    for (const k of ['xp', 'level', 'statPoints'] as const) {
+      if (isNum(s.player[k]) && s.player[k] < 0) errors.push(`player.${k} is negative.`);
     }
-  }
-  if (!(RANKS as readonly string[]).includes(s.player.rank)) errors.push('player.rank is not a known rank.');
-  if (s.hotkeys.length !== BALANCE.hotkeySlots) errors.push(`hotkeys must have ${BALANCE.hotkeySlots} slots.`);
-  if (s.world.activeGate === undefined) errors.push('world.activeGate is missing.');
-  else if (s.world.activeGate !== null && typeof s.world.activeGate !== 'object') errors.push('world.activeGate is invalid.');
-
-  const gearIds = new Set(s.inventory.gear.map((g) => g.id));
-  for (const [slot, id] of Object.entries(s.equipped ?? {})) {
-    if (id !== null && !gearIds.has(id as string)) errors.push(`Equipped ${slot} points to missing gear.`);
-  }
-  const bases = new Set(data.gearBases.map((b) => b.id));
-  const affixes = new Set(data.affixes.map((a) => a.id));
-  for (const g of s.inventory.gear) {
-    if (!bases.has(g.baseId)) errors.push(`Gear ${g.id} has unknown base ${g.baseId}.`);
-    for (const r of g.affixes ?? []) {
-      if (!affixes.has(r.affixId)) errors.push(`Gear ${g.id} has unknown affix ${r.affixId}.`);
+    checkNumbers(errors, 'loot', s.loot, ['essence', 'pity']);
+    checkNumbers(errors, 'world', s.world, ['day']);
+    for (const [k, v] of [['nextId', s.nextId], ['rngState', s.rngState]] as const) {
+      if (!isCount(v)) errors.push(`${k} is not a valid number.`);
     }
-  }
-  for (const t of s.inventory.tomes) {
-    if (!affixes.has(t.affixId)) errors.push(`Tome ${t.id} has unknown affix ${t.affixId}.`);
-  }
+    for (const [label, obj, keys] of [
+      ['player.stats', s.player.stats, STATS], ['behaviour.tags', s.behaviour.tags, TAGS],
+      ['behaviour.thresholdsHit', s.behaviour.thresholdsHit, TAGS],
+    ] as const) checkNumbers(errors, label, obj, keys);
+    if (!isObj(s.player.masteries)) {
+      errors.push('player.masteries is missing.');
+    } else {
+      for (const a of ACTIVITIES) checkNumbers(errors, `player.masteries.${a}`, s.player.masteries[a], ['level', 'xp']);
+    }
+    if (!(RANKS as readonly string[]).includes(s.player.rank)) errors.push('player.rank is not a known rank.');
+    if (s.hotkeys.length !== BALANCE.hotkeySlots) errors.push(`hotkeys must have ${BALANCE.hotkeySlots} slots.`);
 
-  const ids: string[] = [
-    ...s.inventory.gear.map((g) => g.id),
-    ...s.inventory.tomes.map((t) => t.id),
-    ...s.world.gates.map((g) => g.id),
-  ];
-  const unique = new Set(ids);
-  if (unique.size !== ids.length) errors.push('Some gear, tome or gate ids are duplicated.');
+    const gate = s.world.activeGate;
+    let lootOk = false;
+    if (gate === undefined) errors.push('world.activeGate is missing.');
+    else if (gate !== null) {
+      if (!isObj(gate) || !isObj(gate.loot) || typeof gate.bossKilled !== 'boolean') {
+        errors.push('world.activeGate is invalid.');
+      } else {
+        lootOk = checkEntries(errors, 'activeGate.loot.gear', gate.loot.gear) && checkEntries(errors, 'activeGate.loot.tomes', gate.loot.tomes);
+      }
+    }
+    const listsOk = [
+      checkEntries(errors, 'inventory.gear', s.inventory.gear),
+      checkEntries(errors, 'inventory.tomes', s.inventory.tomes),
+      checkEntries(errors, 'world.gates', s.world.gates),
+      checkEntries(errors, 'skills', s.skills),
+    ].every(Boolean);
+    if (!listsOk || errors.length > 0) return { errors, warnings };
+    for (const g of s.inventory.gear) {
+      if (!Array.isArray(g.affixes) || g.affixes.some((r) => !isObj(r))) errors.push(`Gear ${g.id} has invalid affixes.`);
+    }
 
-  // Repair: never hand out an id that already exists. Loot held in the active gate counts too.
-  const loot = s.world.activeGate?.loot;
-  const all = [...ids, ...(loot ? [...loot.gear.map((g) => g.id), ...loot.tomes.map((t) => t.id)] : [])];
-  for (const id of all) {
-    const m = /(\d+)$/.exec(id);
-    if (m && Number(m[1]) >= s.nextId) s.nextId = Number(m[1]) + 1;
+    const ids: string[] = [
+      ...s.inventory.gear.map((g) => g.id), ...s.inventory.tomes.map((t) => t.id),
+      ...s.world.gates.map((g) => g.id), ...s.skills.map((k) => k.id),
+    ];
+    if (new Set(ids).size !== ids.length) errors.push('Some gear, tome, gate or skill ids are duplicated.');
+    if (errors.length > 0) return { errors, warnings };
+
+    // Repairs: stale content is dropped with a warning, never a rejection.
+    const bases = new Set(data.gearBases.map((b) => b.id));
+    const affixes = new Set(data.affixes.map((a) => a.id));
+    s.inventory.gear = s.inventory.gear.filter((g) => {
+      if (bases.has(g.baseId)) return true;
+      warnings.push(`Removed gear ${g.id}: unknown base ${g.baseId}.`);
+      return false;
+    });
+    for (const g of s.inventory.gear) {
+      g.affixes = g.affixes.filter((r) => {
+        if (affixes.has(r.affixId)) return true;
+        warnings.push(`Removed unknown affix ${r.affixId} from gear ${g.id}.`);
+        return false;
+      });
+    }
+    s.inventory.tomes = s.inventory.tomes.filter((t) => {
+      if (affixes.has(t.affixId)) return true;
+      warnings.push(`Removed tome ${t.id}: unknown affix ${t.affixId}.`);
+      return false;
+    });
+    const gearIds = new Set(s.inventory.gear.map((g) => g.id));
+    const equipped = (isObj(s.equipped) ? s.equipped : {}) as Record<string, string | null>;
+    for (const slot of Object.keys(equipped)) {
+      if (equipped[slot] !== null && !gearIds.has(equipped[slot]!)) {
+        warnings.push(`Unequipped ${slot}: gear ${String(equipped[slot])} no longer exists.`);
+        equipped[slot] = null;
+      }
+    }
+    const skillIds = new Set(s.skills.map((k) => k.id));
+    s.hotkeys = s.hotkeys.map((h, i) => {
+      if (h === null || skillIds.has(h)) return h;
+      warnings.push(`Cleared hotkey ${i + 1}: unknown skill ${String(h)}.`);
+      return null;
+    });
+
+    // Never hand out an id that already exists. Loot held in the active gate counts too.
+    const all = [...s.inventory.gear, ...s.inventory.tomes, ...s.world.gates, ...s.skills].map((x) => x.id);
+    if (lootOk) all.push(...s.world.activeGate!.loot.gear.map((g) => g.id), ...s.world.activeGate!.loot.tomes.map((t) => t.id));
+    for (const id of all) {
+      const m = /(\d+)$/.exec(id);
+      if (m && Number(m[1]) >= s.nextId) s.nextId = Number(m[1]) + 1;
+    }
+  } catch {
+    errors.push('Save file is invalid.');
   }
-  return errors;
+  return { errors, warnings };
 }
 
 export function exportSave(state: GameState): string {
@@ -140,15 +209,22 @@ export function importSave(text: string, migrations: Record<number, Migration> =
   } catch (e) {
     return fail((e as Error).message);
   }
-  if (!looksLikeGameState(migrated)) return fail('Save file is missing required fields.');
-  const problems = validateState(migrated, data);
-  if (problems.length > 0) return fail(`Save file is invalid: ${problems.join(' ')}`);
-  return ok(migrated);
+  try {
+    if (!looksLikeGameState(migrated)) return fail('Save file is missing required fields.');
+    const { errors, warnings } = validateState(migrated, data);
+    if (errors.length > 0) return fail(`Save file is invalid: ${errors.join(' ')}`);
+    return ok(migrated, warnings.map((message): Notice => ({ type: 'warning', message })));
+  } catch {
+    return fail('Save file is invalid.');
+  }
 }
 
 /** Writes to the slot that is not the latest, then points `latest` at it. */
 export function writeSave(store: SaveStore, state: GameState): void {
   const slot = store.getItem(SAVE_KEYS.latest) === SAVE_KEYS.a ? SAVE_KEYS.b : SAVE_KEYS.a;
+  // Never overwrite a save from a newer game version without keeping a copy.
+  const old = store.getItem(slot);
+  if (old !== null && store.getItem(SAVE_KEYS.newer) === null && isNewerSave(old)) store.setItem(SAVE_KEYS.newer, old);
   store.setItem(slot, exportSave(state));
   store.setItem(SAVE_KEYS.latest, slot);
 }
@@ -179,6 +255,7 @@ export function loadSave(store: SaveStore, migrations: Record<number, Migration>
 
   let firstProblem: 'missing' | 'damaged' | null = pointerMissing ? 'missing' : null;
   let keptCorrupt = false;
+  const problems: string[] = [];
   for (let i = 0; i < order.length; i++) {
     const key = order[i]!;
     const text = store.getItem(key);
@@ -195,14 +272,15 @@ export function loadSave(store: SaveStore, migrations: Record<number, Migration>
     }
     const r = importSave(text, migrations, data);
     if (r.ok) {
-      if (i === 0 && !pointerMissing) return { state: r.value, notices: [] };
+      if (i === 0 && !pointerMissing) return { state: r.value, notices: r.notices };
       store.setItem(SAVE_KEYS.latest, key);
       const why =
         firstProblem === 'missing'
           ? 'The latest save slot was missing, so the other save was loaded.'
           : 'Your latest save was damaged, so the previous save was loaded. The damaged copy was kept.';
-      return { state: r.value, notices: [{ type: 'warning', message: why }] };
+      return { state: r.value, notices: [{ type: 'warning', message: why }, ...r.notices] };
     }
+    problems.push(r.reason);
     if (!keptCorrupt) {
       store.setItem(SAVE_KEYS.corrupt, text);
       keptCorrupt = true;
@@ -212,7 +290,7 @@ export function loadSave(store: SaveStore, migrations: Record<number, Migration>
 
   return {
     state: null,
-    notices: [{ type: 'warning', message: 'No readable save was found. The damaged copy was kept; choose whether to start a new game.' }],
+    notices: [{ type: 'warning', message: 'No readable save was found. The damaged copy was kept; choose whether to start a new game.' + (problems.length > 0 ? ` Problems found: ${problems.join(' | ')}` : '') }],
   };
 }
 

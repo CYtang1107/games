@@ -46,6 +46,31 @@ describe('rollTomeRarity', () => {
   });
 });
 
+/** An Rng whose next() always returns the same value. */
+class FixedRng extends Rng {
+  constructor(private readonly value: number) {
+    super(1);
+  }
+  override next(): number {
+    return this.value;
+  }
+}
+
+describe('pity step', () => {
+  // Base Rare-or-better chance at Luck 0 is 0.15; 20 misses add 20 x 0.5pp = 0.10, giving 0.25.
+  it('lifts the Rare-or-better chance by 0.5 points per miss', () => {
+    const loot = { pity: 20 };
+    expect(HIGH_RARITIES).toContain(rollTomeRarity(loot, 0, new FixedRng(0.2)));
+    expect(loot.pity).toBe(0);
+  });
+
+  it('does not reach Rare-or-better at the same roll with no misses', () => {
+    const loot = { pity: 0 };
+    expect(HIGH_RARITIES).not.toContain(rollTomeRarity(loot, 0, new FixedRng(0.2)));
+    expect(loot.pity).toBe(1);
+  });
+});
+
 describe('pickAffixForRarity', () => {
   it('picks an affix of the rolled rarity', () => {
     expect(pickAffixForRarity(AFFIXES, 'epic', new Rng(1)).id).toBe('tempest');

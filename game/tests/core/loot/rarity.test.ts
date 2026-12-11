@@ -23,6 +23,16 @@ describe('rarityWeights', () => {
   });
 });
 
+describe('rarityWeights with non-finite Luck', () => {
+  it('treats NaN as no luck', () => {
+    expect(rarityWeights(NaN)).toEqual(rarityWeights(0));
+  });
+
+  it('treats Infinity as no luck', () => {
+    expect(rarityWeights(Infinity)).toEqual(rarityWeights(0));
+  });
+});
+
 describe('rollRarity', () => {
   it('matches the base odds over many rolls', () => {
     const rng = new Rng(11);

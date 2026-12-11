@@ -4,7 +4,7 @@ import { BootScene } from './scenes/BootScene';
 import { UIScene } from './scenes/UIScene';
 import { WorldScene } from './scenes/WorldScene';
 
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: VIEW_W,
@@ -16,3 +16,6 @@ new Phaser.Game({
   input: { activePointers: 3 },
   scene: [BootScene, WorldScene, UIScene],
 });
+
+// Dev builds only: lets play-tests inspect the running game from the browser console.
+if (import.meta.env.DEV) (globalThis as { ascentGame?: Phaser.Game }).ascentGame = game;

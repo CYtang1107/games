@@ -17,13 +17,14 @@ export const CRIT_MULT = 1.5;
 export const MONSTER_AGGRO = 90;       // px
 export const MONSTER_REACH = 20;       // px
 export const MONSTER_SPEED = 45;       // px per second
+export const REACT_MS = 600;           // a monster that spots you pauses this long before it chases
 export const TELEGRAPH_MS = 450;
 export const STRIKE_MS = 120;
 export const RECOVER_MS = 700;
 export const MONSTER_RESPAWN_MS = 30_000;
 
 export const BITE_MIN_MS = 1500;
-export const BITE_MAX_MS = 5000;
+export const BITE_MAX_MS = 11000;
 export const BITE_WINDOW_MS = 700;
 export const MINE_HOLD_MS = 1200;
 export const ORE_RESPAWN_MS = 45_000;

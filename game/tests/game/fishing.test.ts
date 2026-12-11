@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Fishing } from '../../src/game/fishing';
+import { BALANCE } from '../../src/data/balance';
 import { BITE_MAX_MS, BITE_MIN_MS, BITE_WINDOW_MS } from '../../src/game/tuning';
 
 describe('Fishing', () => {
@@ -16,6 +17,15 @@ describe('Fishing', () => {
     const f = new Fishing(() => 0.999);
     f.cast(0);
     expect(f.update(BITE_MAX_MS - 1)).toEqual({ kind: 'bite' });
+  });
+
+  it('can roll a wait long enough to count as patient', () => {
+    const f = new Fishing(() => 0.999);
+    f.cast(0);
+    f.update(BITE_MAX_MS - 1);
+    const out = f.reel(BITE_MAX_MS - 1);
+    expect(out.kind).toBe('caught');
+    if (out.kind === 'caught') expect(out.waitMs).toBeGreaterThanOrEqual(BALANCE.patientWaitMs);
   });
 
   it('misses when reeling too early or too late', () => {

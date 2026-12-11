@@ -1,10 +1,10 @@
-import { CRIT_MULT, MONSTER_AGGRO, MONSTER_REACH, RECOVER_MS, STRIKE_MS, TELEGRAPH_MS } from './tuning';
+import { CRIT_MULT, MONSTER_AGGRO, MONSTER_REACH, REACT_MS, RECOVER_MS, STRIKE_MS, TELEGRAPH_MS } from './tuning';
 
 export function damage(attack: number, defense: number, crit: boolean): number {
   return Math.max(1, Math.round(attack * (crit ? CRIT_MULT : 1) - defense * 0.5));
 }
 
-export type BrainState = 'idle' | 'chase' | 'telegraph' | 'strike' | 'recover';
+export type BrainState = 'idle' | 'alert' | 'chase' | 'telegraph' | 'strike' | 'recover';
 
 export interface Brain {
   state: BrainState;
@@ -21,6 +21,13 @@ export function stepBrain(b: Brain, distToPlayer: number, dtMs: number): { strik
   switch (b.state) {
     case 'idle':
       if (distToPlayer <= MONSTER_AGGRO) {
+        b.state = 'alert';
+        b.timer = REACT_MS;
+      }
+      return { strikes: false };
+    case 'alert':
+      if (distToPlayer > MONSTER_AGGRO * 1.5) b.state = 'idle';
+      else if (b.timer <= 0) {
         b.state = 'chase';
         b.noticed = true;
       }
@@ -55,6 +62,6 @@ export function stepBrain(b: Brain, distToPlayer: number, dtMs: number): { strik
 export function alert(b: Brain): boolean {
   const unaware = !b.noticed;
   b.noticed = true;
-  if (b.state === 'idle') b.state = 'chase';
+  if (b.state === 'idle' || b.state === 'alert') b.state = 'chase';
   return unaware;
 }

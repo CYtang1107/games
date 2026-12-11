@@ -4,6 +4,9 @@ import type { Notice, Result } from '../core/notices';
 import { loadSave, writeSave, type SaveStore } from '../core/save';
 import { AUTOSAVE_MS, DAY_MS } from './tuning';
 
+/** Where the day clock is kept between visits (outside the save, which is rules state only). */
+export const DAY_CLOCK_KEY = 'ascent.dayClock';
+
 export type BootResult =
   | { kind: 'ready'; session: Session }
   | { kind: 'choice'; notices: Notice[] };
@@ -96,11 +99,16 @@ export class Session {
     return Math.max(0, DAY_MS - this.dayElapsed);
   }
 
-  /** The home map's gate spawn ids. Opens today's gates at once if none are open. */
+  /**
+   * The home map's gate spawn ids. Restores the day clock; a brand-new game opens its first gates at once.
+   * A loaded game whose gates are used up waits for the next day, so reloading never rerolls gates.
+   */
   setGateSpawns(ids: string[]): void {
     this.spawnIds = [...ids];
+    const saved = Number(this.store.getItem(DAY_CLOCK_KEY));
+    if (Number.isFinite(saved) && saved > 0) this.dayElapsed = Math.min(saved, DAY_MS);
     const w = this.core.state.world;
-    if (!w.activeGate && !w.gates.some((g) => !g.trial)) this.newDay();
+    if (w.day === 1 && !w.activeGate && w.gates.length === 0) this.newDay();
   }
 
   /** End the day: GameCore replaces the ordinary gates (and opens a trial gate when one is due). */
@@ -119,6 +127,7 @@ export class Session {
     this.sinceSave = 0;
     try {
       writeSave(this.store, this.core.snapshot());
+      this.store.setItem(DAY_CLOCK_KEY, String(Math.round(this.dayElapsed)));
       return true;
     } catch {
       this.note('Could not save the game. Storage may be full.');

@@ -94,6 +94,29 @@ describe('Session', () => {
 describe('Session days and gates', () => {
   const spawns = ['gate_spawn1', 'gate_spawn2', 'gate_spawn3'];
 
+  it('does not open new gates on load when today\'s gates are used up', () => {
+    const store = memoryStore();
+    const s = new Session(GameCore.newGame(3), store);
+    s.setGateSpawns(spawns);
+    s.core.state.world.gates = [];
+    const day = s.core.state.world.day;
+    const again = new Session(new GameCore(s.core.snapshot()), store);
+    again.setGateSpawns(spawns);
+    expect(again.core.state.world.day).toBe(day);
+    expect(again.core.state.world.gates).toEqual([]);
+  });
+
+  it('keeps the day clock across a reload', () => {
+    const store = memoryStore();
+    const s = new Session(GameCore.newGame(3), store);
+    s.setGateSpawns(spawns);
+    s.update(DAY_MS / 2);
+    s.save();
+    const again = new Session(new GameCore(s.core.snapshot()), store);
+    again.setGateSpawns(spawns);
+    expect(again.nextDayInMs).toBe(DAY_MS / 2);
+  });
+
   it('opens the first gates once the map is known, and saves', () => {
     const store = memoryStore();
     const s = new Session(GameCore.newGame(3), store);

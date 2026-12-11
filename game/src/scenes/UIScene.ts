@@ -51,7 +51,7 @@ export class UIScene extends Phaser.Scene {
     this.status = this.add.text(8, 22, '', FONT);
     this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...FONT, color: '#ffb0b0' }).setOrigin(0.5, 0);
     this.promptText = this.add.text(VIEW_W / 2, VIEW_H - 40, '', { ...FONT, fontSize: '10px', color: '#ffe08a' }).setOrigin(0.5);
-    this.logText = this.add.text(8, VIEW_H - 92, '', { ...FONT, wordWrap: { width: 300 } }).setDepth(15);
+    this.logText = this.add.text(8, VIEW_H - 50, '', { ...FONT, wordWrap: { width: 300 } }).setOrigin(0, 1).setDepth(15);
     this.hotkeyText = [0, 1, 2, 3].map((i) => {
       const t = this.add.text(hkX(i) + 3, HK_Y + 2, '', FONT).setDepth(1);
       // Clicking or tapping a hotkey box casts it.
@@ -89,7 +89,8 @@ export class UIScene extends Phaser.Scene {
     this.log = this.log.filter((l) => time - l.at < LOG_LIFE_MS).slice(-LOG_LINES);
     // Over a panel the log shrinks to the last two lines on a dark backing, so refusals stay readable.
     const open = this.panel !== 'none';
-    this.logText.setPosition(8, open ? VIEW_H - 46 : VIEW_H - 92);
+    // Anchored at its bottom edge so long lines grow upward, never over the prompt or hotkeys.
+    this.logText.setPosition(8, open ? VIEW_H - 22 : VIEW_H - 50);
     this.logText.setBackgroundColor(open ? '#0c1424' : '');
     this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
 

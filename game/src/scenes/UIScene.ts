@@ -1,42 +1,70 @@
 import Phaser from 'phaser';
+import { freeSlots } from '../core/items/gear';
 import { xpToNext } from '../core/progression';
+import { exportSave, importSave } from '../core/save';
 import { STATS, type StatId } from '../core/types';
-import { materialName, noticeText } from '../game/noticeText';
-import { playScene, session } from '../game/runtime';
+import { BALANCE } from '../data/balance';
+import { materialName, noticeText, tomeLabel } from '../game/noticeText';
+import { playScene, session, type PlayScene } from '../game/runtime';
+import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
+import { restartWith } from './restart';
 
 const FONT = { fontFamily: 'monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 const LOG_LINES = 6;
 const LOG_LIFE_MS = 9000;
+const HK_W = 40;
+const HK_H = 14;
+const HK_Y = VIEW_H - 20;
+const hkX = (i: number) => VIEW_W / 2 - 2 * HK_W - 6 + i * (HK_W + 4);
 
 type Panel = 'none' | 'system' | 'anvil';
+type AnvilTab = 'craft' | 'tomes' | 'shop';
 
 export class UIScene extends Phaser.Scene {
   private bars!: Phaser.GameObjects.Graphics;
   private status!: Phaser.GameObjects.Text;
+  private bossText!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
   private logText!: Phaser.GameObjects.Text;
+  private hotkeyText: Phaser.GameObjects.Text[] = [];
   private log: { text: string; at: number }[] = [];
   private panel: Panel = 'none';
+  private anvilTab: AnvilTab = 'craft';
+  private selectedTome: string | null = null;
   private panelLayer!: Phaser.GameObjects.Container;
   private panelDirty = false;
+  private lastPlay: PlayScene | null = null;
 
   constructor() {
     super('ui');
   }
 
   create(): void {
+    this.log = [];
+    this.panel = 'none';
+    this.anvilTab = 'craft';
+    this.selectedTome = null;
+    this.lastPlay = null;
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', FONT);
+    this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...FONT, color: '#ffb0b0' }).setOrigin(0.5, 0);
     this.promptText = this.add.text(VIEW_W / 2, VIEW_H - 40, '', { ...FONT, fontSize: '10px', color: '#ffe08a' }).setOrigin(0.5);
     this.logText = this.add.text(8, VIEW_H - 92, '', { ...FONT, wordWrap: { width: 300 } }).setDepth(15);
+    this.hotkeyText = [0, 1, 2, 3].map((i) => {
+      const t = this.add.text(hkX(i) + 3, HK_Y + 2, '', FONT).setDepth(1);
+      // Clicking or tapping a hotkey box casts it.
+      this.add.zone(hkX(i), HK_Y, HK_W, HK_H).setOrigin(0).setInteractive({ useHandCursor: true })
+        .on('pointerdown', () => { if (this.panel === 'none') touch.skillPressed = i; });
+      return t;
+    });
     this.panelLayer = this.add.container(0, 0).setDepth(10);
 
     const kb = this.input.keyboard!;
     kb.addKey('TAB').on('down', () => this.toggle('system'));
     kb.addKey('I').on('down', () => this.toggle('system'));
-    kb.addKey('ESC').on('down', () => this.toggle('none'));
+    kb.addKey('ESC').on('down', () => { if (this.panel !== 'none') this.toggle(this.panel); });
     const openAnvil = () => this.toggle('anvil');
     this.game.events.on('openAnvil', openAnvil);
     this.events.once('shutdown', () => this.game.events.off('openAnvil', openAnvil));
@@ -46,7 +74,12 @@ export class UIScene extends Phaser.Scene {
 
   update(time: number): void {
     const play = playScene();
-    if (!play?.player) return; // the world scene has not finished create() yet
+    if (!play?.player) return;
+    if (play !== this.lastPlay) {
+      // Moving between home and a gate closes any open panel.
+      this.lastPlay = play;
+      if (this.panel !== 'none') this.toggle(this.panel);
+    }
     const s = session();
     for (const n of s.drain()) {
       const line = noticeText(n);
@@ -60,15 +93,31 @@ export class UIScene extends Phaser.Scene {
     this.logText.setBackgroundColor(open ? '#0c1424' : '');
     this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
 
-    const p = s.core.state.player;
+    const st = s.core.state;
+    const p = st.player;
     const hud = play.hud();
     this.bars.clear();
     this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xd04040);
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x7fd0ff);
-    this.status.setText(`Lv ${p.level}  Rank ${p.rank}  HP ${Math.ceil(hud.hp)}/${hud.maxHp}${p.statPoints > 0 ? '  +' + p.statPoints + ` points (${touch.active ? 'SYS' : 'Tab'})` : ''}`);
-    this.promptText.setText(this.panel === 'none' ? hud.prompt : '');
+    const where = st.world.activeGate ? 'In a gate' : `Day ${st.world.day}`;
+    const points = p.statPoints > 0 ? `  +${p.statPoints} points (${touch.active ? 'SYS' : 'Tab'})` : '';
+    this.status.setText(`Lv ${p.level}  Rank ${p.rank}  HP ${Math.ceil(hud.hp)}/${hud.maxHp}  ${where}${points}`);
 
-    if (this.panelDirty && this.panel !== 'none') this.drawPanel();
+    if (hud.boss) {
+      this.bar(VIEW_W / 2 - 80, 16, 160, 5, hud.boss.hp / hud.boss.maxHp, 0xc03030);
+      this.bossText.setText(hud.boss.name);
+    } else {
+      this.bossText.setText('');
+    }
+
+    hud.hotkeys.forEach((h, i) => {
+      this.bars.fillStyle(0x000000, 0.55).fillRect(hkX(i), HK_Y, HK_W, HK_H);
+      if (!h.empty) this.bars.fillStyle(0x7fd0ff, h.ready >= 1 ? 0.45 : 0.2).fillRect(hkX(i), HK_Y, HK_W * Phaser.Math.Clamp(h.ready, 0, 1), HK_H);
+      this.hotkeyText[i]!.setText(h.label).setColor(h.empty ? '#6a7a88' : '#e8f5e0');
+    });
+
+    this.promptText.setText(open ? '' : hud.prompt);
+    if (this.panelDirty && open) this.drawPanel();
     this.panelDirty = false;
     if (touch.systemPressed) {
       touch.systemPressed = false;
@@ -83,6 +132,7 @@ export class UIScene extends Phaser.Scene {
 
   private toggle(p: Panel): void {
     this.panel = this.panel === p ? 'none' : p;
+    if (this.panel !== 'anvil') this.selectedTome = null;
     const play = playScene();
     if (play) play.uiOpen = this.panel !== 'none';
     this.drawPanel();
@@ -91,11 +141,11 @@ export class UIScene extends Phaser.Scene {
   private drawPanel(): void {
     this.panelLayer.removeAll(true);
     if (this.panel === 'none') return;
-    const bg = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W - 40, VIEW_H - 40, 0x0c1424, 0.92).setStrokeStyle(1, 0x7fd0ff);
+    const bg = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W - 40, VIEW_H - 40, 0x0c1424, 0.94).setStrokeStyle(1, 0x7fd0ff);
     this.panelLayer.add(bg);
     if (this.panel === 'system') this.drawSystem();
     else this.drawAnvil();
-    this.panelLayer.add(this.button(VIEW_W - 60, 26, '[ Close ]', () => this.toggle('none')));
+    this.panelLayer.add(this.button(VIEW_W - 60, 26, '[ Close ]', () => this.toggle(this.panel)));
   }
 
   private text(x: number, y: number, s: string, color = '#e8f5e0'): Phaser.GameObjects.Text {
@@ -133,13 +183,24 @@ export class UIScene extends Phaser.Scene {
 
     const rx = 200;
     let ry = 44;
-    this.text(rx, 28, 'Skills', '#7fd0ff');
+    this.text(rx, 28, 'Skills (choose a hotkey)', '#7fd0ff');
     if (st.skills.length === 0) {
       this.text(rx, ry, 'None yet. Play your way.', '#8a9aa8');
       ry += 11;
     }
     for (const sk of st.skills.slice(0, 6)) {
-      this.text(rx, ry, `${sk.name} (Lv ${sk.level})`);
+      const slot = st.hotkeys.indexOf(sk.id);
+      this.text(rx, ry, `${sk.name.slice(0, 22)} Lv${sk.level}`, slot >= 0 ? '#e8f5e0' : '#a8b8c8');
+      for (let i = 0; i < BALANCE.hotkeySlots; i++) {
+        this.panelLayer.add(this.button(rx + 172 + i * 16, ry, i === slot ? `(${i + 1})` : `[${i + 1}]`, () => {
+          s.run(s.core.setHotkey(i, sk.id));
+          this.drawPanel();
+        }));
+      }
+      ry += 11;
+    }
+    if (st.skills.length > 6) {
+      this.text(rx, ry, `+${st.skills.length - 6} more`, '#8a9aa8');
       ry += 11;
     }
     ry += 8;
@@ -153,14 +214,49 @@ export class UIScene extends Phaser.Scene {
     ry += 6;
     const mats = Object.entries(st.inventory.materials).filter(([, q]) => q > 0);
     this.text(rx, ry, `Materials: ${mats.map(([id, q]) => `${materialName(id)} ${q}`).join(', ') || 'none'}`, '#c8d8c0').setWordWrapWidth(240);
-    this.text(28, VIEW_H - 72, `Tomes ${st.inventory.tomes.length}  Essence ${st.loot.essence}\nPity ${st.loot.pity}/40`, '#8a9aa8');
+    this.text(28, VIEW_H - 72, `Tomes ${st.inventory.tomes.length}  Essence ${st.loot.essence}\nPity ${st.loot.pity}/${BALANCE.pityLimit}`, '#8a9aa8');
+    this.panelLayer.add(this.button(VIEW_W - 110, VIEW_H - 62, '[ Save data ]', () => this.openSaveData()));
+  }
+
+  private openSaveData(): void {
+    const s = session();
+    const kb = this.game.input.keyboard;
+    // Phaser captures game keys (WASD, E, Space...) on the page; let the dialog's text boxes have them.
+    if (kb) kb.enabled = false;
+    openSaveDialog({
+      exportText: () => exportSave(s.core.snapshot()),
+      importText: (text) => {
+        const r = importSave(text);
+        if (!r.ok) return r.reason;
+        restartWith(this.game, r.value, r.notices);
+        return null;
+      },
+      onClose: () => { if (kb) kb.enabled = true; },
+    });
   }
 
   private drawAnvil(): void {
+    const st = session().core.state;
+    this.text(28, 28, `[ANVIL]  Smithing ${st.player.masteries.smithing.level}  Essence ${st.loot.essence}`, '#7fd0ff');
+    const tabs: [AnvilTab, string][] = [['craft', 'Craft'], ['tomes', 'Tomes'], ['shop', 'Essence shop']];
+    let tx = 28;
+    for (const [id, label] of tabs) {
+      this.panelLayer.add(this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => {
+        this.anvilTab = id;
+        this.selectedTome = null;
+        this.drawPanel();
+      }));
+      tx += (label.length + 4) * 5.5;
+    }
+    if (this.anvilTab === 'craft') this.drawCraft();
+    else if (this.anvilTab === 'tomes') this.drawTomes();
+    else this.drawShop();
+  }
+
+  private drawCraft(): void {
     const s = session();
     const st = s.core.state;
-    this.text(28, 28, `[ANVIL]  Smithing mastery ${st.player.masteries.smithing.level}`, '#7fd0ff');
-    let y = 46;
+    let y = 60;
     for (const r of s.core.data.recipes) {
       const base = s.core.data.gearBases.find((b) => b.id === r.gearBaseId);
       const need = Object.entries(r.materials).map(([id, q]) => `${materialName(id)} ${st.inventory.materials[id] ?? 0}/${q}`).join(', ');
@@ -168,10 +264,80 @@ export class UIScene extends Phaser.Scene {
       this.text(190, y, `${need}  (mastery ${r.masteryRequired})`, '#c8d8c0');
       y += 14;
     }
-    this.text(28, VIEW_H - 72, 'Tomes, combining and the Essence shop arrive in the next update.', '#8a9aa8');
   }
 
-  /** On-screen stick and buttons, only on touch screens. */
+  private drawTomes(): void {
+    const s = session();
+    const st = s.core.state;
+    const tomes = st.inventory.tomes;
+    this.text(28, 60, 'Your tomes (pick one)', '#7fd0ff');
+    if (tomes.length === 0) this.text(28, 72, 'None yet. Mining, fishing and\nmonsters sometimes drop them.', '#8a9aa8');
+    tomes.slice(0, 10).forEach((t, i) => {
+      const y = 72 + i * 11;
+      const sel = t.id === this.selectedTome;
+      this.panelLayer.add(this.button(28, y, `${sel ? '>' : ' '} ${tomeLabel(t)}`, () => {
+        this.selectedTome = sel ? null : t.id;
+        this.drawPanel();
+      }));
+      this.panelLayer.add(this.button(130, y, `[Salvage +${BALANCE.essencePerTier[t.tier - 1]}]`, () => {
+        const r = s.run(s.core.salvageTome(t.id));
+        if (r.ok) s.note(`Salvaged ${tomeLabel(t)} for ${r.value} Essence.`);
+        if (this.selectedTome === t.id) this.selectedTome = null;
+        this.drawPanel();
+      }));
+    });
+    if (tomes.length > 10) this.text(28, 72 + 110, `+${tomes.length - 10} more`, '#8a9aa8');
+
+    const sel = tomes.find((t) => t.id === this.selectedTome);
+    const rx = 240;
+    if (!sel) {
+      this.text(rx, 60, 'Pick a tome to apply\nor combine it.', '#8a9aa8');
+      return;
+    }
+    this.text(rx, 60, `${tomeLabel(sel)}: apply to`, '#7fd0ff');
+    const gear = st.inventory.gear.slice(0, 8);
+    if (gear.length === 0) this.text(rx, 72, 'No gear yet. Craft some first.', '#8a9aa8');
+    gear.forEach((g, i) => {
+      const used = g.affixes.length;
+      this.panelLayer.add(this.button(rx, 72 + i * 11, `[Apply] ${g.name} ${used}/${used + freeSlots(g)}`, () => {
+        const r = s.run(s.core.applyTome(g.id, sel.id));
+        if (r.ok) {
+          s.note(`${tomeLabel(sel)} applied to ${g.name}.`);
+          this.selectedTome = null;
+        }
+        this.drawPanel();
+      }));
+    });
+    const twin = tomes.find((t) => t.id !== sel.id && t.affixId === sel.affixId && t.tier === sel.tier);
+    const cy = 72 + Math.max(1, gear.length) * 11 + 8;
+    if (twin) {
+      this.panelLayer.add(this.button(rx, cy, `[Combine two ${tomeLabel(sel)}]`, () => {
+        const r = s.run(s.core.combineTomes(sel.id, twin.id));
+        if (r.ok) s.note(`Combined into ${tomeLabel(r.value)}.`);
+        this.selectedTome = r.ok ? r.value.id : null;
+        this.drawPanel();
+      }));
+    } else {
+      this.text(rx, cy, 'Combining needs two identical tomes.', '#8a9aa8');
+    }
+  }
+
+  private drawShop(): void {
+    const s = session();
+    const st = s.core.state;
+    this.text(28, 60, `A tier I tome costs ${BALANCE.essenceTomeCost} Essence. You have ${st.loot.essence}.`, '#7fd0ff');
+    s.core.data.affixes.forEach((a, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      this.panelLayer.add(this.button(28 + col * 210, 76 + row * 12, `[Buy] ${a.name} (${a.rarity})`, () => {
+        const r = s.run(s.core.buyTome(a.id));
+        if (r.ok) s.note(`Bought ${tomeLabel(r.value)}.`);
+        this.drawPanel();
+      }));
+    });
+  }
+
+  /** On-screen stick and buttons, only on touch screens. Hotkey boxes are tappable too. */
   private addTouchControls(): void {
     if (!this.sys.game.device.input.touch) return;
     touch.active = true;

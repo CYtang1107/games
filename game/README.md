@@ -18,6 +18,14 @@ Plan 2A adds the first playable slice in Phaser (`src/scenes`, `src/entities`, `
 - `npm run test:watch` — re-run tests on save
 - `npm run typecheck` — TypeScript check
 
+## How to play (Plan 2A slice)
+
+- Move: WASD or arrow keys. Attack: Space or J. Dodge roll: Shift or K. Interact: E (hold E to mine).
+- System panel: Tab or I. Close panels: Esc.
+- On a touch screen: stick bottom left; ATK, ROLL, E and SYS buttons on the right.
+- Fish at the river, mine in the cave to the north-east, fight in the forest, smith at the anvil in the house.
+- The game saves every minute and when the page is hidden or closed.
+
 ## How it fits together
 
 - `src/data/` — tables: affixes, gear, recipes, fish, ores, monsters, tag rules, skill parts,

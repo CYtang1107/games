@@ -24,9 +24,11 @@ import { emptyInventory, mergeInventory, newGameState, newId } from './state';
 import { assertValidData } from './validate';
 import {
   rankIndex,
-  type ActivityId, type GameState, type Gear, type GearSlot, type Inventory,
-  type Skill, type StatId, type TagId, type Tome, type TomeTier,
+  STATS, type ActivityId, type GameState, type Gear, type GearSlot, type Inventory,
+  type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
+
+const copyGear = (g: Gear): Gear => ({ ...g, affixes: g.affixes.map((a) => ({ ...a })) });
 
 export interface DerivedStats {
   maxHp: number;
@@ -81,10 +83,10 @@ export class GameCore {
       case 'FishCaught': notices.push(...this.onCatch('fishing', this.data.fish)); break;
       case 'OreMined': notices.push(...this.onCatch('mining', this.data.ores)); break;
       case 'SkillUsed': notices.push(...this.onSkillUsed(e.skillId)); break;
-      case 'GateEntered': this.s.world.activeGate = { gateId: e.gateId, loot: emptyInventory() }; break;
+      case 'GateEntered': this.s.world.activeGate = { gateId: e.gateId, loot: emptyInventory(), bossKilled: false, pityAtEntry: this.s.loot.pity }; break;
       case 'GateLeft': notices.push(...this.closeGate(true)); break;
       case 'GateCleared': notices.push(...this.onGateCleared()); break;
-      case 'GateFailed': notices.push(...this.closeGate(false)); break;
+      case 'GateFailed': notices.push(...this.onGateFailed()); break;
       default: break;
     }
     notices.push(...this.track(e, ctx));
@@ -99,25 +101,25 @@ export class GameCore {
     const activeId = w.activeGate?.gateId;
     w.gates = w.gates.filter((g) => g.trial || g.id === activeId);
     const used = new Set(w.gates.map((g) => g.spawnPointId));
-    const free = spawnPointIds.filter((id) => !used.has(id));
-    const fresh = rollDailyGates(this.s.player.rank, free, this.rng, () => newId(this.s, 'gate'));
+    const free = [...new Set(spawnPointIds)].filter((id) => !used.has(id));
+    const fresh: Gate[] = [];
 
-    if (canAttemptTrial(this.s.player) && !w.gates.some((g) => g.trial)) {
-      const left = free.filter((id) => !fresh.some((g) => g.spawnPointId === id));
-      if (left.length > 0) {
-        fresh.push({
-          id: newId(this.s, 'gate'),
-          rank: this.s.player.rank,
-          seed: this.rng.int(1, 2147483646),
-          spawnPointId: this.rng.pick(left),
-          trial: true,
-        });
-      }
+    if (canAttemptTrial(this.s.player) && !w.gates.some((g) => g.trial) && free.length > 0) {
+      const spawnPointId = this.rng.pick(free);
+      free.splice(free.indexOf(spawnPointId), 1);
+      fresh.push({
+        id: newId(this.s, 'gate'),
+        rank: this.s.player.rank,
+        seed: this.rng.int(1, 2147483646),
+        spawnPointId,
+        trial: true,
+      });
     }
+    fresh.push(...rollDailyGates(this.s.player.rank, free, this.rng, () => newId(this.s, 'gate')));
 
     w.gates.push(...fresh);
     this.sync();
-    return fresh.map((gate): Notice => ({ type: 'gateOpened', gate }));
+    return fresh.map((gate): Notice => ({ type: 'gateOpened', gate: { ...gate } }));
   }
 
   dungeonFor(gateId: string): Result<Dungeon> {
@@ -151,6 +153,7 @@ export class GameCore {
   }
 
   allocateStat(stat: StatId): Result {
+    if (!STATS.includes(stat)) return fail(`Unknown stat ${String(stat)}.`);
     return spendStatPoint(this.s.player, stat);
   }
 
@@ -188,7 +191,7 @@ export class GameCore {
     this.s.inventory.gear.push(gear);
 
     const notices: Notice[] = [
-      { type: 'gearGained', gear, pending: false },
+      { type: 'gearGained', gear: copyGear(gear), pending: false },
       ...grantXp(this.s.player, 'smithing', recipe.xp),
       ...this.track({ type: 'Crafted', recipeId }, this.ctx()),
     ];
@@ -289,6 +292,7 @@ export class GameCore {
       if (w.activeGate) return 'Already inside a gate.';
       if (!w.gates.some((g) => g.id === e.gateId)) return `Unknown gate ${e.gateId}.`;
     }
+    if (e.type === 'GateCleared' && w.activeGate && !w.activeGate.bossKilled) return 'The gate boss is still alive.';
     if ((e.type === 'GateLeft' || e.type === 'GateCleared' || e.type === 'GateFailed') && !w.activeGate) {
       return 'Not inside a gate.';
     }
@@ -331,6 +335,11 @@ export class GameCore {
   private onKill(e: Extract<ActionEvent, { type: 'Kill' }>): Notice[] {
     const m = this.data.monsters.find((x) => x.id === e.monsterId)!;
     const notices = grantXp(this.s.player, 'combat', m.xp);
+    const active = this.s.world.activeGate;
+    if (active && m.boss) {
+      const gate = this.s.world.gates.find((g) => g.id === active.gateId);
+      if (gate && gate.rank === m.rank) active.bossKilled = true;
+    }
     const luck = this.luck('combat');
     if (m.boss || this.rng.chance(BALANCE.gearDropChance)) {
       const gear = rollGear(newId(this.s, 'g'), this.data.gearBases, rankIndex(m.rank) + 1, luck, this.data.affixes, this.rng);
@@ -368,6 +377,13 @@ export class GameCore {
     return notices;
   }
 
+  private onGateFailed(): Notice[] {
+    const active = this.s.world.activeGate!;
+    const lostTomes = active.loot.tomes.length;
+    if (lostTomes > 0) this.s.loot.pity = Math.min(BALANCE.pityLimit - 1, active.pityAtEntry + lostTomes);
+    return this.closeGate(false);
+  }
+
   private closeGate(keepLoot: boolean): Notice[] {
     const active = this.s.world.activeGate!;
     this.s.world.activeGate = null;
@@ -388,7 +404,7 @@ export class GameCore {
 
   private gainGear(gear: Gear): Notice {
     this.target().gear.push(gear);
-    return { type: 'gearGained', gear, pending: this.pending() };
+    return { type: 'gearGained', gear: copyGear(gear), pending: this.pending() };
   }
 
   private gainTome(luck: number, tier: TomeTier): Notice {
@@ -396,7 +412,7 @@ export class GameCore {
     const affix = pickAffixForRarity(this.data.affixes, rarity, this.rng);
     const tome: Tome = { id: newId(this.s, 't'), affixId: affix.id, tier };
     this.target().tomes.push(tome);
-    return { type: 'tomeGained', tome, pending: this.pending() };
+    return { type: 'tomeGained', tome: { ...tome }, pending: this.pending() };
   }
 
   private gainMaterial(materialId: string, qty: number): Notice {

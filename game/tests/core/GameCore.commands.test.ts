@@ -101,4 +101,12 @@ describe('GameCore commands', () => {
     core.applyTome('g1', 't1');
     expect(core.state.unique.tempered_hand!.counters.applied).toBe(1);
   });
+
+  it('refuses an unknown stat name', () => {
+    const st = newGameState(9);
+    st.player.statPoints = 1;
+    const core = new GameCore(st);
+    expect(core.allocateStat('nonsense' as any).ok).toBe(false);
+    expect(core.state.player.statPoints).toBe(1);
+  });
 });

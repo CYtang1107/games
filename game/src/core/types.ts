@@ -86,7 +86,7 @@ export interface Gate {
   trial: boolean;
 }
 
-export interface ActiveGate { gateId: string; loot: Inventory }
+export interface ActiveGate { gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
 export interface GameState {
   version: number;

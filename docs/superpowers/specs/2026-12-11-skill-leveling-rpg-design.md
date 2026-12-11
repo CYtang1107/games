@@ -117,10 +117,13 @@ counter → `GameCore` returns notices → `UIScene` shows "[SYSTEM] New skill: 
   kill within 2 s of the previous kill → aggression +2.
 - Each tag creates a skill when it reaches **100**, **300** and **700** points (3 skills per
   tag at most in the first version).
-- A generated skill is built from the player's top three tags at that moment:
-  - **Action** from the dominant tag: Strike, Dash, Burst, Aura, Trap.
-  - **Element** from the second tag: Frost, Stone, Tide, Shadow, or none.
-  - **Modifier** from the third tag: Chain, Lingering, Piercing, Quick.
+- A generated skill is built from three tags: the tag that just crossed the threshold,
+  then the two strongest *other* tags (ties broken by the tag order above):
+  - **Action** from the tag that crossed: Strike, Dash, Burst, Aura, Trap.
+  - **Element** from the strongest other tag: Frost, Stone, Tide, Shadow, or none.
+  - **Modifier** from the next strongest other tag: Chain, Lingering, Piercing, Quick.
+  - If every possible combination is already owned, the matching existing skill is
+    empowered (it gains one skill level's worth of uses) instead.
   - The data file maps each tag to the parts it can give; the seeded RNG picks among them.
   - Name = modifier + element + action, e.g. *Lingering Tide Burst*.
 - The player has 4 hotkey slots and chooses which skills to put there. A skill levels up
@@ -157,6 +160,9 @@ System log gives a vague hint at 50% and a clearer hint at 80%. Examples:
   leaving room for tomes. Higher Smithing mastery improves crafted rarity odds.
 - About 12 affixes in the first version (e.g. Swift: attack speed; Frostbite: hits slow;
   Keen: critical chance; Sturdy: defence).
+- **Tome rarity:** every affix belongs to one rarity, and a tome's rarity is its affix's
+  rarity. A tome drop rolls a rarity (Luck and pity apply), then picks an affix of that
+  rarity (falling back to the next lower rarity if none exists).
 - **Pity counter:** counts tome rolls since the last Rare-or-better tome; the 40th roll is
   guaranteed Rare-or-better. Each miss before that adds +0.5 percentage points to the
   Rare-or-better chance until the counter resets.
@@ -177,7 +183,7 @@ System log gives a vague hint at 50% and a clearer hint at 80%. Examples:
 ### First-version content
 
 One home region (house with anvil, river, mine cave, forest), 4 monster types and 2
-bosses in E and D gates, 6 fish, 4 ores, about 12 affixes, about 10 tomes, 5 unique
+bosses in E and D gates, 6 fish, 4 ores, 12 affixes (tomes can carry any of them), 5 unique
 skills. Art starts from free CC0 pixel packs (e.g. Kenney) or placeholder shapes.
 
 ## 5. Saving and error handling

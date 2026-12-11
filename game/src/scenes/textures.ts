@@ -32,6 +32,8 @@ export function makeTextures(scene: Phaser.Scene): void {
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, 64, 64);
     tex.refresh();
+    // Smooth when scaled up: with the game's pixel-art (nearest) filtering, light pools look blocky.
+    tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
   }
   bake(scene, 'spark', 2, 2, (g) => {
     g.fillStyle(0xffffff).fillRect(0, 0, 2, 2);

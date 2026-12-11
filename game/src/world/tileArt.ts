@@ -82,9 +82,9 @@ export function waterMask(g: Grid, x: number, y: number): number {
 /** Open ground below a wall shows its brick face. An ore vein sits on the floor, so it counts. */
 const openGround = (k: TileKind | null) => k !== null && (k === 'ore' || !SOLID_KINDS.has(k));
 
-/** A wall-mounted torch: on rock above cave floor, every fifth column. */
+/** A wall-mounted torch: on rock above cave floor, every eighth column (sparse, so gates stay dark). */
 export function isTorchSpot(g: Grid, x: number, y: number): boolean {
-  return x % 5 === 2 && tileAt(g, x, y) === 'rock' && tileAt(g, x, y + 1) === 'cave';
+  return x % 8 === 4 && tileAt(g, x, y) === 'rock' && tileAt(g, x, y + 1) === 'cave';
 }
 
 export function torchSpots(g: Grid): Point[] {

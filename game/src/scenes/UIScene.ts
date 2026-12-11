@@ -42,6 +42,7 @@ export class UIScene extends Phaser.Scene {
   private panelDirty = false;
   private lastPlay: PlayScene | null = null;
   private minimap!: Phaser.GameObjects.Image;
+  private minimapBox!: Phaser.GameObjects.Rectangle;
   private mapMarks!: Phaser.GameObjects.Graphics;
   private bigMarks!: Phaser.GameObjects.Graphics;
   private mapVersion = -1;
@@ -75,7 +76,7 @@ export class UIScene extends Phaser.Scene {
     });
     this.panelLayer = this.add.container(0, 0).setDepth(10);
     // Minimap, top right. Clicking or tapping it opens the full map.
-    this.add.rectangle(MM_X - 1, MM_Y - 1, MM_W + 2, MM_H + 2, 0x05080f, 0.75).setOrigin(0).setStrokeStyle(1, 0x7fd0ff, 0.6);
+    this.minimapBox = this.add.rectangle(MM_X - 1, MM_Y - 1, MM_W + 2, MM_H + 2, 0x05080f, 0.75).setOrigin(0).setStrokeStyle(1, 0x7fd0ff, 0.6);
     this.minimap = this.add.image(MM_X, MM_Y, '__DEFAULT').setOrigin(0).setVisible(false);
     this.mapMarks = this.add.graphics();
     this.bigMarks = this.add.graphics().setDepth(12);
@@ -115,6 +116,8 @@ export class UIScene extends Phaser.Scene {
     this.logText.setPosition(8, open ? VIEW_H - 22 : VIEW_H - 50);
     this.logText.setBackgroundColor(open ? '#0c1424' : '');
     this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
+    // Nothing happens while the map is open, and the log would cover its legend.
+    this.logText.setVisible(this.panel !== 'map');
 
     const st = s.core.state;
     const p = st.player;
@@ -169,8 +172,12 @@ export class UIScene extends Phaser.Scene {
         .setPosition(MM_X + (MM_W - view.grid.width * sc) / 2, MM_Y + (MM_H - view.grid.height * sc) / 2);
       if (this.panel === 'map') this.drawPanel();
     }
+    // Panels cover the middle of the screen; the minimap hides under them instead of poking over a corner.
+    const shown = this.panel === 'none';
+    this.minimapBox.setVisible(shown);
+    this.minimap.setVisible(shown);
     this.mapMarks.clear();
-    drawMarkers(this.mapMarks, view, this.minimap.x, this.minimap.y, this.minimap.scaleX, time, 2);
+    if (shown) drawMarkers(this.mapMarks, view, this.minimap.x, this.minimap.y, this.minimap.scaleX, time, 2);
     this.bigMarks.clear();
     if (this.panel === 'map' && this.bigMap) drawMarkers(this.bigMarks, view, this.bigMap.x, this.bigMap.y, this.bigMap.scale, time, 4);
   }

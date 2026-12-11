@@ -8,7 +8,7 @@ export const MAP_COLORS: Readonly<Record<TileKind, number>> = {
 };
 
 /** Colour of map tiles not yet seen. */
-export const FOG_COLOR = 0x0a0a12;
+export const FOG_COLOR = 0x1c2030;
 
 /** The room whose cell holds this tile (its walls and doors included), or null. */
 export function roomAt(m: DungeonMap, x: number, y: number): number | null {

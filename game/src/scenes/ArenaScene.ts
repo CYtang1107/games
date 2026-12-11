@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import type { DerivedStats } from '../core/GameCore';
 import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
-import { alert, damage, stepBrain } from '../game/combat';
+import { alert, damage, stagger, stepBrain } from '../game/combat';
+import { blockOutcome, STAGGER_MS } from '../game/guard';
 import { session, setPlayScene, type DeathInfo, type HudState, type MapMarker, type MapView } from '../game/runtime';
 import { readZoom } from '../game/zoom';
 import { castPlan, distToSegment, skillShort, type CastPlan } from '../game/skillCast';
@@ -181,9 +182,12 @@ export abstract class ArenaScene extends Phaser.Scene {
       return;
     }
     this.prompt = '';
+    // Guarding: slow, and no attacks, rolls or casts until the guard comes down.
+    const guarding = !this.uiOpen && input.guard && !this.player.dodging(now);
+    this.player.setGuard(guarding, now);
     this.player.steer(input, stats, now, this.uiOpen);
 
-    if (!this.uiOpen) {
+    if (!this.uiOpen && !guarding) {
       if (input.dodge && this.player.tryDodge(now, stats)) this.fx.dust(this.player.x, this.player.y);
       if (input.attack && this.player.tryAttack(now, stats)) this.swing(stats);
       if (input.skill !== null) this.castSkill(input.skill, stats, now);
@@ -429,7 +433,18 @@ export abstract class ArenaScene extends Phaser.Scene {
       else m.setVelocity(0, 0);
       m.showState(now);
       if (strikes && d <= reach + 6 + rollReach) {
-        const taken = this.player.struck(now, damage(m.def.damage, stats.defense, false));
+        const raw = damage(m.def.damage, stats.defense, false);
+        const g = blockOutcome(raw, this.player.guardSince, now);
+        if (g.blocked && this.player.exposed(now)) {
+          session().send({ type: 'Block', parry: g.parry });
+          this.fx.hit(this.player.x + this.player.facing.x * 6, this.player.y + this.player.facing.y * 4, g.parry);
+          if (g.parry) {
+            stagger(m.brain, STAGGER_MS);
+            m.staggerUntil = now + STAGGER_MS;
+            this.fx.hitStop(60);
+          }
+        }
+        const taken = g.taken > 0 ? this.player.struck(now, g.taken) : 0;
         if (taken > 0) {
           this.lastHitBy = m.def.name;
           session().send({ type: 'DamageTaken', amount: taken });

@@ -3,6 +3,7 @@ import type { DerivedStats } from '../core/GameCore';
 import {
   ATTACK_COOLDOWN_MS, DODGE_MS, DODGE_SPEED, HIT_INVULN_MS, PERFECT_DODGE_MS, PLAYER_SPEED, RESPAWN_INVULN_MS,
 } from '../game/tuning';
+import { GUARD_SPEED } from '../game/guard';
 import type { InputSnapshot } from '../scenes/controls';
 import { DUNGEON } from '../world/tileArt';
 import { Look } from './look';
@@ -18,6 +19,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private dodgeOpen = false;
   private dodgeAvoided = false;
   private invulnUntil = 0;
+  /** Game time the guard went up, or null while it is down. */
+  guardSince: number | null = null;
+  private shield!: Phaser.GameObjects.Image;
 
   constructor(scene: Phaser.Scene, x: number, y: number, maxHp: number) {
     super(scene, x, y, 'dungeon', DUNGEON.player);
@@ -28,16 +32,33 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setCollideWorldBounds(true);
     (this.body as Phaser.Physics.Arcade.Body).setSize(8, 6).setOffset(4, 10);
     this.look = new Look(this);
+    this.shield = scene.add.image(x, y, 'shield').setVisible(false);
   }
 
   protected preUpdate(time: number, delta: number): void {
     super.preUpdate(time, delta);
     this.look.update(delta);
+    // The shield is held in front: drawn behind the player when facing up, in front otherwise.
+    this.shield.setPosition(this.x + this.facing.x * 6, this.y + this.facing.y * 4 + 2)
+      .setDepth(this.facing.y < -0.5 ? 4.9 : 5.1).setFlipX(this.facing.x < 0);
   }
 
   destroy(fromScene?: boolean): void {
     this.look?.destroy();
+    this.shield?.destroy();
     super.destroy(fromScene);
+  }
+
+  /** Raise or lower the guard. `now` is game time. */
+  setGuard(up: boolean, now: number): void {
+    if (up) this.guardSince ??= now;
+    else this.guardSince = null;
+    this.shield.setVisible(up);
+  }
+
+  /** Can a strike reach the player right now (not rolling, not invulnerable)? */
+  exposed(now: number): boolean {
+    return !this.dodging(now) && now >= this.invulnUntil;
   }
 
   dodging(now: number): boolean {
@@ -52,7 +73,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       v.normalize();
       this.facing.copy(v);
     }
-    v.scale(PLAYER_SPEED * stats.moveSpeed);
+    v.scale(PLAYER_SPEED * stats.moveSpeed * (this.guardSince !== null ? GUARD_SPEED : 1));
     this.setVelocity(v.x, v.y);
   }
 
@@ -95,6 +116,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   /** HP reached 0: topple over and grey out. */
   fall(): void {
+    this.setGuard(false, 0);
     this.look.fallen = true;
     this.setVelocity(0, 0);
     this.setAlpha(1);

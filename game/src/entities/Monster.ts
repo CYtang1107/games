@@ -25,6 +25,8 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   firstHitUnaware: boolean | null = null;
   /** Game time until which the white hit flash shows. */
   flashUntil = 0;
+  /** Game time until which a parried monster reels (for its dazed tint). */
+  staggerUntil = 0;
   private slowUntil = 0;
   private slowFactor = 1;
   private readonly baseTint: number | null;
@@ -72,6 +74,7 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   /** Flash (white), telegraph (yellow), slowed (blue-violet), alert (light blue). */
   showState(now: number): void {
     if (now < this.flashUntil) this.setTintFill(0xffffff);
+    else if (now < this.staggerUntil) this.setTint(0xb8b8b8);
     else if (this.brain.state === 'telegraph') this.setTint(0xffe066);
     else if (now < this.slowUntil) this.setTint(0x8090ff);
     else if (this.brain.state === 'alert') this.setTint(0x9ad0ff);

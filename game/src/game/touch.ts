@@ -4,6 +4,7 @@ export const touch = {
   moveX: 0,
   moveY: 0,
   interactHeld: false,
+  guardHeld: false,
   attackPressed: false,
   dodgePressed: false,
   interactPressed: false,

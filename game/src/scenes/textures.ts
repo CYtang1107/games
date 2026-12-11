@@ -12,6 +12,11 @@ function bake(scene: Phaser.Scene, key: string, w: number, h: number, draw: (g: 
 
 /** Draw every placeholder texture once. Tile order matches TILE_KINDS. */
 export function makeTextures(scene: Phaser.Scene): void {
+  bake(scene, 'shield', 7, 9, (g) => {
+    g.fillStyle(0x5a6a80).fillRect(0, 0, 7, 6).fillTriangle(0, 6, 7, 6, 3.5, 9);
+    g.fillStyle(0xc8d4e4).fillRect(1, 1, 5, 4);
+    g.fillStyle(0x7fd0ff).fillRect(3, 1, 1, 6);
+  });
   // The hidden collision layer needs a tileset; its pictures are never shown.
   if (!scene.textures.exists('kinds')) scene.textures.createCanvas('kinds', 16 * TILE_KINDS.length, 16);
   // A stone waystone, base at the bottom. The rune is a separate white layer, tinted when attuned.

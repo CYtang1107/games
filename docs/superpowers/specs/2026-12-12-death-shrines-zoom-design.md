@@ -8,7 +8,7 @@ Approved 12 Dec 2026. Builds on Plans 2A–2C (`game/`).
 
 | Shrine | Id | Tile | Active at start |
 |---|---|---|---|
-| Home | `home:house` | (11, 29), by the player start | Yes |
+| Home | `home:house` | (14, 26), just right of the house door | Yes |
 | Riverside | `home:riverside` | (28, 14), by the bridge | No |
 | Cave Mouth | `home:cave` | (43, 14), near the cave opening | No |
 

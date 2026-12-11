@@ -11,7 +11,7 @@ export interface Shrine {
 
 /** The home region's shrines. Each future town or village adds its own list with ids like `town:name`. */
 export const HOME_SHRINES: readonly Shrine[] = [
-  { id: STARTING_SHRINE, name: 'Home', x: 11, y: 29 },
+  { id: STARTING_SHRINE, name: 'Home', x: 14, y: 26 },
   { id: 'home:riverside', name: 'Riverside', x: 28, y: 14 },
   { id: 'home:cave', name: 'Cave Mouth', x: 43, y: 14 },
 ];

@@ -92,7 +92,7 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   expect(gateAfter).toBeNull();
   await page.keyboard.press('1');
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.getScene('world').dead === false);
-  expect(await inWorld(page, '[w.playerTile().x, w.playerTile().y, w.uiOpen, w.player.hp > 0]')).toEqual([11, 30, false, true]);
+  expect(await inWorld(page, '[w.playerTile().x, w.playerTile().y, w.uiOpen, w.player.hp > 0]')).toEqual([14, 27, false, true]);
 
   // Walk up to the Riverside shrine and attune with E.
   await page.evaluate(() => { (globalThis as any).ascentGame.scene.getScene('world').player.setPosition(28.5 * 16, 15.5 * 16); });

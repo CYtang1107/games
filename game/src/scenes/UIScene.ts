@@ -41,6 +41,8 @@ export class UIScene extends Phaser.Scene {
   private panelLayer!: Phaser.GameObjects.Container;
   private panelDirty = false;
   private lastPlay: PlayScene | null = null;
+  /** On-screen touch pads. They sit above the panels, so they stop taking taps while a panel is open. */
+  private pads: Phaser.GameObjects.Arc[] = [];
   private minimap!: Phaser.GameObjects.Image;
   private minimapBox!: Phaser.GameObjects.Rectangle;
   private mapMarks!: Phaser.GameObjects.Graphics;
@@ -59,6 +61,7 @@ export class UIScene extends Phaser.Scene {
     this.anvilTab = 'craft';
     this.selectedTome = null;
     this.lastPlay = null;
+    this.pads = [];
     this.mapVersion = -1;
     this.mapPlay = null;
     this.bigMap = null;
@@ -81,7 +84,8 @@ export class UIScene extends Phaser.Scene {
     this.mapMarks = this.add.graphics();
     this.bigMarks = this.add.graphics().setDepth(12);
     this.add.zone(MM_X, MM_Y, MM_W, MM_H).setOrigin(0).setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.toggle('map'));
+      // Hidden under other panels, so only open the map from play (or close it from the map).
+      .on('pointerdown', () => { if (this.panel === 'none' || this.panel === 'map') this.toggle('map'); });
 
     const kb = this.input.keyboard!;
     kb.addKey('TAB').on('down', () => this.toggle('system'));
@@ -221,6 +225,8 @@ export class UIScene extends Phaser.Scene {
   private toggle(p: Panel): void {
     this.panel = this.panel === p ? 'none' : p;
     if (this.panel !== 'anvil') this.selectedTome = null;
+    // Pads would cover panel buttons (the panel's own [ Close ] closes it).
+    for (const c of this.pads) if (c.input) c.input.enabled = this.panel === 'none';
     const play = playScene();
     if (play) play.uiOpen = this.panel !== 'none';
     this.drawPanel();
@@ -456,6 +462,7 @@ export class UIScene extends Phaser.Scene {
 
     const pad = (x: number, y: number, label: string, down: () => void, up?: () => void) => {
       const c = this.add.circle(x, y, 18, 0xffffff, 0.15).setDepth(20).setInteractive();
+      this.pads.push(c);
       this.add.text(x, y, label, { ...FONT, fontSize: '10px' }).setOrigin(0.5).setDepth(21);
       c.on('pointerdown', down);
       if (up) {

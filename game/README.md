@@ -36,9 +36,17 @@ Plan 1 (rules core) and Plan 2 (the playable game: home region, gates, skills, t
 - **Light.** Gates are dark: you, torches and portals give light. At home the day turns to night during the last part of each 20-minute day.
 - **Map.** A minimap sits at the top right. **M** (or a tap on the minimap) opens the full map with a legend. Inside a gate, rooms appear on the map once you step into them, and the explored rooms are saved with the gate run.
 - **Controls list.** A list of the keys sits under the minimap. **H** hides or shows it (remembered in this browser). It is not shown on touch screens, which have labelled buttons.
+- **Clock.** The in-game time sits under the minimap (each 20-minute day runs 06:00 to 06:00; blue at night). It stands still inside gates.
 - **Zoom.** The world is drawn at 1.5× by default. The mouse wheel or **+** / **-** switches between 1×, 1.5× and 2×; the HUD and panels never zoom. The choice is kept in this browser.
 - **Dying and shrines.** At 0 HP the screen fades and **YOU DIED** names what beat you. Pick an attuned shrine to wake beside it with full HP and 2 seconds of safety. Press **E** at a waystone to attune to it: the home region has Home (attuned from the start), Riverside and Cave Mouth, and future towns and villages add their own. Dying costs nothing extra; falling in a gate still loses that gate's loot.
 - **Reduced motion.** With *reduce motion* switched on in the system settings, the screen does not shake and hits do not pause the game.
+
+## Mouse and shield
+
+- **Left-click** attacks the way you face (Space and J still work).
+- **Hold right-click** (or **Q**, or the GRD touch pad) to raise a shield: you move slowly and cannot attack, roll or cast.
+- A blocked hit does a quarter of its damage. Raise the shield just before a hit lands (within 0.2 s) to **parry**: no damage, and the monster reels for a second.
+- Blocking builds the **Guard** behaviour (1 per block, 3 per parry), which can unlock Stone Auras and Quick Strikes.
 
 ## How it fits together
 

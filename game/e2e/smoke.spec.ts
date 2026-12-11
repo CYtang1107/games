@@ -38,6 +38,16 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   await page.keyboard.press('h');
   await expect.poll(keysShown).toBe(true);
 
+  // The clock shows under the minimap.
+  const clock = await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('ui').clock.text as string);
+  expect(clock).toMatch(/^Day \d+ \u00b7 \d\d:\d\d$/);
+
+  // Holding Q raises the guard; letting go lowers it.
+  await page.keyboard.down('q');
+  await expect.poll(() => inWorld(page, 'w.player.guardSince !== null')).toBe(true);
+  await page.keyboard.up('q');
+  await expect.poll(() => inWorld(page, 'w.player.guardSince === null')).toBe(true);
+
   // The Kenney sheets loaded and the composed tile strip exists.
   expect(await inWorld(page, "['town', 'dungeon', 'art'].every((k) => w.textures.exists(k))")).toBe(true);
 

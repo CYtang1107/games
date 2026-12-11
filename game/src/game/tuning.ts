@@ -30,3 +30,4 @@ export const MINE_HOLD_MS = 1200;
 export const ORE_RESPAWN_MS = 45_000;
 
 export const AUTOSAVE_MS = 60_000;
+export const DAY_MS = 20 * 60_000;    // one in-game day: 20 minutes of play outside gates

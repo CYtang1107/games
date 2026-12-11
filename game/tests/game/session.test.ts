@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { SAVE_KEYS, memoryStore, writeSave } from '../../src/core/save';
 import { GameCore } from '../../src/core/GameCore';
 import { Session } from '../../src/game/session';
-import { AUTOSAVE_MS } from '../../src/game/tuning';
+import { AUTOSAVE_MS, DAY_MS } from '../../src/game/tuning';
+import { ok } from '../../src/core/notices';
 
 describe('Session.boot', () => {
   it('starts and saves a new game when there is no save', () => {
@@ -87,5 +88,60 @@ describe('Session', () => {
     const s = make();
     s.note('Hello');
     expect(s.drain()).toEqual([{ type: 'warning', message: 'Hello' }]);
+  });
+});
+
+describe('Session days and gates', () => {
+  const spawns = ['gate_spawn1', 'gate_spawn2', 'gate_spawn3'];
+
+  it('opens the first gates once the map is known, and saves', () => {
+    const store = memoryStore();
+    const s = new Session(GameCore.newGame(3), store);
+    s.setGateSpawns(spawns);
+    expect(s.core.state.world.gates.length).toBeGreaterThan(0);
+    expect(s.drain().some((n) => n.type === 'gateOpened')).toBe(true);
+    expect(store.getItem(SAVE_KEYS.latest)).not.toBeNull();
+  });
+
+  it('does not reroll gates that are already open', () => {
+    const s = new Session(GameCore.newGame(3), memoryStore());
+    s.setGateSpawns(spawns);
+    const ids = s.core.state.world.gates.map((g) => g.id);
+    s.setGateSpawns(spawns);
+    expect(s.core.state.world.gates.map((g) => g.id)).toEqual(ids);
+  });
+
+  it('starts a new day after DAY_MS of play outside gates', () => {
+    const s = new Session(GameCore.newGame(3), memoryStore());
+    s.setGateSpawns(spawns);
+    const day = s.core.state.world.day;
+    s.update(DAY_MS - 1);
+    expect(s.core.state.world.day).toBe(day);
+    s.update(1);
+    expect(s.core.state.world.day).toBe(day + 1);
+    expect(s.nextDayInMs).toBe(DAY_MS);
+  });
+
+  it('does not count time spent inside a gate', () => {
+    const s = new Session(GameCore.newGame(3), memoryStore());
+    s.setGateSpawns(spawns);
+    const day = s.core.state.world.day;
+    s.send({ type: 'GateEntered', gateId: s.core.state.world.gates[0]!.id });
+    s.update(DAY_MS * 2);
+    expect(s.core.state.world.day).toBe(day);
+  });
+
+  it('starts a new day when a trial becomes available', () => {
+    const s = new Session(GameCore.newGame(3), memoryStore());
+    s.setGateSpawns(spawns);
+    const day = s.core.state.world.day;
+    s.run(ok(undefined, [{ type: 'trialAvailable', rank: 'D' }]));
+    s.update(16);
+    expect(s.core.state.world.day).toBe(day + 1);
+  });
+
+  it('exposes its save store', () => {
+    const store = memoryStore();
+    expect(new Session(GameCore.newGame(3), store).saveStore).toBe(store);
   });
 });

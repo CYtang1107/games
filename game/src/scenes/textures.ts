@@ -21,6 +21,9 @@ export function makeTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xffd040).fillRect(0, 2, 9, 4).fillRect(0, 0, 1, 2).fillRect(4, 0, 1, 2).fillRect(8, 0, 1, 2);
     g.fillStyle(0xd04040).fillRect(4, 3, 1, 1);
   });
+  bake(scene, 'spark', 2, 2, (g) => {
+    g.fillStyle(0xffffff).fillRect(0, 0, 2, 2);
+  });
   bake(scene, 'swing', 20, 20, (g) => {
     g.lineStyle(2, 0xffffff, 0.9).beginPath().arc(10, 10, 8, -1.2, 1.2).strokePath();
   });

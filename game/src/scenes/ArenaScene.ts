@@ -13,10 +13,11 @@ import { isSolid, SOLID_KINDS, TILE_KINDS, tileAt, type Grid, type Point, type T
 import { artFor } from '../world/tileArt';
 import { ART_INDEX, ART_TEXTURE } from './artTiles';
 import { Controls, type InputSnapshot } from './controls';
+import { Fx } from './fx';
 
 interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
-interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean }
-interface HitOptions { slow?: { ms: number; factor: number }; knockback?: number; unawareBonus?: number }
+interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean; color: number }
+interface HitOptions { slow?: { ms: number; factor: number }; knockback?: number; unawareBonus?: number; crit?: boolean }
 
 const ELEMENT_COLOR: Record<string, number> = { Frost: 0x9ad0ff, Stone: 0xc8a070, Tide: 0x4aa0e0, Shadow: 0x9a70d0, none: 0xffffff };
 const dist = (a: Point, b: Point) => Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
@@ -43,6 +44,8 @@ export abstract class ArenaScene extends Phaser.Scene {
   private auras: Aura[] = [];
   private traps: Trap[] = [];
   private auraRing!: Phaser.GameObjects.Graphics;
+  fx!: Fx;
+  private lastLevel = 0;
 
   /** A monster died and the kill was reported. Destroy it, or schedule a respawn. */
   protected abstract onMonsterDied(m: Monster): void;
@@ -85,6 +88,10 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.physics.add.collider(this.monsters, this.layer);
     this.auraRing = this.add.graphics().setDepth(3);
 
+    this.fx = new Fx(this);
+    this.lastLevel = session().core.state.player.level;
+    this.physics.world.resume(); // in case the scene left during a hit-stop
+
     setPlayScene(this);
     this.events.off('wake', this.claimHud, this);
     this.events.on('wake', this.claimHud, this);
@@ -97,6 +104,12 @@ export abstract class ArenaScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (!this.ready) return;
+    // Hit-stop: hold everything still for a few frames after a heavy blow.
+    if (this.time.now < this.fx.stopUntil) {
+      if (!this.physics.world.isPaused) this.physics.world.pause();
+      return;
+    }
+    if (this.physics.world.isPaused) this.physics.world.resume();
     const s = session();
     s.update(delta);
     const now = s.time;
@@ -107,7 +120,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.player.steer(input, stats, now, this.uiOpen);
 
     if (!this.uiOpen) {
-      if (input.dodge) this.player.tryDodge(now, stats);
+      if (input.dodge && this.player.tryDodge(now, stats)) this.fx.dust(this.player.x, this.player.y);
       if (input.attack && this.player.tryAttack(now, stats)) this.swing(stats);
       if (input.skill !== null) this.castSkill(input.skill, stats, now);
     }
@@ -117,6 +130,9 @@ export abstract class ArenaScene extends Phaser.Scene {
 
     this.interact(input, delta, now);
     if (!this.ready) return; // interact() may have started leaving the scene
+    const level = s.core.state.player.level;
+    if (level > this.lastLevel) this.fx.levelUp(this.player.x, this.player.y);
+    this.lastLevel = level;
     this.updateMonsters(delta, now, stats);
     this.updateEffects(now, stats);
     if (this.player.hp <= 0) this.onKnockedOut();
@@ -201,7 +217,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       if (crit) session().send({ type: 'CriticalHit' });
       first ??= { x: m.x, y: m.y };
       hit.push(m);
-      this.hitMonster(m, damage(stats.attack, 0, crit), { slow }, stats);
+      this.hitMonster(m, damage(stats.attack, 0, crit), { slow, crit }, stats);
     }
     // Tempest (chainHit): each point also strikes one more nearby monster for half damage.
     for (let i = 0; i < stats.chainHit && first; i++) {
@@ -230,7 +246,14 @@ export abstract class ArenaScene extends Phaser.Scene {
     }
     // Heal from the HP actually removed, so overkill on a weak monster does not over-heal.
     if (stats.lifesteal > 0) this.player.hp = Math.min(stats.maxHp, this.player.hp + Math.round(Math.min(dealt, hpBefore) * stats.lifesteal));
-    if (m.hp <= 0) this.onMonsterDied(m);
+    this.fx.hit(m.x, m.y, o.crit === true);
+    this.fx.number(m.x, m.y - 6 * m.size, dealt, o.crit ? 'crit' : 'dealt');
+    if (o.crit) this.fx.hitStop(70);
+    else if (m.def.boss) this.fx.hitStop(40);
+    if (m.hp <= 0) {
+      this.fx.puff(m.x, m.y);
+      this.onMonsterDied(m);
+    }
   }
 
   private nearestTo(p: Point, range: number, exclude: Monster[]): Monster | null {
@@ -263,7 +286,11 @@ export abstract class ArenaScene extends Phaser.Scene {
       m.showState(now);
       if (strikes && d <= reach + 6 + rollReach) {
         const taken = this.player.struck(now, damage(m.def.damage, stats.defense, false));
-        if (taken > 0) session().send({ type: 'DamageTaken', amount: taken });
+        if (taken > 0) {
+          session().send({ type: 'DamageTaken', amount: taken });
+          this.fx.shake();
+          this.fx.number(this.player.x, this.player.y - 10, taken, 'taken');
+        }
       }
     }
   }
@@ -295,11 +322,13 @@ export abstract class ArenaScene extends Phaser.Scene {
         const cx = px + f.x * plan.reach;
         const cy = py + f.y * plan.reach;
         this.flashShape((g) => g.fillStyle(color, 0.45).fillCircle(cx, cy, plan.radius));
+        this.fx.burst(cx, cy, color);
         used(this.hitWhere((m) => hits(m, cx, cy, plan.radius), plan, stats));
         break;
       }
       case 'circle':
         this.flashShape((g) => g.lineStyle(3, color, 0.8).strokeCircle(px, py, plan.radius));
+        this.fx.burst(px, py, color);
         used(this.hitWhere((m) => hits(m, px, py, plan.radius), plan, stats));
         break;
       case 'line': {
@@ -318,17 +347,19 @@ export abstract class ArenaScene extends Phaser.Scene {
         this.player.setPosition(ex, ey);
         this.player.grantInvuln(now, 300);
         this.flashShape((g) => g.lineStyle(plan.radius, color, 0.35).lineBetween(px, py, ex, ey));
+        this.fx.burst(ex, ey, color);
         used(this.hitWhere((m) => distToSegment(m.x, m.y, px, py, ex, ey) <= plan.radius + 6 * m.size, plan, stats));
         break;
       }
       case 'aura':
         this.auras.push({ until: now + plan.durationMs, nextTick: now, plan, skillId: id, counted: false });
+        this.fx.burst(px, py, color);
         break;
       case 'trap': {
         const x = px + f.x * plan.reach;
         const y = py + f.y * plan.reach;
         const sprite = this.add.image(x, y, 'trap').setDepth(2).setTint(color);
-        this.traps.push({ x, y, until: now + plan.durationMs, plan, sprite, skillId: id, counted: false });
+        this.traps.push({ x, y, until: now + plan.durationMs, plan, sprite, skillId: id, counted: false, color });
         break;
       }
     }
@@ -386,6 +417,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       this.traps.splice(this.traps.indexOf(t), 1);
       t.sprite.destroy();
       if (sprung) {
+        this.fx.burst(t.x, t.y, t.color);
         this.flashShape((g) => g.lineStyle(2, 0xffffff, 0.8).strokeCircle(t.x, t.y, t.plan.radius * 2));
         this.countOnce(t, this.hitWhere((m) => dist(m, t) <= t.plan.radius * 2 + 6 * m.size, t.plan, stats));
       }

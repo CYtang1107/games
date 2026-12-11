@@ -88,6 +88,7 @@ export class DungeonScene extends ArenaScene {
 
     this.homePortal = { x: this.dmap.entrance.x, y: this.dmap.entrance.y - 3 };
     this.add.image((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE, 'portal_home').setDepth(2);
+    this.fx.motes((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE + 4, 0x7fd0ff);
     s.note(`${gate.trial ? 'Trial gate' : 'Gate'}, rank ${gate.rank}. Defeat the boss and step into its light to clear the gate. The blue portal takes you home with your loot.`);
     if (bossDown) this.openClearPortal();
   }
@@ -115,6 +116,7 @@ export class DungeonScene extends ArenaScene {
     this.clearPortal = { ...this.dmap.boss };
     const img = this.add.image((this.clearPortal.x + 0.5) * TILE, (this.clearPortal.y + 0.5) * TILE, 'portal_clear').setDepth(2);
     this.tweens.add({ targets: img, alpha: 0.6, duration: 600, yoyo: true, repeat: -1 });
+    this.fx.motes(img.x, img.y + 4, 0xffe08a);
   }
 
   protected interact(input: InputSnapshot, delta: number): void {
@@ -149,6 +151,7 @@ export class DungeonScene extends ArenaScene {
       session().send({ type: 'OreMined' });
       this.setTile(t.x, t.y, 'cave');
       this.run?.mined.push(`${t.x},${t.y}`);
+      this.fx.chips((t.x + 0.5) * TILE, (t.y + 0.5) * TILE);
       return;
     }
     this.mineBar.fillStyle(0x000000, 0.6).fillRect(t.x * TILE, t.y * TILE - 5, TILE, 3);

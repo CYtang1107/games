@@ -22,6 +22,7 @@ export class WorldScene extends ArenaScene {
   private mineBar!: Phaser.GameObjects.Graphics;
   private depleted = new Map<string, Phaser.GameObjects.Image>();
   private gateSprites = new Map<string, Phaser.GameObjects.Container>();
+  private gateMotes = new Map<string, Phaser.GameObjects.Particles.ParticleEmitter>();
   private gateKey = '';
 
   constructor() {
@@ -36,6 +37,7 @@ export class WorldScene extends ArenaScene {
     this.bobber = undefined;
     this.depleted = new Map();
     this.gateSprites = new Map();
+    this.gateMotes = new Map();
     this.gateKey = '';
     this.setupArena(this.map, this.map.playerSpawn);
     let phase = 0;
@@ -124,12 +126,16 @@ export class WorldScene extends ArenaScene {
         return;
       }
       const out = input.interact ? this.fishing.reel(now) : this.fishing.update(now);
-      if (out.kind === 'bite') this.bobber?.setY(this.bobber.y + 2);
+      if (out.kind === 'bite' && this.bobber) {
+        this.bobber.setY(this.bobber.y + 2);
+        this.fx.splash(this.bobber.x, this.bobber.y, 4);
+      }
       if (out.kind === 'caught') s.send({ type: 'FishCaught', waitMs: out.waitMs });
       if (out.kind === 'missed') {
         s.send({ type: 'BiteMissed' });
         s.note('It got away.');
       }
+      if (out.kind === 'caught' && this.bobber) this.fx.splash(this.bobber.x, this.bobber.y, 12);
       if (out.kind === 'caught' || out.kind === 'missed') this.bobber?.destroy();
       this.prompt = this.fishing.phase === 'bite' ? 'Bite! Press E!' : 'Waiting for a bite...';
       return;
@@ -164,6 +170,7 @@ export class WorldScene extends ArenaScene {
         if (this.mining.hold(node.id, delta)) {
           s.send({ type: 'OreMined' });
           this.ores.deplete(node.id, now);
+          this.fx.chips((t.x + 0.5) * TILE, (t.y + 0.5) * TILE);
         }
         const p = this.mining.progress;
         this.mineBar.fillStyle(0x000000, 0.6).fillRect(t.x * TILE, t.y * TILE - 5, TILE, 3);
@@ -198,6 +205,8 @@ export class WorldScene extends ArenaScene {
       c.destroy();
     }
     this.gateSprites.clear();
+    for (const e of this.gateMotes.values()) e.destroy();
+    this.gateMotes.clear();
     for (const g of gates) {
       const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
       if (!sp) continue;
@@ -206,6 +215,7 @@ export class WorldScene extends ArenaScene {
       const c = this.add.container((sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE, [img, label]).setDepth(2);
       this.tweens.add({ targets: img, alpha: 0.6, duration: 800, yoyo: true, repeat: -1 });
       this.gateSprites.set(g.id, c);
+      this.gateMotes.set(g.id, this.fx.motes(c.x, c.y + 4, g.trial ? 0xffe08a : 0xc080ff));
     }
   }
 

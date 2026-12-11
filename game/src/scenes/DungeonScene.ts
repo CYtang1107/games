@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Monster } from '../entities/Monster';
+import { DUNGEON_DARKNESS } from '../game/daylight';
 import { Mining } from '../game/mining';
 import { session } from '../game/runtime';
 import type { GateRun } from '../game/session';
@@ -8,6 +9,7 @@ import { buildDungeonMap, type DungeonMap } from '../world/dungeonMap';
 import { tileAt, type Point } from '../world/map';
 import { ArenaScene } from './ArenaScene';
 import type { InputSnapshot } from './controls';
+import type { Light } from './lighting';
 
 type Exit = 'GateLeft' | 'GateCleared' | 'GateFailed';
 
@@ -91,6 +93,16 @@ export class DungeonScene extends ArenaScene {
     this.fx.motes((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE + 4, 0x7fd0ff);
     s.note(`${gate.trial ? 'Trial gate' : 'Gate'}, rank ${gate.rank}. Defeat the boss and step into its light to clear the gate. The blue portal takes you home with your loot.`);
     if (bossDown) this.openClearPortal();
+  }
+
+  protected darkness(): number {
+    return DUNGEON_DARKNESS;
+  }
+
+  /** Portals light their surroundings. */
+  protected lightSources(): Light[] {
+    const at = (p: Point, radius: number): Light => ({ x: (p.x + 0.5) * TILE, y: (p.y + 0.5) * TILE, radius });
+    return [...super.lightSources(), at(this.homePortal, 40), ...(this.clearPortal ? [at(this.clearPortal, 56)] : [])];
   }
 
   protected bossForHud(): Monster | null {

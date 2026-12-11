@@ -10,10 +10,11 @@ import {
   PERFECT_DODGE_MS, TILE,
 } from '../game/tuning';
 import { isSolid, SOLID_KINDS, TILE_KINDS, tileAt, type Grid, type Point, type TileKind } from '../world/map';
-import { artFor } from '../world/tileArt';
+import { artFor, DUNGEON, torchSpots } from '../world/tileArt';
 import { ART_INDEX, ART_TEXTURE } from './artTiles';
 import { Controls, type InputSnapshot } from './controls';
 import { Fx } from './fx';
+import { Lighting, type Light } from './lighting';
 
 interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
 interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean; color: number }
@@ -46,6 +47,8 @@ export abstract class ArenaScene extends Phaser.Scene {
   private auraRing!: Phaser.GameObjects.Graphics;
   fx!: Fx;
   private lastLevel = 0;
+  private lighting!: Lighting;
+  private torches: { x: number; y: number; glow: Phaser.GameObjects.Image }[] = [];
 
   /** A monster died and the kill was reported. Destroy it, or schedule a respawn. */
   protected abstract onMonsterDied(m: Monster): void;
@@ -56,6 +59,34 @@ export abstract class ArenaScene extends Phaser.Scene {
   /** The boss to show in the HUD, if any. */
   protected bossForHud(): Monster | null {
     return null;
+  }
+
+  /** How dark this place is right now (0 = full light). */
+  protected darkness(): number {
+    return 0;
+  }
+
+  /** The colour of the dark. */
+  protected darkColor(): number {
+    return 0x05040a;
+  }
+
+  /** Light sources this frame, in world pixels: the player and flickering torches. */
+  protected lightSources(): Light[] {
+    const t = this.time.now;
+    return [
+      { x: this.player.x, y: this.player.y, radius: 84 },
+      ...this.torches.map((tc, i) => ({ x: tc.x, y: tc.y + 6, radius: 44 + Math.sin(t / 110 + i * 1.7) * 3 })),
+    ];
+  }
+
+  private updateLighting(): void {
+    const dark = this.darkness();
+    const t = this.time.now;
+    // Torch glow flickers, and shows more as it gets darker.
+    const strength = Math.min(1, 0.25 + dark * 1.5);
+    this.torches.forEach((tc, i) => tc.glow.setAlpha((0.16 + Math.sin(t / 90 + i * 2.3) * 0.05) * strength));
+    this.lighting.draw(dark, this.lightSources());
   }
 
   /** Build the tilemap, player, camera and monster group. Call from create(); resets per-run state. */
@@ -87,6 +118,14 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.monsters = this.physics.add.group();
     this.physics.add.collider(this.monsters, this.layer);
     this.auraRing = this.add.graphics().setDepth(3);
+    this.lighting = new Lighting(this, this.darkColor());
+    this.torches = torchSpots(grid).map((p) => {
+      const x = (p.x + 0.5) * TILE;
+      const y = (p.y + 0.5) * TILE;
+      this.add.image(x, y, 'dungeon', DUNGEON.torch).setDepth(1);
+      const glow = this.add.image(x, y + 4, 'light').setTint(0xffa040).setBlendMode(Phaser.BlendModes.ADD).setDepth(21);
+      return { x, y, glow };
+    });
 
     this.fx = new Fx(this);
     this.lastLevel = session().core.state.player.level;
@@ -135,6 +174,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.lastLevel = level;
     this.updateMonsters(delta, now, stats);
     this.updateEffects(now, stats);
+    this.updateLighting();
     if (this.player.hp <= 0) this.onKnockedOut();
   }
 

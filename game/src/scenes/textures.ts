@@ -21,6 +21,18 @@ export function makeTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xffd040).fillRect(0, 2, 9, 4).fillRect(0, 0, 1, 2).fillRect(4, 0, 1, 2).fillRect(8, 0, 1, 2);
     g.fillStyle(0xd04040).fillRect(4, 3, 1, 1);
   });
+  // A soft white disc. Lighting erases it from the darkness; torches also add it in orange as a glow.
+  if (!scene.textures.exists('light')) {
+    const tex = scene.textures.createCanvas('light', 64, 64)!;
+    const ctx = tex.getContext();
+    const glow = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, 'rgba(255,255,255,1)');
+    glow.addColorStop(0.55, 'rgba(255,255,255,0.75)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 64, 64);
+    tex.refresh();
+  }
   bake(scene, 'spark', 2, 2, (g) => {
     g.fillStyle(0xffffff).fillRect(0, 0, 2, 2);
   });

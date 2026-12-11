@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Gate } from '../core/types';
 import { Monster } from '../entities/Monster';
+import { dayFraction, nightDarkness } from '../game/daylight';
 import { Fishing } from '../game/fishing';
 import { Mining, OreField } from '../game/mining';
 import { session } from '../game/runtime';
@@ -10,6 +11,7 @@ import { parseMap, tileAt, type NamedPoint, type WorldMap } from '../world/map';
 import { animateWater, ART_TEXTURE } from './artTiles';
 import { ArenaScene } from './ArenaScene';
 import type { InputSnapshot } from './controls';
+import type { Light } from './lighting';
 
 type GateOutcome = 'GateLeft' | 'GateCleared' | 'GateFailed';
 
@@ -192,6 +194,23 @@ export class WorldScene extends ArenaScene {
       if (sp && Phaser.Math.Distance.Between(this.player.x, this.player.y, (sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE) <= 18) return g;
     }
     return null;
+  }
+
+  protected darkness(): number {
+    return nightDarkness(dayFraction(session().nextDayInMs));
+  }
+
+  protected darkColor(): number {
+    return 0x0a1030;
+  }
+
+  /** Open gates glow at night too. */
+  protected lightSources(): Light[] {
+    const gates = session().core.state.world.gates.flatMap((g) => {
+      const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
+      return sp ? [{ x: (sp.x + 0.5) * TILE, y: (sp.y + 0.5) * TILE, radius: 40 }] : [];
+    });
+    return [...super.lightSources(), ...gates];
   }
 
   /** Draw a portal for each open gate; redraw when the list of gates changes. */

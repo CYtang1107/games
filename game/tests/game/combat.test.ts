@@ -53,6 +53,14 @@ describe('stepBrain', () => {
     expect(b.state).toBe('idle');
     expect(b.noticed).toBe(true);
   });
+
+  it('uses a longer reach for big monsters', () => {
+    const b = newBrain();
+    stepBrain(b, 35, 16, 40);                // idle -> alert
+    stepBrain(b, 35, REACT_MS, 40);          // alert -> chase
+    stepBrain(b, 35, 16, 40);                // chase -> telegraph at 35 px
+    expect(b.state).toBe('telegraph');
+  });
 });
 
 describe('alert', () => {

@@ -16,7 +16,7 @@ export interface Brain {
 export const newBrain = (): Brain => ({ state: 'idle', timer: 0, noticed: false });
 
 /** Advance a monster's state machine. `strikes` is true on the frame its attack lands. */
-export function stepBrain(b: Brain, distToPlayer: number, dtMs: number): { strikes: boolean } {
+export function stepBrain(b: Brain, distToPlayer: number, dtMs: number, reach = MONSTER_REACH): { strikes: boolean } {
   b.timer -= dtMs;
   switch (b.state) {
     case 'idle':
@@ -34,7 +34,7 @@ export function stepBrain(b: Brain, distToPlayer: number, dtMs: number): { strik
       return { strikes: false };
     case 'chase':
       if (distToPlayer > MONSTER_AGGRO * 1.5) b.state = 'idle';
-      else if (distToPlayer <= MONSTER_REACH) {
+      else if (distToPlayer <= reach) {
         b.state = 'telegraph';
         b.timer = TELEGRAPH_MS;
       }

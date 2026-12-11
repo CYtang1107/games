@@ -22,6 +22,9 @@ export interface WorldMap {
   monsterSpawns: NamedPoint[];
 }
 
+/** Anything with tiles: the home map or a dungeon map. */
+export type Grid = Pick<WorldMap, 'width' | 'height' | 'tiles'>;
+
 const LEGEND: Record<string, TileKind> = {
   '.': 'grass', T: 'tree', '~': 'water', '=': 'bridge', '#': 'rock', ',': 'cave', o: 'ore',
   H: 'wall', _: 'floor', A: 'anvil', P: 'grass', m: 'grass', G: 'grass',
@@ -59,13 +62,13 @@ export function parseMap(rows: readonly string[]): WorldMap {
   };
 }
 
-export function tileAt(m: WorldMap, x: number, y: number): TileKind | null {
+export function tileAt(m: Grid, x: number, y: number): TileKind | null {
   if (x < 0 || y < 0 || x >= m.width || y >= m.height) return null;
   return m.tiles[y][x];
 }
 
 /** Outside the map counts as solid. */
-export function isSolid(m: WorldMap, x: number, y: number): boolean {
+export function isSolid(m: Grid, x: number, y: number): boolean {
   const t = tileAt(m, x, y);
   return t === null || SOLID_KINDS.has(t);
 }
@@ -73,12 +76,12 @@ export function isSolid(m: WorldMap, x: number, y: number): boolean {
 const STEPS: readonly [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /** True when one of the four neighbouring tiles is of this kind. */
-export function touches(m: WorldMap, x: number, y: number, kind: TileKind): boolean {
+export function touches(m: Grid, x: number, y: number, kind: TileKind): boolean {
   return STEPS.some(([dx, dy]) => tileAt(m, x + dx, y + dy) === kind);
 }
 
 /** Which tiles can be walked to from `from` (4-way, through non-solid tiles). */
-export function reachable(m: WorldMap, from: Point): boolean[][] {
+export function reachable(m: Grid, from: Point): boolean[][] {
   const seen = m.tiles.map((row) => row.map(() => false));
   const queue: Point[] = [from];
   seen[from.y][from.x] = true;

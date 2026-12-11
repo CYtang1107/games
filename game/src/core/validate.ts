@@ -26,10 +26,20 @@ export function validateData(d: GameData): string[] {
     for (const m of Object.keys(r.materials)) {
       if (!materials.has(m)) errors.push(`recipe ${r.id}: unknown material ${m}`);
     }
+    for (const [m, qty] of Object.entries(r.materials)) {
+      if (!(qty > 0)) errors.push(`recipe ${r.id}: material ${m} quantity must be positive`);
+    }
+    if (r.masteryRequired > BALANCE.maxMastery) errors.push(`recipe ${r.id}: masteryRequired above max mastery`);
   }
 
   if (d.fish.length === 0) errors.push('no fish defined');
   if (d.ores.length === 0) errors.push('no ores defined');
+  if (d.fish.length > 0 && !d.fish.some((c) => c.masteryRequired <= 1)) errors.push('no fish catchable at mastery 1');
+  if (d.ores.length > 0 && !d.ores.some((c) => c.masteryRequired <= 1)) errors.push('no ores catchable at mastery 1');
+  for (const c of [...d.fish, ...d.ores]) {
+    if (!(c.weight > 0) || !(c.xp > 0)) errors.push(`catch ${c.id}: weight and xp must be positive`);
+    if (c.masteryRequired > BALANCE.maxMastery) errors.push(`catch ${c.id}: masteryRequired above max mastery`);
+  }
   if (d.affixes.length === 0) errors.push('no affixes defined');
 
   for (const a of d.affixes) {

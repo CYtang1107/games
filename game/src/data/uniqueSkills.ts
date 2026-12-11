@@ -30,6 +30,7 @@ export const UNIQUE_SKILLS: UniqueSkillDef[] = [
     },
     progress: (c) => n(c, 'streak') / 20,
   },
+  // Progress only takes 0, 0.5 and 1, so only the first hint (on entering a gate) ever shows; the second never does.
   {
     id: 'untouched', name: 'Untouched', action: 'Dash', element: 'Shadow', modifier: 'Quick',
     hints: ['A gate entered is a promise. Keep yourself unmarked…', 'A flawless clear is within reach.'],

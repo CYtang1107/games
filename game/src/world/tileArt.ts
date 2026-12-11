@@ -8,7 +8,8 @@ export type ArtOp =
 
 /** Frames in Kenney's Tiny Town tilemap_packed.png (row * 12 + column). */
 export const TOWN = {
-  grass: 0, grassTuft: 1, grassFlower: 2, autumn: 3, pine: 4, bush: 5, oak: 16, roof: 52, woodWall: 72,
+  // Trees 4 and 5 are filled with the grass colour, so on grass only their outline shows; 15, 16 and 28 read well.
+  grass: 0, grassTuft: 1, grassFlower: 2, autumn: 15, pine: 16, bush: 5, oak: 28, roof: 52, woodWall: 72,
 } as const;
 
 /** Frames in Kenney's Tiny Dungeon tilemap_packed.png (row * 12 + column). */

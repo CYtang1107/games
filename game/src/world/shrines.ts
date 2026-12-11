@@ -1,0 +1,33 @@
+import { STARTING_SHRINE } from '../core/state';
+import type { Point } from './map';
+
+/** A waystone the player can attune to and respawn beside. x and y are its tile on the region's map. */
+export interface Shrine {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+}
+
+/** The home region's shrines. Each future town or village adds its own list with ids like `town:name`. */
+export const HOME_SHRINES: readonly Shrine[] = [
+  { id: STARTING_SHRINE, name: 'Home', x: 11, y: 29 },
+  { id: 'home:riverside', name: 'Riverside', x: 28, y: 14 },
+  { id: 'home:cave', name: 'Cave Mouth', x: 43, y: 14 },
+];
+
+/** Where the player stands after respawning: the tile just below the shrine. */
+export function respawnTile(s: Shrine): Point {
+  return { x: s.x, y: s.y + 1 };
+}
+
+/**
+ * The shrines the death screen offers: the attuned ones this map has, nearest to `from` first.
+ * If none here are attuned (only a hand-edited save can do that), the map's first shrine is offered.
+ */
+export function respawnChoices(attuned: readonly string[], shrines: readonly Shrine[], from: Point): Shrine[] {
+  const d = (s: Shrine) => (s.x - from.x) ** 2 + (s.y - from.y) ** 2;
+  const out = shrines.filter((s) => attuned.includes(s.id)).sort((a, b) => d(a) - d(b));
+  if (out.length > 0 || shrines.length === 0) return out;
+  return [shrines[0]!];
+}

@@ -8,6 +8,10 @@ export interface SkillRecipe {
   modifier: SkillModifier;
 }
 
+/**
+ * For 'empower', the caller adds BALANCE.skillUsesPerLevel uses to the owned skill
+ * with that name and recomputes its level.
+ */
 export type GenerateOutcome =
   | { kind: 'new'; name: string; recipe: SkillRecipe }
   | { kind: 'empower'; name: string };

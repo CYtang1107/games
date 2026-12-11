@@ -36,6 +36,25 @@ describe('candidateSkills', () => {
       expect(r.modifier).toBe('Piercing');
     }
   });
+
+  it('uses the strongest OTHER tags when the crossing tag is not the top tag', () => {
+    const c = candidateSkills('earth', tags({ earth: 100, water: 400, stealth: 200 }), SKILL_PARTS);
+    expect(c).toHaveLength(8);
+    for (const r of c) {
+      expect(['Burst', 'Trap']).toContain(r.action);
+      expect(['Tide', 'Frost']).toContain(r.element);
+      expect(['Quick', 'Piercing']).toContain(r.modifier);
+    }
+  });
+
+  it('falls back to tag order when every tag is zero', () => {
+    const c = candidateSkills('water', tags({}), SKILL_PARTS);
+    expect(c.length).toBeGreaterThan(0);
+    for (const r of c) {
+      expect(r.element).toBe('Shadow');
+      expect(r.modifier).toBe('Chain');
+    }
+  });
 });
 
 describe('generateSkill', () => {

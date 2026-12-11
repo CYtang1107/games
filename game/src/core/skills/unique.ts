@@ -14,8 +14,8 @@ export function trackUnique(
   const unlocked: UniqueSkillDef[] = [];
   const hints: Notice[] = [];
   for (const def of defs) {
-    const st = states[def.id];
-    if (!st || st.unlocked) continue;
+    const st = (states[def.id] ??= { counters: {}, hintsShown: 0, unlocked: false });
+    if (st.unlocked) continue;
     def.update(st.counters, e, ctx);
     const p = def.progress(st.counters);
     if (p >= 1) {

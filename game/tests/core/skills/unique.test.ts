@@ -75,3 +75,17 @@ describe('Unbroken Chain', () => {
     expect(run([...chain.slice(0, 5), kill(5000), ...chain.slice(5)]).unlocked).toEqual([]);
   });
 });
+
+describe('older saves', () => {
+  it('creates the state for a unique skill the save does not have yet', () => {
+    const states = newGameState(1).unique;
+    delete states.patient_angler;
+    const unlocked: string[] = [];
+    for (const e of fish(20)) {
+      unlocked.push(...trackUnique(states, UNIQUE_SKILLS, e, { inGate: false }).unlocked.map((u) => u.id));
+    }
+    expect(unlocked).toEqual(['patient_angler']);
+    expect(states.patient_angler).toBeDefined();
+    expect(states.patient_angler!.unlocked).toBe(true);
+  });
+});

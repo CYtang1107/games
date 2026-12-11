@@ -22,6 +22,8 @@ export class Lighting {
   constructor(private readonly scene: Phaser.Scene, private readonly color: number) {
     // In world space (scroll factor 1), so the light pools stay fixed to the world as the camera moves.
     this.rt = scene.add.renderTexture(0, 0, VIEW_W + 2 * MARGIN, VIEW_H + 2 * MARGIN).setOrigin(0).setDepth(20);
+    // Zoomed in, the darkness is scaled up; linear filtering keeps the light pools soft instead of blocky.
+    this.rt.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.stamp = scene.make.image({ key: 'light', add: false });
   }
 

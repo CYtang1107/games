@@ -4,6 +4,7 @@ import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { alert, damage, stepBrain } from '../game/combat';
 import { session, setPlayScene, type HudState, type MapMarker, type MapView } from '../game/runtime';
+import { readZoom } from '../game/zoom';
 import { castPlan, distToSegment, skillShort, type CastPlan } from '../game/skillCast';
 import {
   ATTACK_RADIUS, ATTACK_REACH, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_SPEED,
@@ -114,6 +115,8 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.player = new Player(this, (spawn.x + 0.5) * TILE, (spawn.y + 0.5) * TILE, session().core.derivedStats().maxHp);
     this.physics.add.collider(this.player, this.layer);
     this.cameras.main.setBounds(0, 0, w, h).startFollow(this.player, true, 0.15, 0.15);
+    this.cameras.main.resetFX(); // no fade left over from a previous run of this scene
+    this.applyZoom(readZoom(session().saveStore));
     this.controls = new Controls(this);
     this.monsters = this.physics.add.group();
     this.physics.add.collider(this.monsters, this.layer);
@@ -139,6 +142,7 @@ export abstract class ArenaScene extends Phaser.Scene {
 
   private claimHud(): void {
     setPlayScene(this);
+    this.applyZoom(readZoom(session().saveStore));
   }
 
   update(_time: number, delta: number): void {
@@ -217,6 +221,10 @@ export abstract class ArenaScene extends Phaser.Scene {
 
   protected monsterNear(range: number): boolean {
     return this.liveMonsters().some((m) => dist(m, this.player) <= range);
+  }
+
+  applyZoom(zoom: number): void {
+    this.cameras.main.setZoom(zoom);
   }
 
   hud(): HudState {

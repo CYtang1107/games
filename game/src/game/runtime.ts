@@ -41,6 +41,8 @@ export interface PlayScene {
   uiOpen: boolean;
   hud(): HudState;
   mapView(): MapView;
+  /** Set the world camera's zoom. The HUD stays at 1×. */
+  applyZoom(zoom: number): void;
 }
 
 let current: Session | null = null;

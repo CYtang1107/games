@@ -53,7 +53,7 @@ export class WorldScene extends ArenaScene {
     s.setGateSpawns(this.map.gateSpawns.map((g) => g.id));
     s.note(this.sys.game.device.input.touch
       ? 'Move with the stick. ATK attacks, ROLL dodges, E interacts.'
-      : 'Click the game, then move with WASD or the arrow keys.');
+      : 'Click the game, then move with WASD or the arrow keys. Mouse wheel or + / - zooms.');
     const active = s.core.state.world.activeGate;
     if (active) {
       s.note('You are back inside the gate you were exploring.');

@@ -9,6 +9,7 @@ import { playScene, session, type MapMarker, type PlayScene } from '../game/runt
 import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
+import { readZoom, stepZoom, writeZoom } from '../game/zoom';
 import { drawMarkers, MARKER_COLORS, paintMap } from './mapPainter';
 import { restartWith } from './restart';
 
@@ -92,6 +93,17 @@ export class UIScene extends Phaser.Scene {
     kb.addKey('I').on('down', () => this.toggle('system'));
     kb.addKey('M').on('down', () => this.toggle('map'));
     kb.addKey('ESC').on('down', () => { if (this.panel !== 'none') this.toggle(this.panel); });
+    // Zoom the world (not the HUD): + / - (with or without the numpad) or the mouse wheel, only during play.
+    const zoomBy = (dir: 1 | -1) => {
+      if (this.panel !== 'none') return;
+      const s = session();
+      const next = stepZoom(readZoom(s.saveStore), dir);
+      writeZoom(s.saveStore, next);
+      playScene()?.applyZoom(next);
+    };
+    for (const k of ['PLUS', 'NUMPAD_ADD']) kb.addKey(k).on('down', () => zoomBy(1));
+    for (const k of ['MINUS', 'NUMPAD_SUBTRACT']) kb.addKey(k).on('down', () => zoomBy(-1));
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => { if (dy !== 0) zoomBy(dy < 0 ? 1 : -1); });
     const openAnvil = () => this.toggle('anvil');
     this.game.events.on('openAnvil', openAnvil);
     this.events.once('shutdown', () => this.game.events.off('openAnvil', openAnvil));

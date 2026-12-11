@@ -4,9 +4,12 @@ import {
   ATTACK_COOLDOWN_MS, DODGE_MS, DODGE_SPEED, HIT_INVULN_MS, PERFECT_DODGE_MS, PLAYER_SPEED,
 } from '../game/tuning';
 import type { InputSnapshot } from '../scenes/controls';
+import { DUNGEON } from '../world/tileArt';
+import { Look } from './look';
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
   hp: number;
+  private look!: Look;
   readonly facing = new Phaser.Math.Vector2(0, 1);
   private attackReadyAt = 0;
   private dodgeReadyAt = 0;
@@ -17,13 +20,24 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private invulnUntil = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, maxHp: number) {
-    super(scene, x, y, 'player');
+    super(scene, x, y, 'dungeon', DUNGEON.player);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.hp = maxHp;
     this.setDepth(5);
     this.setCollideWorldBounds(true);
-    (this.body as Phaser.Physics.Arcade.Body).setSize(10, 7).setOffset(1, 7);
+    (this.body as Phaser.Physics.Arcade.Body).setSize(8, 6).setOffset(4, 10);
+    this.look = new Look(this);
+  }
+
+  protected preUpdate(time: number, delta: number): void {
+    super.preUpdate(time, delta);
+    this.look.update(delta);
+  }
+
+  destroy(fromScene?: boolean): void {
+    this.look?.destroy();
+    super.destroy(fromScene);
   }
 
   dodging(now: number): boolean {
@@ -40,7 +54,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
     v.scale(PLAYER_SPEED * stats.moveSpeed);
     this.setVelocity(v.x, v.y);
-    if (v.x !== 0) this.setFlipX(v.x < 0);
   }
 
   tryAttack(now: number, stats: DerivedStats): boolean {

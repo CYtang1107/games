@@ -14,21 +14,12 @@ function bake(scene: Phaser.Scene, key: string, w: number, h: number, draw: (g: 
 export function makeTextures(scene: Phaser.Scene): void {
   // The hidden collision layer needs a tileset; its pictures are never shown.
   if (!scene.textures.exists('kinds')) scene.textures.createCanvas('kinds', 16 * TILE_KINDS.length, 16);
-  bake(scene, 'player', 12, 14, (g) => {
-    g.fillStyle(0x2b3a67).fillRect(2, 6, 8, 7);
-    g.fillStyle(0xf1c27d).fillRect(3, 1, 6, 5);
-    g.fillStyle(0x1b1b1b).fillRect(4, 3, 1, 1).fillRect(7, 3, 1, 1);
-    g.fillStyle(0x9ad0ff).fillRect(2, 6, 8, 1);
+  bake(scene, 'shadow', 12, 5, (g) => {
+    g.fillStyle(0x000000, 0.35).fillEllipse(6, 2.5, 12, 5);
   });
-  bake(scene, 'slime', 14, 10, (g) => {
-    g.fillStyle(0x58c05a).fillEllipse(7, 6, 14, 9);
-    g.fillStyle(0xa8f0a0).fillRect(4, 3, 2, 1);
-    g.fillStyle(0x10301a).fillRect(4, 5, 1, 2).fillRect(9, 5, 1, 2);
-  });
-  bake(scene, 'wolf', 16, 11, (g) => {
-    g.fillStyle(0x8a8f98).fillRect(2, 3, 11, 6).fillRect(11, 1, 5, 5);
-    g.fillStyle(0x6a6f78).fillRect(2, 9, 2, 2).fillRect(10, 9, 2, 2).fillRect(0, 3, 3, 2);
-    g.fillStyle(0xffe066).fillRect(14, 2, 1, 1);
+  bake(scene, 'crown', 9, 6, (g) => {
+    g.fillStyle(0xffd040).fillRect(0, 2, 9, 4).fillRect(0, 0, 1, 2).fillRect(4, 0, 1, 2).fillRect(8, 0, 1, 2);
+    g.fillStyle(0xd04040).fillRect(4, 3, 1, 1);
   });
   bake(scene, 'swing', 20, 20, (g) => {
     g.lineStyle(2, 0xffffff, 0.9).beginPath().arc(10, 10, 8, -1.2, 1.2).strokePath();
@@ -36,27 +27,6 @@ export function makeTextures(scene: Phaser.Scene): void {
   bake(scene, 'bobber', 4, 4, (g) => {
     g.fillStyle(0xffffff).fillRect(0, 0, 4, 2);
     g.fillStyle(0xe04040).fillRect(0, 2, 4, 2);
-  });
-  bake(scene, 'boar', 16, 11, (g) => {
-    g.fillStyle(0x7a4a2a).fillRect(1, 3, 13, 6).fillRect(12, 2, 4, 5);
-    g.fillStyle(0x5a3418).fillRect(2, 9, 2, 2).fillRect(10, 9, 2, 2);
-    g.fillStyle(0xf0e0c0).fillRect(15, 6, 1, 2);
-    g.fillStyle(0x1b1b1b).fillRect(13, 3, 1, 1);
-  });
-  bake(scene, 'imp', 12, 12, (g) => {
-    g.fillStyle(0x6a6478).fillRect(2, 3, 8, 8);
-    g.fillStyle(0x4a4458).fillRect(1, 1, 2, 3).fillRect(9, 1, 2, 3);
-    g.fillStyle(0xff7050).fillRect(4, 5, 1, 1).fillRect(7, 5, 1, 1);
-  });
-  bake(scene, 'slime_king', 16, 13, (g) => {
-    g.fillStyle(0x3aa040).fillEllipse(8, 8, 16, 10);
-    g.fillStyle(0xffd040).fillRect(4, 0, 8, 3).fillRect(4, 0, 2, 4).fillRect(7, 0, 2, 4).fillRect(10, 0, 2, 4);
-    g.fillStyle(0x10301a).fillRect(5, 7, 1, 2).fillRect(10, 7, 1, 2);
-  });
-  bake(scene, 'warden', 16, 16, (g) => {
-    g.fillStyle(0x6c6c74).fillRect(3, 2, 10, 12);
-    g.fillStyle(0x50505a).fillRect(0, 5, 3, 7).fillRect(13, 5, 3, 7).fillRect(4, 14, 3, 2).fillRect(9, 14, 3, 2);
-    g.fillStyle(0x7fd0ff).fillRect(5, 5, 2, 2).fillRect(9, 5, 2, 2);
   });
   bake(scene, 'gate', 16, 16, (g) => {
     g.fillStyle(0x3a1a5a).fillEllipse(8, 8, 14, 16);

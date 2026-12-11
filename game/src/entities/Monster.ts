@@ -2,10 +2,21 @@ import Phaser from 'phaser';
 import { newBrain, type Brain } from '../game/combat';
 import type { MonsterDef } from '../data/monsters';
 import type { NamedPoint } from '../world/map';
+import { DUNGEON } from '../world/tileArt';
+import { Look } from './look';
 
-const TEXTURE: Record<string, string> = {
-  slime: 'slime', wolf: 'wolf', boar: 'boar', stone_imp: 'imp', slime_king: 'slime_king', stone_warden: 'warden',
+interface MonsterLook { frame: number; tint?: number; crown?: boolean }
+
+/** Each monster's Kenney frame. Stone monsters are tinted grey; the Slime King wears a crown. */
+const LOOKS: Record<string, MonsterLook> = {
+  slime: { frame: DUNGEON.slime },
+  wolf: { frame: DUNGEON.hornedBeast },
+  boar: { frame: DUNGEON.beast },
+  stone_imp: { frame: DUNGEON.cyclops, tint: 0xb4b4c4 },
+  slime_king: { frame: DUNGEON.slime, crown: true },
+  stone_warden: { frame: DUNGEON.knight, tint: 0x9a9aac },
 };
+const FALLBACK: MonsterLook = { frame: DUNGEON.slime };
 
 export class Monster extends Phaser.Physics.Arcade.Sprite {
   hp: number;
@@ -16,17 +27,24 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   flashUntil = 0;
   private slowUntil = 0;
   private slowFactor = 1;
+  private readonly baseTint: number | null;
+  private look!: Look;
 
   constructor(
     scene: Phaser.Scene, readonly def: MonsterDef, readonly spawn: NamedPoint, x: number, y: number,
     readonly size = 1,
   ) {
-    super(scene, x, y, TEXTURE[def.id] ?? 'slime');
+    super(scene, x, y, 'dungeon', (LOOKS[def.id] ?? FALLBACK).frame);
+    const look = LOOKS[def.id] ?? FALLBACK;
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.hp = def.hp;
+    this.baseTint = look.tint ?? null;
     this.setScale(size);
     this.setDepth(4);
+    (this.body as Phaser.Physics.Arcade.Body).setSize(12, 10).setOffset(2, 6);
+    this.restTint();
+    this.look = new Look(this, look.crown === true);
   }
 
   /** Hit feedback: a white flash and a shove away from the attacker. */
@@ -57,6 +75,22 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
     else if (this.brain.state === 'telegraph') this.setTint(0xffe066);
     else if (now < this.slowUntil) this.setTint(0x8090ff);
     else if (this.brain.state === 'alert') this.setTint(0x9ad0ff);
-    else if (this.brain.state !== 'strike') this.clearTint();
+    else if (this.brain.state !== 'strike') this.restTint();
+  }
+
+  /** Back to the monster's own colour (grey for stone monsters). */
+  private restTint(): void {
+    if (this.baseTint === null) this.clearTint();
+    else this.setTint(this.baseTint);
+  }
+
+  protected preUpdate(time: number, delta: number): void {
+    super.preUpdate(time, delta);
+    this.look.update(delta);
+  }
+
+  destroy(fromScene?: boolean): void {
+    this.look?.destroy();
+    super.destroy(fromScene);
   }
 }

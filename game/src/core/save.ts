@@ -13,6 +13,7 @@ export const SAVE_KEYS = {
   b: 'ascent.save.b',
   latest: 'ascent.save.latest',
   corrupt: 'ascent.save.corrupt',
+  newer: 'ascent.save.newer',
 };
 
 // Migrations work on untyped JSON from older versions.
@@ -81,31 +82,61 @@ export function writeSave(store: SaveStore, state: GameState): void {
   store.setItem(SAVE_KEYS.latest, slot);
 }
 
+function isNewerSave(text: string): boolean {
+  try {
+    const raw = JSON.parse(text);
+    return !!raw && typeof raw.version === 'number' && raw.version > SAVE_VERSION;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Loads the latest save; if it is damaged, keeps a copy and loads the other slot.
- * Returns state null with a warning (never a silent new game) if nothing is readable.
+ * Loads the latest save; if it is damaged or missing, keeps a copy and loads the other slot.
+ * A save from a newer game version is never treated as damaged: it is copied to SAVE_KEYS.newer.
+ * When this returns state null with notices, the caller must NOT call writeSave until the
+ * player has chosen what to do (update the game, import a file, or start a new game).
  */
 export function loadSave(store: SaveStore, migrations: Record<number, Migration> = MIGRATIONS): { state: GameState | null; notices: Notice[] } {
   const latest = store.getItem(SAVE_KEYS.latest);
-  if (!latest) return { state: null, notices: [] };
-  const other = latest === SAVE_KEYS.a ? SAVE_KEYS.b : SAVE_KEYS.a;
-
-  const first = store.getItem(latest);
-  if (first !== null) {
-    const r = importSave(first, migrations);
-    if (r.ok) return { state: r.value, notices: [] };
-    store.setItem(SAVE_KEYS.corrupt, first);
+  const pointerMissing = latest === null;
+  if (pointerMissing && store.getItem(SAVE_KEYS.a) === null && store.getItem(SAVE_KEYS.b) === null) {
+    return { state: null, notices: [] };
   }
+  const first = latest ?? SAVE_KEYS.a;
+  const order = first === SAVE_KEYS.a ? [SAVE_KEYS.a, SAVE_KEYS.b] : [SAVE_KEYS.b, SAVE_KEYS.a];
 
-  const second = store.getItem(other);
-  if (second !== null) {
-    const r = importSave(second, migrations);
-    if (r.ok) {
+  let firstProblem: 'missing' | 'damaged' | null = pointerMissing ? 'missing' : null;
+  let keptCorrupt = false;
+  for (let i = 0; i < order.length; i++) {
+    const key = order[i]!;
+    const text = store.getItem(key);
+    if (text === null) {
+      if (i === 0 && !pointerMissing) firstProblem = 'missing';
+      continue;
+    }
+    if (isNewerSave(text)) {
+      store.setItem(SAVE_KEYS.newer, text);
       return {
-        state: r.value,
-        notices: [{ type: 'warning', message: 'Your latest save was damaged, so the previous save was loaded. The damaged copy was kept.' }],
+        state: null,
+        notices: [{ type: 'warning', message: 'This save was made by a newer version of the game. Update the game to open it. The save was copied and left untouched.' }],
       };
     }
+    const r = importSave(text, migrations);
+    if (r.ok) {
+      if (i === 0 && !pointerMissing) return { state: r.value, notices: [] };
+      store.setItem(SAVE_KEYS.latest, key);
+      const why =
+        firstProblem === 'missing'
+          ? 'The latest save slot was missing, so the other save was loaded.'
+          : 'Your latest save was damaged, so the previous save was loaded. The damaged copy was kept.';
+      return { state: r.value, notices: [{ type: 'warning', message: why }] };
+    }
+    if (!keptCorrupt) {
+      store.setItem(SAVE_KEYS.corrupt, text);
+      keptCorrupt = true;
+    }
+    if (i === 0 && !pointerMissing) firstProblem = 'damaged';
   }
 
   return {

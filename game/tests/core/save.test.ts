@@ -79,3 +79,56 @@ describe('export / import', () => {
     expect(importSave('{"version":1}')).toEqual({ ok: false, reason: 'Save file is missing required fields.' });
   });
 });
+
+describe('save safety', () => {
+  it('keeps a save from a newer game version instead of treating it as damaged', () => {
+    const store = memoryStore();
+    const s = newGameState(1);
+    writeSave(store, s);
+    store.setItem(SAVE_KEYS.b, JSON.stringify({ ...s, version: 2 }));
+    store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
+    const loaded = loadSave(store);
+    expect(loaded.state).toBeNull();
+    expect(loaded.notices).toHaveLength(1);
+    expect(loaded.notices[0]).toMatchObject({ type: 'warning' });
+    expect((loaded.notices[0] as { message: string }).message).toMatch(/newer version/);
+    writeSave(store, s);
+    writeSave(store, s);
+    expect(store.getItem(SAVE_KEYS.newer)).toContain('"version":2');
+  });
+
+  it('loads a slot when the latest pointer is missing, with one warning', () => {
+    const store = memoryStore();
+    store.setItem(SAVE_KEYS.a, exportSave(newGameState(1)));
+    const loaded = loadSave(store);
+    expect(loaded.state).not.toBeNull();
+    expect(loaded.notices).toHaveLength(1);
+    expect(loaded.notices[0]?.type).toBe('warning');
+  });
+
+  it('points latest at the slot that loaded, so the next write keeps it', () => {
+    const store = memoryStore();
+    const s = newGameState(1);
+    s.player.level = 3;
+    writeSave(store, s);
+    s.player.level = 4;
+    writeSave(store, s);
+    store.setItem(SAVE_KEYS.b, '{not json');
+    const loaded = loadSave(store);
+    expect(loaded.state?.player.level).toBe(3);
+    const next = structuredClone(loaded.state!);
+    next.player.level = 5;
+    writeSave(store, next);
+    const a = importSave(store.getItem(SAVE_KEYS.a)!);
+    expect(a.ok && a.value.player.level).toBe(3);
+  });
+
+  it('says the slot was missing, not damaged, when it is missing', () => {
+    const store = memoryStore();
+    store.setItem(SAVE_KEYS.a, exportSave(newGameState(1)));
+    store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
+    const loaded = loadSave(store);
+    expect(loaded.state).not.toBeNull();
+    expect((loaded.notices[0] as { message: string }).message).toMatch(/missing/);
+  });
+});

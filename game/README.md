@@ -28,6 +28,15 @@ Plan 1 (rules core) and Plan 2 (the playable game: home region, gates, skills, t
 - Reaching level 10 opens a trial gate (gold); clearing it ranks you up to D.
 - The game saves every minute, when you enter or leave a gate, and when the page is hidden or closed.
 
+## Graphics and map
+
+- **Art.** Tiles and characters come from Kenney's [Tiny Town](https://kenney.nl/assets/tiny-town) and [Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon) packs (CC0; the licence is in `public/art/KENNEY-LICENSE.txt`). Thanks, Kenney!
+- **Drawn in code.** Water, the bridge, house floors and ore veins.
+- **How tiles are chosen.** `src/world/tileArt.ts` picks each tile's picture from its kind, its neighbours and its position, so the same map always looks the same.
+- **Light.** Gates are dark: you, torches and portals give light. At home the day turns to night during the last part of each 20-minute day.
+- **Map.** A minimap sits at the top right. **M** (or a tap on the minimap) opens the full map with a legend. Inside a gate, rooms appear on the map once you step into them, and the explored rooms are saved with the gate run.
+- **Reduced motion.** With *reduce motion* switched on in the system settings, the screen does not shake and hits do not pause the game.
+
 ## How it fits together
 
 - `src/data/` — tables: affixes, gear, recipes, fish, ores, monsters, tag rules, skill parts,

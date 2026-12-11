@@ -11,10 +11,16 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  const failed: string[] = [];
+  page.on('requestfailed', (r) => failed.push(`${r.url()} ${r.failure()?.errorText ?? ''}`));
+  page.on('response', (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });
 
   await page.goto('/');
   await page.waitForFunction(() => Boolean((globalThis as any).ascentGame?.scene.getScene('world')?.player));
   await page.locator('canvas').click();
+
+  // The Kenney sheets loaded and the composed tile strip exists.
+  expect(await inWorld(page, "['town', 'dungeon', 'art'].every((k) => w.textures.exists(k))")).toBe(true);
 
   const x0 = (await inWorld(page, 'w.player.x')) as number;
   await page.keyboard.down('d');
@@ -23,6 +29,11 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   expect((await inWorld(page, 'w.player.x')) as number).toBeGreaterThan(x0 + 20);
 
   await page.keyboard.press('Tab');
+  expect(await inWorld(page, 'w.uiOpen')).toBe(true);
+  await page.keyboard.press('Escape');
+  expect(await inWorld(page, 'w.uiOpen')).toBe(false);
+
+  await page.keyboard.press('m');
   expect(await inWorld(page, 'w.uiOpen')).toBe(true);
   await page.keyboard.press('Escape');
   expect(await inWorld(page, 'w.uiOpen')).toBe(false);
@@ -43,6 +54,8 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   await page.waitForTimeout(120);
   await page.keyboard.up('e');
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.isActive('dungeon'));
+  // Standing in the entrance room reveals it on the map.
+  await page.waitForFunction(() => ((globalThis as any).ascentGame.scene.getScene('dungeon').run?.visited.length ?? 0) > 0);
 
   // The save is written on entering, so a reload returns to the same gate.
   await page.reload();
@@ -52,5 +65,8 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
     return rt.session().core.state.world.activeGate?.gateId as string | undefined;
   }, RUNTIME);
   expect(resumed).toBe(gateId);
+  const visited = await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('dungeon').run.visited.length as number);
+  expect(visited).toBeGreaterThan(0); // the explored room survived the reload
+  expect(failed).toEqual([]);
   expect(errors).toEqual([]);
 });

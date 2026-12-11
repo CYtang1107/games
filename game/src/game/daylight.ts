@@ -20,3 +20,14 @@ export function nightDarkness(fraction: number): number {
   if (f < 0.95) return MAX_NIGHT;
   return (MAX_NIGHT * (1 - f)) / 0.05;
 }
+
+/** The in-game clock, "HH:MM" in 10-minute steps. Each day runs from 06:00 to 06:00. */
+export function clockText(fraction: number): string {
+  const minutes = (6 * 60 + Math.floor((clamp01(fraction) * 24 * 60) / 10) * 10) % (24 * 60);
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** Night for the clock's colour: darker than half the deepest night. */
+export function isNight(fraction: number): boolean {
+  return nightDarkness(fraction) > MAX_NIGHT / 2;
+}

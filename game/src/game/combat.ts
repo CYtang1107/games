@@ -65,3 +65,9 @@ export function alert(b: Brain): boolean {
   if (b.state === 'idle' || b.state === 'alert') b.state = 'chase';
   return unaware;
 }
+
+/** A parry: the monster reels for `ms`, neither moving nor striking, then chases again. */
+export function stagger(b: Brain, ms: number): void {
+  b.state = 'recover';
+  b.timer = ms;
+}

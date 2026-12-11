@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alert, damage, newBrain, stepBrain } from '../../src/game/combat';
+import { alert, damage, newBrain, stagger, stepBrain } from '../../src/game/combat';
 import { MONSTER_AGGRO, MONSTER_REACH, REACT_MS, RECOVER_MS, STRIKE_MS, TELEGRAPH_MS } from '../../src/game/tuning';
 
 describe('damage', () => {
@@ -77,5 +77,17 @@ describe('alert', () => {
     expect(b.state).toBe('alert');
     expect(alert(b)).toBe(true);
     expect(b).toMatchObject({ state: 'chase', noticed: true });
+  });
+
+  it('stagger holds a monster in recover, so it does not strike', () => {
+    const b = newBrain();
+    b.state = 'telegraph';
+    b.timer = 10;
+    stagger(b, 1000);
+    expect(b.state).toBe('recover');
+    expect(stepBrain(b, 5, 500).strikes).toBe(false);
+    expect(b.state).toBe('recover');
+    stepBrain(b, 5, 600);
+    expect(b.state).toBe('chase');
   });
 });

@@ -6,7 +6,8 @@ import { Fishing } from '../game/fishing';
 import { Mining, OreField } from '../game/mining';
 import { session } from '../game/runtime';
 import {
-  ATTACK_REACH, ATTACK_RADIUS, LOW_HP, MONSTER_REACH, MONSTER_RESPAWN_MS, MONSTER_SPEED, TILE,
+  ATTACK_REACH, ATTACK_RADIUS, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_RESPAWN_MS, MONSTER_SPEED,
+  PERFECT_DODGE_MS, TILE,
 } from '../game/tuning';
 import { HOME_MAP } from '../world/homeMap';
 import { parseMap, SOLID_KINDS, TILE_KINDS, tileAt, type WorldMap } from '../world/map';
@@ -59,7 +60,9 @@ export class WorldScene extends Phaser.Scene {
     this.physics.add.collider(this.monsters, this.layer);
     this.map.monsterSpawns.forEach((sp, i) => this.spawnMonster(sp, i % 2 === 0 ? 'slime' : 'wolf'));
     this.mineBar = this.add.graphics().setDepth(7);
-    session().note('Click the game, then move with WASD or the arrow keys.');
+    session().note(this.sys.game.device.input.touch
+      ? 'Move with the stick. ATK attacks, ROLL dodges, E interacts.'
+      : 'Click the game, then move with WASD or the arrow keys.');
   }
 
   update(_time: number, delta: number): void {
@@ -67,6 +70,7 @@ export class WorldScene extends Phaser.Scene {
     s.update(delta);
     const now = s.time;
     const stats = s.core.derivedStats();
+    this.player.hp = Math.min(this.player.hp, stats.maxHp);
     const input: InputSnapshot = this.controls.read();
     this.prompt = '';
     this.player.steer(input, stats, now, this.uiOpen);
@@ -76,7 +80,8 @@ export class WorldScene extends Phaser.Scene {
       if (input.attack && this.player.tryAttack(now, stats)) this.swing(stats);
     }
     const dodge = this.player.finishedDodge(now);
-    if (dodge) s.send({ type: 'Dodge', perfect: dodge.perfect });
+    // Only a roll with a monster nearby counts, so rolling in an empty field does not farm Evasion.
+    if (dodge && this.monsterNear(MONSTER_AGGRO)) s.send({ type: 'Dodge', perfect: dodge.perfect });
 
     this.updateActivities(input, delta, now);
     this.updateMonsters(delta, now, stats.defense);
@@ -112,7 +117,7 @@ export class WorldScene extends Phaser.Scene {
     const fx = this.add.image(cx, cy, 'swing').setDepth(6).setRotation(Math.atan2(f.y, f.x));
     this.time.delayedCall(90, () => fx.destroy());
 
-    for (const obj of this.monsters.getChildren()) {
+    for (const obj of [...this.monsters.getChildren()]) {
       const m = obj as Monster;
       if (!m.active || Phaser.Math.Distance.Between(cx, cy, m.x, m.y) > ATTACK_RADIUS + 6) continue;
       const crit = Math.random() < stats.critChance;
@@ -120,8 +125,7 @@ export class WorldScene extends Phaser.Scene {
       const unaware = alert(m.brain);
       if (m.firstHitUnaware === null) m.firstHitUnaware = unaware;
       m.hp -= damage(stats.attack, 0, crit);
-      m.setTint(0xffffff);
-      this.time.delayedCall(80, () => m.active && m.clearTint());
+      m.hit(s.time, this.player.x, this.player.y, 2.5);
       if (m.hp <= 0) this.monsterDied(m, stats.maxHp);
     }
   }
@@ -134,7 +138,21 @@ export class WorldScene extends Phaser.Scene {
     this.time.delayedCall(MONSTER_RESPAWN_MS, () => this.spawnMonster(spawn, def.id));
   }
 
+  /** Is any live monster within `range` px of the player? */
+  private monsterNear(range: number): boolean {
+    return this.monsters.getChildren().some((o) => {
+      const m = o as Monster;
+      return m.active && Phaser.Math.Distance.Between(m.x, m.y, this.player.x, this.player.y) <= range;
+    });
+  }
+
   private updateMonsters(delta: number, now: number, defense: number): void {
+    if (this.uiOpen) {
+      for (const obj of this.monsters.getChildren()) (obj as Monster).setVelocity(0, 0);
+      return;
+    }
+    // While rolling, the player moves away fast, so a strike is judged over the roll's reach too.
+    const reach = MONSTER_REACH + 6 + (this.player.dodging(now) ? (DODGE_SPEED * PERFECT_DODGE_MS) / 1000 : 0);
     for (const obj of this.monsters.getChildren()) {
       const m = obj as Monster;
       if (!m.active) continue;
@@ -142,8 +160,8 @@ export class WorldScene extends Phaser.Scene {
       const { strikes } = stepBrain(m.brain, dist, delta);
       if (m.brain.state === 'chase') this.physics.moveToObject(m, this.player, MONSTER_SPEED);
       else m.setVelocity(0, 0);
-      m.showState();
-      if (strikes && dist <= MONSTER_REACH + 6) {
+      m.showState(now);
+      if (strikes && dist <= reach) {
         const taken = this.player.struck(now, damage(m.def.damage, defense, false));
         if (taken > 0) session().send({ type: 'DamageTaken', amount: taken });
       }
@@ -152,6 +170,9 @@ export class WorldScene extends Phaser.Scene {
 
   private knockedOut(): void {
     const s = session();
+    this.fishing.cancel();
+    this.bobber?.destroy();
+    this.mining.release();
     const spawn = this.map.playerSpawn;
     this.player.setPosition((spawn.x + 0.5) * TILE, (spawn.y + 0.5) * TILE);
     this.player.hp = s.core.derivedStats().maxHp;
@@ -166,7 +187,7 @@ export class WorldScene extends Phaser.Scene {
     // Fishing continues until caught, missed or the player moves.
     if (this.fishing.phase !== 'idle') {
       const moving = input.moveX !== 0 || input.moveY !== 0;
-      if (moving || this.uiOpen) {
+      if (moving || this.uiOpen || this.player.dodging(now)) {
         this.fishing.cancel();
         this.bobber?.destroy();
         return;

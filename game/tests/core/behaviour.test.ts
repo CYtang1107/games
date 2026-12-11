@@ -34,4 +34,11 @@ describe('applyTags', () => {
     const b = behaviour();
     expect(applyTags(b, { stealth: 100, evasion: 100 }).sort()).toEqual(['evasion', 'stealth']);
   });
+
+  it('ignores negative and NaN gains', () => {
+    const b = behaviour();
+    expect(applyTags(b, { stealth: -50 })).toEqual([]);
+    expect(applyTags(b, { stealth: NaN })).toEqual([]);
+    expect(b.tags.stealth).toBe(0);
+  });
 });

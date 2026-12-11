@@ -10,7 +10,7 @@ export function applyTags(b: BehaviourState, gains: Partial<Record<TagId, number
   const thresholds = BALANCE.tagThresholds;
   for (const tag of TAGS) {
     const gain = gains[tag];
-    if (!gain) continue;
+    if (!(gain !== undefined && gain > 0)) continue;
     b.tags[tag] += gain;
     while (b.thresholdsHit[tag] < thresholds.length && b.tags[tag] >= thresholds[b.thresholdsHit[tag]]!) {
       b.thresholdsHit[tag] += 1;

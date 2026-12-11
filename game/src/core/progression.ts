@@ -14,7 +14,12 @@ function withinMaxRank(rank: Rank): boolean {
   return rankIndex(rank) <= rankIndex(BALANCE.maxRank);
 }
 
+/**
+ * The trialAvailable notice fires once, at the moment the level is reached.
+ * UI and gate spawning must use canAttemptTrial, not the notice.
+ */
 export function addPlayerXp(p: PlayerState, amount: number): Notice[] {
+  if (!Number.isFinite(amount) || amount <= 0) return [];
   const notices: Notice[] = [];
   p.xp += amount;
   while (p.level < BALANCE.maxLevel && p.xp >= xpToNext(p.level)) {
@@ -31,6 +36,7 @@ export function addPlayerXp(p: PlayerState, amount: number): Notice[] {
 }
 
 export function addMasteryXp(p: PlayerState, activity: ActivityId, amount: number): Notice[] {
+  if (!Number.isFinite(amount) || amount <= 0) return [];
   const notices: Notice[] = [];
   const m = p.masteries[activity];
   m.xp += amount;
@@ -44,6 +50,7 @@ export function addMasteryXp(p: PlayerState, activity: ActivityId, amount: numbe
 
 /** One action's XP goes to the activity's mastery and to the overall level. */
 export function grantXp(p: PlayerState, activity: ActivityId, amount: number): Notice[] {
+  if (!Number.isFinite(amount) || amount <= 0) return [];
   return [
     { type: 'xp', activity, amount },
     ...addMasteryXp(p, activity, amount),
@@ -51,6 +58,7 @@ export function grantXp(p: PlayerState, activity: ActivityId, amount: number): N
   ];
 }
 
+/** Source of truth for whether a rank trial is available. */
 export function canAttemptTrial(p: PlayerState): boolean {
   const next = nextRank(p.rank);
   return next !== null && withinMaxRank(next) && p.level >= BALANCE.rankLevels[next];

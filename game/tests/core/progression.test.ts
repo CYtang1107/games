@@ -101,3 +101,13 @@ describe('spendStatPoint', () => {
     expect(p.statPoints).toBe(0);
   });
 });
+
+describe('invalid XP amounts', () => {
+  it.each([0, -5, NaN])('grantXp ignores %s', (amount) => {
+    const p = player();
+    expect(grantXp(p, 'mining', amount)).toEqual([]);
+    expect(p.level).toBe(1);
+    expect(p.xp).toBe(0);
+    expect(p.masteries.mining).toEqual({ level: 1, xp: 0 });
+  });
+});

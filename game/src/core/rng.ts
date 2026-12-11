@@ -17,6 +17,9 @@ export class Rng {
 
   /** Integer in [min, max], both inclusive. */
   int(min: number, max: number): number {
+    if (!Number.isInteger(min) || !Number.isInteger(max) || max < min) {
+      throw new Error(`int() needs integer bounds with min <= max, got ${min}..${max}`);
+    }
     return min + Math.floor(this.next() * (max - min + 1));
   }
 
@@ -31,13 +34,18 @@ export class Rng {
   }
 
   weighted<T>(entries: readonly { item: T; weight: number }[]): T {
-    const total = entries.reduce((sum, e) => sum + Math.max(0, e.weight), 0);
+    const usable = (w: number): boolean => Number.isFinite(w) && w > 0;
+    const total = entries.reduce((sum, e) => sum + (usable(e.weight) ? e.weight : 0), 0);
     if (total <= 0) throw new Error('weighted pick needs a positive total weight');
     let r = this.next() * total;
-    for (const e of entries) {
-      r -= Math.max(0, e.weight);
+    let last = -1;
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i]!;
+      if (!usable(e.weight)) continue;
+      last = i;
+      r -= e.weight;
       if (r < 0) return e.item;
     }
-    return entries[entries.length - 1]!.item;
+    return entries[last]!.item;
   }
 }

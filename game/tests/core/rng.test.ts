@@ -65,4 +65,42 @@ describe('Rng', () => {
       expect(r.chance(0)).toBe(false);
     }
   });
+
+  it('weighted() returns the last usable entry on floating-point leftovers', () => {
+    class MaxRng extends Rng {
+      override next(): number {
+        return 0.9999999999;
+      }
+    }
+    const r = new MaxRng(1);
+    expect(r.weighted([{ item: 'a', weight: 1 }, { item: 'b', weight: 0 }])).toBe('a');
+  });
+
+  it('weighted() never picks a NaN-weight entry', () => {
+    const r = new Rng(11);
+    for (let i = 0; i < 1000; i++) {
+      expect(r.weighted([{ item: 'a', weight: 1 }, { item: 'bad', weight: NaN }])).toBe('a');
+    }
+  });
+
+  it('weighted() throws when all weights are NaN', () => {
+    expect(() => new Rng(1).weighted([{ item: 'x', weight: NaN }])).toThrow(
+      'weighted pick needs a positive total weight',
+    );
+  });
+
+  it('int() throws on non-integer bounds or max < min', () => {
+    const r = new Rng(1);
+    expect(() => r.int(5, 1)).toThrow('int() needs integer bounds with min <= max, got 5..1');
+    expect(() => r.int(1.5, 3)).toThrow('int() needs integer bounds with min <= max');
+  });
+
+  it('produces a pinned golden sequence', () => {
+    const a = new Rng(123);
+    expect([a.next(), a.next(), a.next()]).toEqual([
+      0.7872516233474016, 0.1785435655619949, 0.49531551403924823,
+    ]);
+    const b = new Rng(7);
+    expect(Array.from({ length: 5 }, () => b.int(1, 6))).toEqual([1, 1, 6, 5, 4]);
+  });
 });

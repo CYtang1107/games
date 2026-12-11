@@ -2,10 +2,23 @@ import type { ActionEvent } from '../core/events';
 import { GameCore } from '../core/GameCore';
 import type { Notice, Result } from '../core/notices';
 import { loadSave, writeSave, type SaveStore } from '../core/save';
+import { Cooldowns } from './skillCast';
 import { AUTOSAVE_MS, DAY_MS } from './tuning';
 
 /** Where the day clock is kept between visits (outside the save, which is rules state only). */
 export const DAY_CLOCK_KEY = 'ascent.dayClock';
+/** Where the progress inside the current gate is kept (monsters killed, ore mined, HP). */
+export const GATE_RUN_KEY = 'ascent.gateRun';
+
+/** What has happened inside one gate so far, so a reload does not reset the dungeon. */
+export interface GateRun {
+  gateId: string;
+  /** Spawn ids of monsters already killed. */
+  killed: string[];
+  /** "x,y" of ore already mined. */
+  mined: string[];
+  hp: number | null;
+}
 
 export type BootResult =
   | { kind: 'ready'; session: Session }
@@ -23,6 +36,9 @@ export class Session {
   private dayElapsed = 0;
   private spawnIds: string[] = [];
   private trialPending = false;
+  private curRun: GateRun | null = null;
+  /** Skill cooldowns, kept here so they carry between the home region and gates. */
+  readonly cooldowns = new Cooldowns();
 
   constructor(readonly core: GameCore, private readonly store: SaveStore, notices: Notice[] = []) {
     this.queue.push(...notices);
@@ -119,6 +135,37 @@ export class Session {
     this.save();
   }
 
+  /** Progress inside a gate: the one in memory, else the stored one for this gate, else a fresh one. */
+  gateRun(gateId: string): GateRun {
+    if (this.curRun?.gateId === gateId) return this.curRun;
+    this.curRun = this.loadRun(gateId) ?? { gateId, killed: [], mined: [], hp: null };
+    return this.curRun;
+  }
+
+  /** The gate is over: forget its progress, in memory and in the store. */
+  endGateRun(): void {
+    this.curRun = null;
+    try {
+      this.store.setItem(GATE_RUN_KEY, '');
+    } catch {
+      // The next save reports a full store.
+    }
+  }
+
+  private loadRun(gateId: string): GateRun | null {
+    try {
+      const text = this.store.getItem(GATE_RUN_KEY);
+      if (!text) return null;
+      const r = JSON.parse(text) as Partial<GateRun> | null;
+      const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === 'string');
+      if (!r || r.gateId !== gateId || !strings(r.killed) || !strings(r.mined)) return null;
+      const hp = typeof r.hp === 'number' && Number.isFinite(r.hp) ? r.hp : null;
+      return { gateId, killed: r.killed, mined: r.mined, hp };
+    } catch {
+      return null;
+    }
+  }
+
   private watch(notices: Notice[]): void {
     if (notices.some((n) => n.type === 'trialAvailable')) this.trialPending = true;
   }
@@ -127,7 +174,9 @@ export class Session {
     this.sinceSave = 0;
     try {
       writeSave(this.store, this.core.snapshot());
-      this.store.setItem(DAY_CLOCK_KEY, String(Math.round(this.dayElapsed)));
+      // Before the home map has set its gate spawns the clock is unknown, so a save must not reset it.
+      if (this.spawnIds.length > 0) this.store.setItem(DAY_CLOCK_KEY, String(Math.round(this.dayElapsed)));
+      if (this.curRun) this.store.setItem(GATE_RUN_KEY, JSON.stringify(this.curRun));
       return true;
     } catch {
       this.note('Could not save the game. Storage may be full.');

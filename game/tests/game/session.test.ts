@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SAVE_KEYS, memoryStore, writeSave } from '../../src/core/save';
 import { GameCore } from '../../src/core/GameCore';
-import { Session } from '../../src/game/session';
+import { Cooldowns } from '../../src/game/skillCast';
+import { DAY_CLOCK_KEY, GATE_RUN_KEY, Session } from '../../src/game/session';
 import { AUTOSAVE_MS, DAY_MS } from '../../src/game/tuning';
 import { ok } from '../../src/core/notices';
 
@@ -166,5 +167,72 @@ describe('Session days and gates', () => {
   it('exposes its save store', () => {
     const store = memoryStore();
     expect(new Session(GameCore.newGame(3), store).saveStore).toBe(store);
+  });
+});
+
+describe('Session gate run', () => {
+  const make = (store = memoryStore()) => new Session(GameCore.newGame(3), store);
+
+  it('survives a new session on the same store', () => {
+    const store = memoryStore();
+    const s = make(store);
+    const run = s.gateRun('g1');
+    run.killed.push('r1m0');
+    run.mined.push('3,4');
+    run.hp = 12;
+    s.save();
+    const again = make(store).gateRun('g1');
+    expect(again).toEqual({ gateId: 'g1', killed: ['r1m0'], mined: ['3,4'], hp: 12 });
+  });
+
+  it('starts fresh for a different gate', () => {
+    const store = memoryStore();
+    const s = make(store);
+    s.gateRun('g1').killed.push('r1m0');
+    s.save();
+    expect(make(store).gateRun('g2')).toEqual({ gateId: 'g2', killed: [], mined: [], hp: null });
+  });
+
+  it('returns the same in-memory run for the same gate', () => {
+    const s = make();
+    expect(s.gateRun('g1')).toBe(s.gateRun('g1'));
+  });
+
+  it('is cleared by endGateRun', () => {
+    const store = memoryStore();
+    const s = make(store);
+    s.gateRun('g1').killed.push('r1m0');
+    s.save();
+    s.endGateRun();
+    s.save();
+    expect(make(store).gateRun('g1').killed).toEqual([]);
+  });
+
+  it('starts fresh when the stored run is bad JSON', () => {
+    const store = memoryStore();
+    store.setItem(GATE_RUN_KEY, '{nope');
+    expect(make(store).gateRun('g1')).toEqual({ gateId: 'g1', killed: [], mined: [], hp: null });
+    store.setItem(GATE_RUN_KEY, JSON.stringify({ gateId: 'g1', killed: 'x' }));
+    expect(make(store).gateRun('g1')).toEqual({ gateId: 'g1', killed: [], mined: [], hp: null });
+  });
+});
+
+describe('Session cooldowns and clock', () => {
+  it('keeps one cooldowns object for the whole session', () => {
+    const s = new Session(GameCore.newGame(3), memoryStore());
+    expect(s.cooldowns).toBeInstanceOf(Cooldowns);
+    s.cooldowns.start('s1', 0, 5000);
+    expect(s.cooldowns.ready('s1', 100)).toBe(false);
+  });
+
+  it('does not write the day clock before the gate spawns are known', () => {
+    const store = memoryStore();
+    const s = new Session(GameCore.newGame(3), store);
+    s.update(1000);
+    s.save();
+    expect(store.getItem(DAY_CLOCK_KEY)).toBeNull();
+    s.setGateSpawns(['a', 'b', 'c']);
+    s.save();
+    expect(store.getItem(DAY_CLOCK_KEY)).not.toBeNull();
   });
 });

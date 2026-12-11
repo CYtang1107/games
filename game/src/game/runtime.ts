@@ -1,3 +1,4 @@
+import type { Grid, Point } from '../world/map';
 import type { Session } from './session';
 
 export interface HotkeyView {
@@ -16,11 +17,30 @@ export interface HudState {
   boss: { name: string; hp: number; maxHp: number } | null;
 }
 
+export interface MapMarker {
+  x: number;
+  y: number;
+  kind: 'gate' | 'trial' | 'anvil' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss';
+}
+
+/** What the map shows of the scene the player is in. All positions are in tiles. */
+export interface MapView {
+  grid: Grid;
+  /** Changes whenever the terrain or the explored area changes, so the UI knows to repaint. */
+  version: number;
+  /** Is this tile shown? (Inside gates, only explored rooms are.) */
+  known(x: number, y: number): boolean;
+  player: Point;
+  markers: MapMarker[];
+  title: string;
+}
+
 /** What the UI needs from whichever scene the player is in (home or a gate). */
 export interface PlayScene {
   readonly player?: { hp: number };
   uiOpen: boolean;
   hud(): HudState;
+  mapView(): MapView;
 }
 
 let current: Session | null = null;

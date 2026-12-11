@@ -8,6 +8,7 @@ export const touch = {
   dodgePressed: false,
   interactPressed: false,
   systemPressed: false,
+  mapPressed: false,
   /** Hotkey slot tapped this frame (0–3), or null. */
   skillPressed: null as number | null,
 };

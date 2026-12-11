@@ -2,11 +2,12 @@ import Phaser from 'phaser';
 import { Monster } from '../entities/Monster';
 import { DUNGEON_DARKNESS } from '../game/daylight';
 import { Mining } from '../game/mining';
-import { session } from '../game/runtime';
+import { session, type MapMarker } from '../game/runtime';
 import type { GateRun } from '../game/session';
 import { TILE } from '../game/tuning';
 import { buildDungeonMap, type DungeonMap } from '../world/dungeonMap';
 import { tileAt, type Point } from '../world/map';
+import { revealed, roomAt } from '../world/mapView';
 import { ArenaScene } from './ArenaScene';
 import type { InputSnapshot } from './controls';
 import type { Light } from './lighting';
@@ -95,6 +96,35 @@ export class DungeonScene extends ArenaScene {
     if (bossDown) this.openClearPortal();
   }
 
+  /** Entering a room reveals it on the map; the run saves the list. */
+  private revealRoom(): void {
+    const t = this.playerTile();
+    const room = roomAt(this.dmap, t.x, t.y);
+    if (!this.run || room === null || this.run.visited.includes(room)) return;
+    this.run.visited.push(room);
+    this.mapVersion++;
+  }
+
+  protected isKnown(x: number, y: number): boolean {
+    return revealed(this.dmap, this.run?.visited ?? [], x, y);
+  }
+
+  protected mapTitle(): string {
+    const gate = session().core.state.world.gates.find((g) => g.id === this.gateId);
+    return gate ? `${gate.trial ? 'Trial gate' : 'Gate'}, rank ${gate.rank}` : 'Gate';
+  }
+
+  protected mapMarkers(): MapMarker[] {
+    const out: MapMarker[] = [{ ...this.homePortal, kind: 'portal' }];
+    if (this.clearPortal) out.push({ ...this.clearPortal, kind: 'clear' });
+    if (this.boss?.active) out.push({ ...this.dmap.boss, kind: 'boss' });
+    for (const room of this.dmap.rooms) {
+      for (const p of room.oreSpots) if (tileAt(this.dmap, p.x, p.y) === 'ore') out.push({ ...p, kind: 'ore' });
+    }
+    // Only what the player has seen.
+    return out.filter((m) => this.isKnown(m.x, m.y));
+  }
+
   protected darkness(): number {
     return DUNGEON_DARKNESS;
   }
@@ -134,6 +164,7 @@ export class DungeonScene extends ArenaScene {
   protected interact(input: InputSnapshot, delta: number): void {
     this.mineBar.clear();
     if (this.run) this.run.hp = this.player.hp; // saved with the run, so a reload does not heal
+    this.revealRoom();
     if (this.uiOpen) {
       this.mining.release();
       return;

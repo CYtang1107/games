@@ -3,7 +3,7 @@ import type { DerivedStats } from '../core/GameCore';
 import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { alert, damage, stepBrain } from '../game/combat';
-import { session, setPlayScene, type HudState } from '../game/runtime';
+import { session, setPlayScene, type HudState, type MapMarker, type MapView } from '../game/runtime';
 import { castPlan, distToSegment, skillShort, type CastPlan } from '../game/skillCast';
 import {
   ATTACK_RADIUS, ATTACK_REACH, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_SPEED,
@@ -236,6 +236,30 @@ export abstract class ArenaScene extends Phaser.Scene {
       hotkeys,
       boss: boss && boss.active ? { name: boss.def.name, hp: Math.max(0, boss.hp), maxHp: boss.def.hp } : null,
     };
+  }
+
+  mapView(): MapView {
+    return {
+      grid: this.grid,
+      version: this.mapVersion,
+      known: (x, y) => this.isKnown(x, y),
+      player: { x: this.player.x / TILE, y: this.player.y / TILE },
+      markers: this.mapMarkers(),
+      title: this.mapTitle(),
+    };
+  }
+
+  /** Is this tile shown on the map? Everything is, unless a scene hides unexplored parts. */
+  protected isKnown(_x: number, _y: number): boolean {
+    return true;
+  }
+
+  protected mapMarkers(): MapMarker[] {
+    return [];
+  }
+
+  protected mapTitle(): string {
+    return 'Map';
   }
 
   // ---- combat ----

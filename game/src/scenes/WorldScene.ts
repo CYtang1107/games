@@ -4,7 +4,7 @@ import { Monster } from '../entities/Monster';
 import { dayFraction, nightDarkness } from '../game/daylight';
 import { Fishing } from '../game/fishing';
 import { Mining, OreField } from '../game/mining';
-import { session } from '../game/runtime';
+import { session, type MapMarker } from '../game/runtime';
 import { MONSTER_RESPAWN_MS, TILE } from '../game/tuning';
 import { HOME_MAP } from '../world/homeMap';
 import { parseMap, tileAt, type NamedPoint, type WorldMap } from '../world/map';
@@ -194,6 +194,21 @@ export class WorldScene extends ArenaScene {
       if (sp && Phaser.Math.Distance.Between(this.player.x, this.player.y, (sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE) <= 18) return g;
     }
     return null;
+  }
+
+  protected mapTitle(): string {
+    return `Home region, day ${session().core.state.world.day}`;
+  }
+
+  protected mapMarkers(): MapMarker[] {
+    const s = session();
+    const out: MapMarker[] = [{ x: this.map.anvil.x, y: this.map.anvil.y, kind: 'anvil' }];
+    for (const o of this.map.oreNodes) out.push({ x: o.x, y: o.y, kind: this.ores.available(o.id, s.time) ? 'ore' : 'spent' });
+    for (const g of s.core.state.world.gates) {
+      const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
+      if (sp) out.push({ x: sp.x, y: sp.y, kind: g.trial ? 'trial' : 'gate' });
+    }
+    return out;
   }
 
   protected darkness(): number {

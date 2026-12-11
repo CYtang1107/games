@@ -5,10 +5,11 @@ import { exportSave, importSave } from '../core/save';
 import { STATS, type StatId } from '../core/types';
 import { BALANCE } from '../data/balance';
 import { materialName, noticeText, tomeLabel } from '../game/noticeText';
-import { playScene, session, type PlayScene } from '../game/runtime';
+import { playScene, session, type MapMarker, type PlayScene } from '../game/runtime';
 import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
+import { drawMarkers, MARKER_COLORS, paintMap } from './mapPainter';
 import { restartWith } from './restart';
 
 const FONT = { fontFamily: 'monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
@@ -18,8 +19,12 @@ const HK_W = 40;
 const HK_H = 14;
 const HK_Y = VIEW_H - 20;
 const hkX = (i: number) => VIEW_W / 2 - 2 * HK_W - 6 + i * (HK_W + 4);
+const MM_W = 96;
+const MM_H = 64;
+const MM_X = VIEW_W - MM_W - 6;
+const MM_Y = 6;
 
-type Panel = 'none' | 'system' | 'anvil';
+type Panel = 'none' | 'system' | 'anvil' | 'map';
 type AnvilTab = 'craft' | 'tomes' | 'shop';
 
 export class UIScene extends Phaser.Scene {
@@ -36,6 +41,12 @@ export class UIScene extends Phaser.Scene {
   private panelLayer!: Phaser.GameObjects.Container;
   private panelDirty = false;
   private lastPlay: PlayScene | null = null;
+  private minimap!: Phaser.GameObjects.Image;
+  private mapMarks!: Phaser.GameObjects.Graphics;
+  private bigMarks!: Phaser.GameObjects.Graphics;
+  private mapVersion = -1;
+  private mapPlay: PlayScene | null = null;
+  private bigMap: { x: number; y: number; scale: number } | null = null;
 
   constructor() {
     super('ui');
@@ -47,6 +58,9 @@ export class UIScene extends Phaser.Scene {
     this.anvilTab = 'craft';
     this.selectedTome = null;
     this.lastPlay = null;
+    this.mapVersion = -1;
+    this.mapPlay = null;
+    this.bigMap = null;
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', FONT);
     this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...FONT, color: '#ffb0b0' }).setOrigin(0.5, 0);
@@ -60,10 +74,18 @@ export class UIScene extends Phaser.Scene {
       return t;
     });
     this.panelLayer = this.add.container(0, 0).setDepth(10);
+    // Minimap, top right. Clicking or tapping it opens the full map.
+    this.add.rectangle(MM_X - 1, MM_Y - 1, MM_W + 2, MM_H + 2, 0x05080f, 0.75).setOrigin(0).setStrokeStyle(1, 0x7fd0ff, 0.6);
+    this.minimap = this.add.image(MM_X, MM_Y, '__DEFAULT').setOrigin(0).setVisible(false);
+    this.mapMarks = this.add.graphics();
+    this.bigMarks = this.add.graphics().setDepth(12);
+    this.add.zone(MM_X, MM_Y, MM_W, MM_H).setOrigin(0).setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => this.toggle('map'));
 
     const kb = this.input.keyboard!;
     kb.addKey('TAB').on('down', () => this.toggle('system'));
     kb.addKey('I').on('down', () => this.toggle('system'));
+    kb.addKey('M').on('down', () => this.toggle('map'));
     kb.addKey('ESC').on('down', () => { if (this.panel !== 'none') this.toggle(this.panel); });
     const openAnvil = () => this.toggle('anvil');
     this.game.events.on('openAnvil', openAnvil);
@@ -117,6 +139,7 @@ export class UIScene extends Phaser.Scene {
       this.hotkeyText[i]!.setText(h.label).setColor(h.empty ? '#6a7a88' : '#e8f5e0');
     });
 
+    this.updateMap(play, time);
     this.promptText.setText(open ? '' : hud.prompt);
     if (this.panelDirty && open) this.drawPanel();
     this.panelDirty = false;
@@ -124,11 +147,68 @@ export class UIScene extends Phaser.Scene {
       touch.systemPressed = false;
       this.toggle('system');
     }
+    if (touch.mapPressed) {
+      touch.mapPressed = false;
+      this.toggle('map');
+    }
   }
 
   private bar(x: number, y: number, w: number, h: number, frac: number, color: number): void {
     this.bars.fillStyle(0x000000, 0.6).fillRect(x, y, w, h);
     this.bars.fillStyle(color).fillRect(x, y, w * Phaser.Math.Clamp(frac, 0, 1), h);
+  }
+
+  private updateMap(play: PlayScene, time: number): void {
+    const view = play.mapView();
+    if (play !== this.mapPlay || view.version !== this.mapVersion) {
+      this.mapPlay = play;
+      this.mapVersion = view.version;
+      const key = paintMap(this, view);
+      const sc = Math.min(MM_W / view.grid.width, MM_H / view.grid.height);
+      this.minimap.setTexture(key).setScale(sc).setVisible(true)
+        .setPosition(MM_X + (MM_W - view.grid.width * sc) / 2, MM_Y + (MM_H - view.grid.height * sc) / 2);
+      if (this.panel === 'map') this.drawPanel();
+    }
+    this.mapMarks.clear();
+    drawMarkers(this.mapMarks, view, this.minimap.x, this.minimap.y, this.minimap.scaleX, time, 2);
+    this.bigMarks.clear();
+    if (this.panel === 'map' && this.bigMap) drawMarkers(this.bigMarks, view, this.bigMap.x, this.bigMap.y, this.bigMap.scale, time, 4);
+  }
+
+  /** The full map: the same painted terrain, large, with a legend. */
+  private drawMapPanel(): void {
+    const play = playScene();
+    if (!play?.player) return;
+    const view = play.mapView();
+    const key = paintMap(this, view);
+    const w = view.grid.width;
+    const h = view.grid.height;
+    const scale = Math.min((VIEW_W - 60) / w, (VIEW_H - 92) / h);
+    const x = Math.round(VIEW_W / 2 - (w * scale) / 2);
+    const y = 38;
+    this.text(28, 24, view.title, '#ffe08a'); // text() adds itself to panelLayer
+    this.panelLayer.add(this.add.image(x, y, key).setOrigin(0).setScale(scale));
+    this.bigMap = { x, y, scale };
+
+    const legend: [MapMarker['kind'] | 'you', string][] = [
+      ['you', 'You'], ['gate', 'Gate'], ['trial', 'Trial gate'], ['anvil', 'Anvil'], ['ore', 'Ore'],
+      ['spent', 'Spent ore'], ['portal', 'Portal home'], ['clear', 'Clear portal'], ['boss', 'Boss'],
+    ];
+    const g = this.add.graphics();
+    this.panelLayer.add(g);
+    let lx = 28;
+    let ly = VIEW_H - 50;
+    for (const [kind, label] of legend) {
+      const t = this.text(0, ly, label);
+      if (lx + 8 + t.width > VIEW_W - 28) {
+        lx = 28;
+        ly += 11;
+        t.setY(ly);
+      }
+      g.fillStyle(kind === 'you' ? 0xffffff : MARKER_COLORS[kind]).fillRect(lx, ly + 2, 5, 5);
+      t.setX(lx + 8);
+      lx += t.width + 18;
+    }
   }
 
   private toggle(p: Panel): void {
@@ -141,10 +221,12 @@ export class UIScene extends Phaser.Scene {
 
   private drawPanel(): void {
     this.panelLayer.removeAll(true);
+    this.bigMap = null;
     if (this.panel === 'none') return;
     const bg = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W - 40, VIEW_H - 40, 0x0c1424, 0.94).setStrokeStyle(1, 0x7fd0ff);
     this.panelLayer.add(bg);
     if (this.panel === 'system') this.drawSystem();
+    else if (this.panel === 'map') this.drawMapPanel();
     else this.drawAnvil();
     this.panelLayer.add(this.button(VIEW_W - 60, 26, '[ Close ]', () => this.toggle(this.panel)));
   }
@@ -377,6 +459,7 @@ export class UIScene extends Phaser.Scene {
     pad(VIEW_W - 40, VIEW_H - 40, 'ATK', () => { touch.attackPressed = true; });
     pad(VIEW_W - 84, VIEW_H - 30, 'ROLL', () => { touch.dodgePressed = true; });
     pad(VIEW_W - 50, VIEW_H - 84, 'E', () => { touch.interactPressed = true; touch.interactHeld = true; }, () => { touch.interactHeld = false; });
-    pad(VIEW_W - 30, 80, 'SYS', () => { touch.systemPressed = true; });
+    pad(VIEW_W - 30, 96, 'SYS', () => { touch.systemPressed = true; });
+    pad(VIEW_W - 72, 96, 'MAP', () => { touch.mapPressed = true; });
   }
 }

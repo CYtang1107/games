@@ -18,6 +18,8 @@ export interface GateRun {
   /** "x,y" of ore already mined. */
   mined: string[];
   hp: number | null;
+  /** Ids of rooms the player has entered (the map's fog of war). */
+  visited: number[];
 }
 
 export type BootResult =
@@ -138,7 +140,7 @@ export class Session {
   /** Progress inside a gate: the one in memory, else the stored one for this gate, else a fresh one. */
   gateRun(gateId: string): GateRun {
     if (this.curRun?.gateId === gateId) return this.curRun;
-    this.curRun = this.loadRun(gateId) ?? { gateId, killed: [], mined: [], hp: null };
+    this.curRun = this.loadRun(gateId) ?? { gateId, killed: [], mined: [], hp: null, visited: [] };
     return this.curRun;
   }
 
@@ -160,7 +162,9 @@ export class Session {
       const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === 'string');
       if (!r || r.gateId !== gateId || !strings(r.killed) || !strings(r.mined)) return null;
       const hp = typeof r.hp === 'number' && Number.isFinite(r.hp) ? r.hp : null;
-      return { gateId, killed: r.killed, mined: r.mined, hp };
+      // Runs saved before rooms were tracked have no list: nothing explored yet.
+      const visited = Array.isArray(r.visited) && r.visited.every((v) => Number.isInteger(v)) ? (r.visited as number[]) : [];
+      return { gateId, killed: r.killed, mined: r.mined, hp, visited };
     } catch {
       return null;
     }

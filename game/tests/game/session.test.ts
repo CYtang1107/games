@@ -182,7 +182,7 @@ describe('Session gate run', () => {
     run.hp = 12;
     s.save();
     const again = make(store).gateRun('g1');
-    expect(again).toEqual({ gateId: 'g1', killed: ['r1m0'], mined: ['3,4'], hp: 12 });
+    expect(again).toEqual({ gateId: 'g1', killed: ['r1m0'], mined: ['3,4'], hp: 12, visited: [] });
   });
 
   it('starts fresh for a different gate', () => {
@@ -190,7 +190,7 @@ describe('Session gate run', () => {
     const s = make(store);
     s.gateRun('g1').killed.push('r1m0');
     s.save();
-    expect(make(store).gateRun('g2')).toEqual({ gateId: 'g2', killed: [], mined: [], hp: null });
+    expect(make(store).gateRun('g2')).toEqual({ gateId: 'g2', killed: [], mined: [], hp: null, visited: [] });
   });
 
   it('returns the same in-memory run for the same gate', () => {
@@ -211,9 +211,29 @@ describe('Session gate run', () => {
   it('starts fresh when the stored run is bad JSON', () => {
     const store = memoryStore();
     store.setItem(GATE_RUN_KEY, '{nope');
-    expect(make(store).gateRun('g1')).toEqual({ gateId: 'g1', killed: [], mined: [], hp: null });
+    expect(make(store).gateRun('g1')).toEqual({ gateId: 'g1', killed: [], mined: [], hp: null, visited: [] });
     store.setItem(GATE_RUN_KEY, JSON.stringify({ gateId: 'g1', killed: 'x' }));
-    expect(make(store).gateRun('g1')).toEqual({ gateId: 'g1', killed: [], mined: [], hp: null });
+    expect(make(store).gateRun('g1')).toEqual({ gateId: 'g1', killed: [], mined: [], hp: null, visited: [] });
+  });
+
+  it('keeps the rooms already explored', () => {
+    const store = memoryStore();
+    const s = make(store);
+    s.gateRun('g1').visited.push(0, 2);
+    s.save();
+    expect(make(store).gateRun('g1').visited).toEqual([0, 2]);
+  });
+
+  it('loads a run saved before rooms were tracked, with nothing explored', () => {
+    const store = memoryStore();
+    store.setItem(GATE_RUN_KEY, JSON.stringify({ gateId: 'g1', killed: ['r1m0'], mined: [], hp: 5 }));
+    expect(make(store).gateRun('g1')).toEqual({ gateId: 'g1', killed: ['r1m0'], mined: [], hp: 5, visited: [] });
+  });
+
+  it('ignores explored rooms that are not whole numbers', () => {
+    const store = memoryStore();
+    store.setItem(GATE_RUN_KEY, JSON.stringify({ gateId: 'g1', killed: [], mined: [], hp: null, visited: ['x', 1.5] }));
+    expect(make(store).gateRun('g1').visited).toEqual([]);
   });
 });
 

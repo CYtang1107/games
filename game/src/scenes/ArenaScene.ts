@@ -11,6 +11,7 @@ import {
   PERFECT_DODGE_MS, TILE,
 } from '../game/tuning';
 import { isSolid, SOLID_KINDS, TILE_KINDS, tileAt, type Grid, type Point, type TileKind } from '../world/map';
+import type { Shrine } from '../world/shrines';
 import { artFor, DUNGEON, torchSpots } from '../world/tileArt';
 import { ART_INDEX, ART_TEXTURE } from './artTiles';
 import { Controls, type InputSnapshot } from './controls';
@@ -268,6 +269,11 @@ export abstract class ArenaScene extends Phaser.Scene {
 
   protected mapTitle(): string {
     return 'Map';
+  }
+
+  /** The respawn shrines in this place. None inside gates. */
+  protected shrines(): readonly Shrine[] {
+    return [];
   }
 
   // ---- combat ----

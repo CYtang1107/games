@@ -14,6 +14,16 @@ function bake(scene: Phaser.Scene, key: string, w: number, h: number, draw: (g: 
 export function makeTextures(scene: Phaser.Scene): void {
   // The hidden collision layer needs a tileset; its pictures are never shown.
   if (!scene.textures.exists('kinds')) scene.textures.createCanvas('kinds', 16 * TILE_KINDS.length, 16);
+  // A stone waystone, base at the bottom. The rune is a separate white layer, tinted when attuned.
+  bake(scene, 'shrine', 12, 22, (g) => {
+    g.fillStyle(0x3c4250).fillRect(0, 18, 12, 4);
+    g.fillStyle(0x6a7284).fillRect(2, 4, 8, 15).fillTriangle(2, 4, 10, 4, 6, 0);
+    g.fillStyle(0x8a94a8).fillRect(2, 4, 3, 15);
+    g.fillStyle(0x2a2e38).fillRect(5, 8, 2, 7);
+  });
+  bake(scene, 'shrine_rune', 12, 22, (g) => {
+    g.fillStyle(0xffffff).fillRect(5, 8, 2, 7).fillRect(4, 10, 4, 1);
+  });
   bake(scene, 'shadow', 12, 5, (g) => {
     g.fillStyle(0x000000, 0.35).fillEllipse(6, 2.5, 12, 5);
   });

@@ -214,7 +214,7 @@ export class UIScene extends Phaser.Scene {
     this.bigMap = { x, y, scale };
 
     const legend: [MapMarker['kind'] | 'you', string][] = [
-      ['you', 'You'], ['gate', 'Gate'], ['trial', 'Trial gate'], ['anvil', 'Anvil'], ['ore', 'Ore'],
+      ['you', 'You'], ['gate', 'Gate'], ['trial', 'Trial gate'], ['anvil', 'Anvil'], ['shrine', 'Shrine'], ['shrine_off', 'Unattuned shrine'], ['ore', 'Ore'],
       ['spent', 'Spent ore'], ['portal', 'Portal home'], ['clear', 'Clear portal'], ['boss', 'Boss'],
     ];
     const g = this.add.graphics();

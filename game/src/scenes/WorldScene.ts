@@ -7,6 +7,7 @@ import { Mining, OreField } from '../game/mining';
 import { session, type MapMarker } from '../game/runtime';
 import { MONSTER_RESPAWN_MS, TILE } from '../game/tuning';
 import { HOME_MAP } from '../world/homeMap';
+import { HOME_SHRINES, type Shrine } from '../world/shrines';
 import { parseMap, tileAt, type NamedPoint, type WorldMap } from '../world/map';
 import { animateWater, ART_TEXTURE } from './artTiles';
 import { ArenaScene } from './ArenaScene';
@@ -26,6 +27,8 @@ export class WorldScene extends ArenaScene {
   private gateSprites = new Map<string, Phaser.GameObjects.Container>();
   private gateMotes = new Map<string, Phaser.GameObjects.Particles.ParticleEmitter>();
   private gateKey = '';
+  private shrineSprites = new Map<string, { rune: Phaser.GameObjects.Image; motes?: Phaser.GameObjects.Particles.ParticleEmitter }>();
+  private shrineKey = '';
 
   constructor() {
     super('world');
@@ -46,6 +49,21 @@ export class WorldScene extends ArenaScene {
     this.time.addEvent({ delay: 450, loop: true, callback: () => animateWater(this, (phase = (phase + 1) % 3)) });
     this.map.monsterSpawns.forEach((sp, i) => this.spawnMonster(sp, i % 2 === 0 ? 'slime' : 'wolf'));
     this.mineBar = this.add.graphics().setDepth(7);
+    this.shrineSprites = new Map();
+    this.shrineKey = '';
+    for (const sh of HOME_SHRINES) {
+      const x = (sh.x + 0.5) * TILE;
+      const base = (sh.y + 1) * TILE;
+      this.add.image(x, base - 2, 'shadow').setDepth(1.5);
+      this.add.image(x, base, 'shrine').setOrigin(0.5, 1).setDepth(4);
+      const rune = this.add.image(x, base, 'shrine_rune').setOrigin(0.5, 1).setDepth(4.1);
+      // The stone blocks movement at its base; the respawn tile below stays clear.
+      const block = this.add.zone(x, base - 3, 10, 6);
+      this.physics.add.existing(block, true);
+      this.physics.add.collider(this.player, block);
+      this.shrineSprites.set(sh.id, { rune });
+    }
+    this.refreshShrines();
     this.events.off('wake', this.onReturn, this);
     this.events.on('wake', this.onReturn, this);
 
@@ -119,6 +137,7 @@ export class WorldScene extends ArenaScene {
     this.mineBar.clear();
     this.refreshOres(now);
     this.refreshGates();
+    this.refreshShrines();
 
     // Fishing continues until caught, missed or the player moves.
     if (this.fishing.phase !== 'idle') {
@@ -144,6 +163,12 @@ export class WorldScene extends ArenaScene {
     }
 
     if (this.uiOpen) return;
+    const shrine = this.nearbyShrine();
+    if (shrine && !s.core.state.world.shrines.includes(shrine.id)) {
+      this.prompt = `E: Attune to the ${shrine.name} shrine`;
+      if (input.interact) this.attune(shrine);
+      return;
+    }
     const gate = this.nearbyGate();
     if (gate) {
       this.prompt = `E: Enter the rank ${gate.rank}${gate.trial ? ' trial' : ''} gate`;
@@ -188,6 +213,43 @@ export class WorldScene extends ArenaScene {
     }
   }
 
+  protected shrines(): readonly Shrine[] {
+    return HOME_SHRINES;
+  }
+
+  private nearbyShrine(): Shrine | null {
+    for (const sh of HOME_SHRINES) {
+      if (Phaser.Math.Distance.Between(this.player.x, this.player.y, (sh.x + 0.5) * TILE, (sh.y + 0.5) * TILE) <= 20) return sh;
+    }
+    return null;
+  }
+
+  private attune(sh: Shrine): void {
+    const s = session();
+    if (!s.run(s.core.attuneShrine(sh.id)).ok) return;
+    s.note(`Attuned to the ${sh.name} shrine. You can wake here after falling.`);
+    s.save();
+    this.fx.burst((sh.x + 0.5) * TILE, sh.y * TILE + 4, 0x7fe8ff);
+    this.refreshShrines();
+  }
+
+  /** Light the rune of each attuned shrine; redraw only when the attuned list changes. */
+  private refreshShrines(): void {
+    const attuned = session().core.state.world.shrines;
+    const key = attuned.join(',');
+    if (key === this.shrineKey) return;
+    this.shrineKey = key;
+    for (const sh of HOME_SHRINES) {
+      const v = this.shrineSprites.get(sh.id);
+      if (!v) continue;
+      const on = attuned.includes(sh.id);
+      this.tweens.killTweensOf(v.rune);
+      v.rune.setTint(on ? 0x7fe8ff : 0x505868).setAlpha(1);
+      if (on) this.tweens.add({ targets: v.rune, alpha: 0.55, duration: 900, yoyo: true, repeat: -1 });
+      if (on && !v.motes) v.motes = this.fx.motes((sh.x + 0.5) * TILE, sh.y * TILE + 6, 0x7fe8ff);
+    }
+  }
+
   private nearbyGate(): Gate | null {
     for (const g of session().core.state.world.gates) {
       const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
@@ -208,6 +270,8 @@ export class WorldScene extends ArenaScene {
       const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
       if (sp) out.push({ x: sp.x, y: sp.y, kind: g.trial ? 'trial' : 'gate' });
     }
+    const attuned = s.core.state.world.shrines;
+    for (const sh of HOME_SHRINES) out.push({ x: sh.x, y: sh.y, kind: attuned.includes(sh.id) ? 'shrine' : 'shrine_off' });
     return out;
   }
 
@@ -225,7 +289,10 @@ export class WorldScene extends ArenaScene {
       const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
       return sp ? [{ x: (sp.x + 0.5) * TILE, y: (sp.y + 0.5) * TILE, radius: 40 }] : [];
     });
-    return [...super.lightSources(), ...gates];
+    const attuned = session().core.state.world.shrines;
+    const shrines = HOME_SHRINES.filter((sh) => attuned.includes(sh.id))
+      .map((sh) => ({ x: (sh.x + 0.5) * TILE, y: sh.y * TILE + 8, radius: 36 }));
+    return [...super.lightSources(), ...gates, ...shrines];
   }
 
   /** Draw a portal for each open gate; redraw when the list of gates changes. */

@@ -4,7 +4,7 @@ import { FOG_COLOR, MAP_COLORS } from '../world/mapView';
 
 export const MARKER_COLORS: Readonly<Record<MapMarker['kind'], number>> = {
   gate: 0xc080ff, trial: 0xffe08a, anvil: 0xff9a40, ore: 0xe0a050, spent: 0x707070,
-  portal: 0x7fd0ff, clear: 0xfff0a0, boss: 0xff4040,
+  portal: 0x7fd0ff, clear: 0xfff0a0, boss: 0xff4040, shrine: 0x7fe8ff, shrine_off: 0x56607a,
 };
 
 /**

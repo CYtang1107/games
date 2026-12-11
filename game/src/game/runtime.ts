@@ -20,7 +20,7 @@ export interface HudState {
 export interface MapMarker {
   x: number;
   y: number;
-  kind: 'gate' | 'trial' | 'anvil' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss';
+  kind: 'gate' | 'trial' | 'anvil' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off';
 }
 
 /** What the map shows of the scene the player is in. All positions are in tiles. */

@@ -2,12 +2,14 @@ import Phaser from 'phaser';
 import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { alert, damage, stepBrain } from '../game/combat';
+import { Fishing } from '../game/fishing';
+import { Mining, OreField } from '../game/mining';
 import { session } from '../game/runtime';
 import {
   ATTACK_REACH, ATTACK_RADIUS, LOW_HP, MONSTER_REACH, MONSTER_RESPAWN_MS, MONSTER_SPEED, TILE,
 } from '../game/tuning';
 import { HOME_MAP } from '../world/homeMap';
-import { parseMap, SOLID_KINDS, TILE_KINDS, type WorldMap } from '../world/map';
+import { parseMap, SOLID_KINDS, TILE_KINDS, tileAt, type WorldMap } from '../world/map';
 import { Controls, type InputSnapshot } from './controls';
 
 export interface HudState {
@@ -25,6 +27,12 @@ export class WorldScene extends Phaser.Scene {
   /** True while a UI panel is open: the player stops and ignores game keys. */
   uiOpen = false;
   monsters!: Phaser.Physics.Arcade.Group;
+  private fishing = new Fishing();
+  private mining = new Mining();
+  private ores = new OreField();
+  private bobber?: Phaser.GameObjects.Image;
+  private mineBar!: Phaser.GameObjects.Graphics;
+  private depleted = new Map<string, Phaser.GameObjects.Image>();
 
   constructor() {
     super('world');
@@ -50,6 +58,7 @@ export class WorldScene extends Phaser.Scene {
     this.monsters = this.physics.add.group();
     this.physics.add.collider(this.monsters, this.layer);
     this.map.monsterSpawns.forEach((sp, i) => this.spawnMonster(sp, i % 2 === 0 ? 'slime' : 'wolf'));
+    this.mineBar = this.add.graphics().setDepth(7);
     session().note('Click the game, then move with WASD or the arrow keys.');
   }
 
@@ -69,6 +78,7 @@ export class WorldScene extends Phaser.Scene {
     const dodge = this.player.finishedDodge(now);
     if (dodge) s.send({ type: 'Dodge', perfect: dodge.perfect });
 
+    this.updateActivities(input, delta, now);
     this.updateMonsters(delta, now, stats.defense);
     if (this.player.hp <= 0) this.knockedOut();
   }
@@ -146,6 +156,83 @@ export class WorldScene extends Phaser.Scene {
     this.player.setPosition((spawn.x + 0.5) * TILE, (spawn.y + 0.5) * TILE);
     this.player.hp = s.core.derivedStats().maxHp;
     s.note('You were knocked out and woke up at home.');
+  }
+
+  private updateActivities(input: InputSnapshot, delta: number, now: number): void {
+    const s = session();
+    this.mineBar.clear();
+    this.refreshOres(now);
+
+    // Fishing continues until caught, missed or the player moves.
+    if (this.fishing.phase !== 'idle') {
+      const moving = input.moveX !== 0 || input.moveY !== 0;
+      if (moving || this.uiOpen) {
+        this.fishing.cancel();
+        this.bobber?.destroy();
+        return;
+      }
+      const out = input.interact ? this.fishing.reel(now) : this.fishing.update(now);
+      if (out.kind === 'bite') this.bobber?.setY(this.bobber.y + 2);
+      if (out.kind === 'caught') s.send({ type: 'FishCaught', waitMs: out.waitMs });
+      if (out.kind === 'missed') {
+        s.send({ type: 'BiteMissed' });
+        s.note('It got away.');
+      }
+      if (out.kind === 'caught' || out.kind === 'missed') this.bobber?.destroy();
+      this.prompt = this.fishing.phase === 'bite' ? 'Bite! Press E!' : 'Waiting for a bite...';
+      return;
+    }
+
+    if (this.uiOpen) return;
+    const t = this.facingTile();
+    const kind = tileAt(this.map, t.x, t.y);
+
+    if (kind === 'water') {
+      this.prompt = 'E: Fish';
+      if (input.interact) {
+        this.fishing.cast(now);
+        this.bobber = this.add.image((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, 'bobber').setDepth(3);
+      }
+    } else if (kind === 'ore') {
+      const node = this.map.oreNodes.find((o) => o.x === t.x && o.y === t.y);
+      if (!node) return;
+      if (!this.ores.available(node.id, now)) {
+        this.prompt = 'This vein is spent. It will return.';
+        this.mining.release();
+        return;
+      }
+      this.prompt = 'Hold E: Mine';
+      if (input.interactHeld) {
+        if (this.mining.hold(node.id, delta)) {
+          s.send({ type: 'OreMined' });
+          this.ores.deplete(node.id, now);
+        }
+        const p = this.mining.progress;
+        this.mineBar.fillStyle(0x000000, 0.6).fillRect(t.x * TILE, t.y * TILE - 5, TILE, 3);
+        this.mineBar.fillStyle(0xd08a3c).fillRect(t.x * TILE, t.y * TILE - 5, TILE * p, 3);
+      } else {
+        this.mining.release();
+      }
+    } else if (kind === 'anvil') {
+      this.prompt = 'E: Use the anvil';
+      if (input.interact) this.events.emit('openAnvil');
+    } else {
+      this.mining.release();
+    }
+  }
+
+  /** Cover spent ore nodes, and uncover them when they return. */
+  private refreshOres(now: number): void {
+    for (const node of this.map.oreNodes) {
+      const spent = !this.ores.available(node.id, now);
+      const cover = this.depleted.get(node.id);
+      if (spent && !cover) {
+        this.depleted.set(node.id, this.add.image((node.x + 0.5) * TILE, (node.y + 0.5) * TILE, 'depleted').setDepth(1));
+      } else if (!spent && cover) {
+        cover.destroy();
+        this.depleted.delete(node.id);
+      }
+    }
   }
 
   hud(): HudState {

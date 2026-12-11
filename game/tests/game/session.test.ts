@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from 'vitest';
+import { SAVE_KEYS, memoryStore, writeSave } from '../../src/core/save';
+import { GameCore } from '../../src/core/GameCore';
+import { Session } from '../../src/game/session';
+import { AUTOSAVE_MS } from '../../src/game/tuning';
+
+describe('Session.boot', () => {
+  it('starts and saves a new game when there is no save', () => {
+    const store = memoryStore();
+    const boot = Session.boot(store, 42);
+    expect(boot.kind).toBe('ready');
+    expect(store.getItem(SAVE_KEYS.latest)).not.toBeNull();
+  });
+
+  it('loads the existing save', () => {
+    const store = memoryStore();
+    const core = GameCore.newGame(7);
+    const state = core.snapshot();
+    state.player.level = 4;
+    writeSave(store, state);
+    const boot = Session.boot(store, 1);
+    if (boot.kind !== 'ready') throw new Error('expected ready');
+    expect(boot.session.core.state.player.level).toBe(4);
+  });
+
+  it('asks the player when only an unreadable or newer save exists', () => {
+    const store = memoryStore();
+    const state = GameCore.newGame(3).snapshot();
+    store.setItem(SAVE_KEYS.a, JSON.stringify({ ...state, version: 999 }));
+    store.setItem(SAVE_KEYS.latest, 'a');
+    const boot = Session.boot(store, 1);
+    expect(boot.kind).toBe('choice');
+    if (boot.kind === 'choice') expect(boot.notices.some((n) => n.type === 'warning')).toBe(true);
+  });
+});
+
+describe('Session', () => {
+  const make = () => new Session(GameCore.newGame(11), memoryStore());
+
+  it('sends the time since the last kill, infinite for the first one', () => {
+    const s = make();
+    const spy = vi.spyOn(s.core, 'handle');
+    s.kill('slime', false, false);
+    s.update(1500);
+    s.kill('slime', false, false);
+    expect(spy.mock.calls[0][0]).toMatchObject({ type: 'Kill', sinceLastKillMs: Number.POSITIVE_INFINITY });
+    expect(spy.mock.calls[1][0]).toMatchObject({ type: 'Kill', sinceLastKillMs: 1500 });
+  });
+
+  it('queues notices from events and commands until drained', () => {
+    const s = make();
+    s.kill('slime', true, false);
+    const failed = s.run(s.core.allocateStat('str'));
+    expect(failed.ok).toBe(false);
+    const drained = s.drain();
+    expect(drained.some((n) => n.type === 'xp')).toBe(true);
+    expect(drained.some((n) => n.type === 'warning')).toBe(true);
+    expect(s.drain()).toEqual([]);
+  });
+
+  it('autosaves once the autosave interval has passed', () => {
+    const store = memoryStore();
+    const setItem = vi.spyOn(store, 'setItem');
+    const s = new Session(GameCore.newGame(5), store);
+    s.update(AUTOSAVE_MS - 1);
+    expect(setItem).not.toHaveBeenCalled();
+    s.update(1);
+    expect(setItem).toHaveBeenCalled();
+  });
+
+  it('ignores bad frame times', () => {
+    const s = make();
+    s.update(Number.NaN);
+    s.update(-5);
+    expect(s.time).toBe(0);
+  });
+
+  it('reports a save that fails instead of throwing', () => {
+    const store = memoryStore();
+    store.setItem = () => { throw new Error('QuotaExceededError'); };
+    const s = new Session(GameCore.newGame(5), store);
+    expect(s.save()).toBe(false);
+    expect(s.drain()).toEqual([{ type: 'warning', message: 'Could not save the game. Storage may be full.' }]);
+  });
+
+  it('adds plain warnings with note()', () => {
+    const s = make();
+    s.note('Hello');
+    expect(s.drain()).toEqual([{ type: 'warning', message: 'Hello' }]);
+  });
+});

@@ -6,11 +6,14 @@ Design: `../docs/superpowers/specs/2026-12-11-skill-leveling-rpg-design.md`.
 ## Status
 
 Plan 1 (rules core) is done: all game rules live in `src/core` and `src/data`, with tests.
-The playable world (Phaser) comes in Plan 2.
+Plan 2A adds the first playable slice in Phaser (`src/scenes`, `src/entities`, `src/game`, `src/world`).
 
 ## Commands (run in this folder)
 
 - `npm ci` — install dev tools exactly as locked (tested with Node 25.7)
+- `npm run dev` — play in the browser at the address Vite prints (usually http://localhost:5173)
+- `npm run build` — type-check and build a static copy into `dist/`
+- `npm run preview` — serve the built copy
 - `npm test` — run all tests
 - `npm run test:watch` — re-run tests on save
 - `npm run typecheck` — TypeScript check

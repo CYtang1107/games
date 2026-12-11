@@ -2,7 +2,7 @@ import { DATA, type GameData } from '../data';
 import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { SAVE_VERSION } from './state';
-import { ACTIVITIES, RANKS, STATS, TAGS, type GameState } from './types';
+import { ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
 export interface SaveStore {
@@ -57,6 +57,87 @@ function looksLikeGameState(x: any): x is GameState {
 const isNum = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x);
 const isCount = (x: unknown): boolean => isNum(x) && (x as number) >= 0;
 const isObj = (x: unknown): boolean => !!x && typeof x === 'object' && !Array.isArray(x);
+
+const isStr = (x: unknown): x is string => typeof x === 'string';
+const isTier = (x: unknown): boolean => x === 1 || x === 2 || x === 3;
+const SLOTS: readonly string[] = ['weapon', 'armor', 'tool'];
+const ACTIONS: readonly string[] = ['Strike', 'Dash', 'Burst', 'Aura', 'Trap'];
+const ELEMENTS: readonly string[] = ['Frost', 'Stone', 'Tide', 'Shadow', 'none'];
+const MODIFIERS: readonly (string | null)[] = ['Chain', 'Lingering', 'Piercing', 'Quick', null];
+
+function checkGearList(errors: string[], label: string, list: Gear[]): void {
+  for (const g of list) {
+    if (!isStr(g.baseId) || !isStr(g.name) || !SLOTS.includes(g.slot) || !(RARITIES as readonly string[]).includes(g.rarity)) {
+      errors.push(`${label} ${g.id} is invalid.`);
+    } else if (!Array.isArray(g.affixes) || g.affixes.some((r) => !isObj(r) || !isStr(r.affixId) || !isTier(r.tier))) {
+      errors.push(`${label} ${g.id} has invalid affixes.`);
+    }
+  }
+}
+
+function checkTomeList(errors: string[], label: string, list: Tome[]): void {
+  for (const t of list) if (!isStr(t.affixId) || !isTier(t.tier)) errors.push(`${label} ${t.id} is invalid.`);
+}
+
+function checkMaterials(errors: string[], label: string, m: unknown): void {
+  if (!isObj(m)) {
+    errors.push(`${label} is missing.`);
+    return;
+  }
+  for (const [k, v] of Object.entries(m as Record<string, unknown>)) {
+    if (!isCount(v)) errors.push(`${label}.${k} is not a valid amount.`);
+  }
+}
+
+/** Shapes that the first validation pass does not cover. Adds errors; repairs missing unique-skill records. */
+function checkShapes(errors: string[], warnings: string[], s: GameState, data: GameData): void {
+  checkGearList(errors, 'Gear', s.inventory.gear);
+  checkTomeList(errors, 'Tome', s.inventory.tomes);
+  checkMaterials(errors, 'inventory.materials', s.inventory.materials);
+
+  for (const k of s.skills) {
+    if (!isStr(k.name) || (k.source !== 'generated' && k.source !== 'unique') || !ACTIONS.includes(k.action)
+      || !ELEMENTS.includes(k.element) || !MODIFIERS.includes(k.modifier) || !isCount(k.uses)
+      || !isNum(k.level) || k.level < 1) {
+      errors.push(`Skill ${k.id} is invalid.`);
+    }
+  }
+  for (const g of s.world.gates) {
+    if (!(RANKS as readonly string[]).includes(g.rank) || !isNum(g.seed) || !isStr(g.spawnPointId) || typeof g.trial !== 'boolean') {
+      errors.push(`Gate ${g.id} is invalid.`);
+    }
+  }
+
+  if (!isObj(s.equipped)) errors.push('equipped is missing.');
+  else {
+    for (const slot of SLOTS) {
+      const v = (s.equipped as Record<string, unknown>)[slot];
+      if (v !== null && !isStr(v)) errors.push(`equipped.${slot} is invalid.`);
+    }
+  }
+
+  const gate = s.world.activeGate;
+  if (gate) {
+    if (!isStr(gate.gateId) || !isCount(gate.pityAtEntry)) errors.push('world.activeGate is invalid.');
+    checkGearList(errors, 'Gate loot gear', gate.loot.gear);
+    checkTomeList(errors, 'Gate loot tome', gate.loot.tomes);
+    checkMaterials(errors, 'activeGate.loot.materials', gate.loot.materials);
+  }
+
+  if (!isObj(s.unique)) {
+    errors.push('unique is missing.');
+    return;
+  }
+  for (const def of data.uniqueSkills) {
+    const u = s.unique[def.id];
+    if (u === undefined) {
+      s.unique[def.id] = { counters: {}, hintsShown: 0, unlocked: false };
+      warnings.push(`Added missing progress for ${def.name}.`);
+    } else if (!isObj(u) || !isObj(u.counters) || !isNum(u.hintsShown) || typeof u.unlocked !== 'boolean') {
+      errors.push(`unique.${def.id} is invalid.`);
+    }
+  }
+}
 
 function checkNumbers(errors: string[], label: string, obj: unknown, keys: readonly string[]): void {
   if (!isObj(obj)) {
@@ -131,9 +212,7 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
       checkEntries(errors, 'skills', s.skills),
     ].every(Boolean);
     if (!listsOk || errors.length > 0) return { errors, warnings };
-    for (const g of s.inventory.gear) {
-      if (!Array.isArray(g.affixes) || g.affixes.some((r) => !isObj(r))) errors.push(`Gear ${g.id} has invalid affixes.`);
-    }
+    checkShapes(errors, warnings, s, data);
 
     const ids: string[] = [
       ...s.inventory.gear.map((g) => g.id), ...s.inventory.tomes.map((t) => t.id),
@@ -163,7 +242,7 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
       return false;
     });
     const gearIds = new Set(s.inventory.gear.map((g) => g.id));
-    const equipped = (isObj(s.equipped) ? s.equipped : {}) as Record<string, string | null>;
+    const equipped = s.equipped as Record<string, string | null>;
     for (const slot of Object.keys(equipped)) {
       if (equipped[slot] !== null && !gearIds.has(equipped[slot]!)) {
         warnings.push(`Unequipped ${slot}: gear ${String(equipped[slot])} no longer exists.`);

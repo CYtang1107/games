@@ -297,3 +297,81 @@ describe('fail-safe validation and repair', () => {
     expect(store.getItem(SAVE_KEYS.newer)).toBe('keep me');
   });
 });
+
+describe('deeper import checks', () => {
+  const played = () => {
+    const core = GameCore.newGame(21);
+    for (let i = 0; i < 30; i++) core.handle({ type: 'FishCaught', waitMs: 9000 });
+    core.advanceDay(['sp1', 'sp2', 'sp3']);
+    const gate = core.state.world.gates[0]!;
+    core.handle({ type: 'GateEntered', gateId: gate.id });
+    for (let i = 0; i < 40; i++) core.handle({ type: 'Kill', monsterId: 'slime', firstStrike: false, lowHp: false, sinceLastKillMs: 5000 });
+    return core.snapshot();
+  };
+  const imp = (s: unknown) => importSave(JSON.stringify(s));
+
+  it('accepts a played game saved inside a gate', () => {
+    const r = imp(played());
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.notices).toEqual([]);
+  });
+
+  it('rejects a missing or broken equipped record', () => {
+    const s: any = played();
+    delete s.equipped;
+    expect(imp(s).ok).toBe(false);
+    const t: any = played();
+    t.equipped.weapon = 7;
+    expect(imp(t).ok).toBe(false);
+  });
+
+  it('rejects broken materials', () => {
+    const s: any = played();
+    delete s.inventory.materials;
+    expect(imp(s).ok).toBe(false);
+    const t: any = played();
+    t.inventory.materials.copper = -1;
+    expect(imp(t).ok).toBe(false);
+  });
+
+  it('rejects broken skills', () => {
+    const s: any = played();
+    s.skills.push({ id: 's999', name: 'X', source: 'generated', action: 'Fly', element: 'none', modifier: null, uses: 0, level: 1 });
+    expect(imp(s).ok).toBe(false);
+    const t: any = played();
+    t.skills.push({ id: 's998', name: 'Y', source: 'generated', action: 'Strike', element: 'none', modifier: null, level: 1 });
+    expect(imp(t).ok).toBe(false);
+  });
+
+  it('rejects broken gates, tomes and gear', () => {
+    const a: any = played();
+    a.world.gates[0].rank = 'Q';
+    expect(imp(a).ok).toBe(false);
+    const b: any = played();
+    b.inventory.tomes.push({ id: 't999', affixId: 'keen', tier: 4 });
+    expect(imp(b).ok).toBe(false);
+    const c: any = played();
+    c.inventory.gear.push({ id: 'g999', baseId: 'copper_sword', name: 'Copper Sword', slot: 'hat', rarity: 'common', affixes: [] });
+    expect(imp(c).ok).toBe(false);
+  });
+
+  it('rejects gate loot gear without an affix list', () => {
+    const s: any = played();
+    s.world.activeGate.loot.gear.push({ id: 'g997', baseId: 'copper_sword', name: 'Copper Sword', slot: 'weapon', rarity: 'common' });
+    expect(imp(s).ok).toBe(false);
+  });
+
+  it('repairs a missing unique-skill record with a warning, but rejects a missing unique table', () => {
+    const s: any = played();
+    delete s.unique.untouched;
+    const r = imp(s);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.unique.untouched).toEqual({ counters: {}, hintsShown: 0, unlocked: false });
+      expect(r.notices.some((n) => n.type === 'warning')).toBe(true);
+    }
+    const t: any = played();
+    delete t.unique;
+    expect(imp(t).ok).toBe(false);
+  });
+});

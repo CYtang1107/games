@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { noticeText } from '../game/noticeText';
-import { setSession } from '../game/runtime';
+import { session, setSession } from '../game/runtime';
 import { Session } from '../game/session';
 import { safeStore } from '../game/storage';
 import { VIEW_W } from '../game/tuning';
@@ -34,7 +34,8 @@ export class BootScene extends Phaser.Scene {
   private begin(s: Session, persistent: boolean): void {
     if (!persistent) s.note('This browser is not keeping saves. Progress lasts until the page closes.');
     setSession(s);
-    const saveNow = () => s.save();
+    // Always the current session: a loaded save replaces it (see restart.ts).
+    const saveNow = () => session().save();
     window.addEventListener('pagehide', saveNow);
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') saveNow();

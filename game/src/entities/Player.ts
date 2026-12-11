@@ -61,6 +61,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     return true;
   }
 
+  /** Ignore hits until game time now + ms (used by dash skills). */
+  grantInvuln(now: number, ms: number): void {
+    this.invulnUntil = Math.max(this.invulnUntil, now + ms);
+  }
+
   /** A monster's strike reached the player. Returns the damage actually taken (0 when avoided). */
   struck(now: number, amount: number): number {
     if (this.dodging(now)) {

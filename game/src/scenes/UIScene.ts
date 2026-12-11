@@ -2,10 +2,9 @@ import Phaser from 'phaser';
 import { xpToNext } from '../core/progression';
 import { STATS, type StatId } from '../core/types';
 import { materialName, noticeText } from '../game/noticeText';
-import { session } from '../game/runtime';
+import { playScene, session } from '../game/runtime';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
-import type { WorldScene } from './WorldScene';
 
 const FONT = { fontFamily: 'monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 const LOG_LINES = 6;
@@ -14,7 +13,6 @@ const LOG_LIFE_MS = 9000;
 type Panel = 'none' | 'system' | 'anvil';
 
 export class UIScene extends Phaser.Scene {
-  private world!: WorldScene;
   private bars!: Phaser.GameObjects.Graphics;
   private status!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
@@ -29,7 +27,6 @@ export class UIScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.world = this.scene.get('world') as WorldScene;
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', FONT);
     this.promptText = this.add.text(VIEW_W / 2, VIEW_H - 40, '', { ...FONT, fontSize: '10px', color: '#ffe08a' }).setOrigin(0.5);
@@ -40,13 +37,16 @@ export class UIScene extends Phaser.Scene {
     kb.addKey('TAB').on('down', () => this.toggle('system'));
     kb.addKey('I').on('down', () => this.toggle('system'));
     kb.addKey('ESC').on('down', () => this.toggle('none'));
-    this.world.events.on('openAnvil', () => this.toggle('anvil'));
+    const openAnvil = () => this.toggle('anvil');
+    this.game.events.on('openAnvil', openAnvil);
+    this.events.once('shutdown', () => this.game.events.off('openAnvil', openAnvil));
 
     this.addTouchControls();
   }
 
   update(time: number): void {
-    if (!this.world.player) return; // the world scene has not finished create() yet
+    const play = playScene();
+    if (!play?.player) return; // the world scene has not finished create() yet
     const s = session();
     for (const n of s.drain()) {
       const line = noticeText(n);
@@ -61,7 +61,7 @@ export class UIScene extends Phaser.Scene {
     this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
 
     const p = s.core.state.player;
-    const hud = this.world.hud();
+    const hud = play.hud();
     this.bars.clear();
     this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xd04040);
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x7fd0ff);
@@ -83,7 +83,8 @@ export class UIScene extends Phaser.Scene {
 
   private toggle(p: Panel): void {
     this.panel = this.panel === p ? 'none' : p;
-    this.world.uiOpen = this.panel !== 'none';
+    const play = playScene();
+    if (play) play.uiOpen = this.panel !== 'none';
     this.drawPanel();
   }
 

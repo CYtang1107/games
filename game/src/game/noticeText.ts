@@ -9,7 +9,12 @@ export function materialName(id: string): string {
   return [...DATA.fish, ...DATA.ores].find((c) => c.id === id)?.name ?? id;
 }
 
-function affixName(id: string): string {
+/** "Keen II" for a tome or an affix roll. */
+export function tomeLabel(t: { affixId: string; tier: number }): string {
+  return `${affixName(t.affixId)} ${ROMAN[t.tier] ?? t.tier}`;
+}
+
+export function affixName(id: string): string {
   return DATA.affixes.find((a) => a.id === id)?.name ?? id;
 }
 
@@ -27,7 +32,7 @@ export function noticeText(n: Notice): string | null {
     case 'hint': return n.text;
     case 'gearGained':
       return `Got ${n.gear.name} (${n.gear.rarity}).${n.pending ? ' Leave the gate safely to keep it.' : ''}`;
-    case 'tomeGained': return `Got a tome: ${affixName(n.tome.affixId)} ${ROMAN[n.tome.tier]}.`;
+    case 'tomeGained': return `Got a tome: ${tomeLabel(n.tome)}.`;
     case 'materialGained': return `+${n.qty} ${materialName(n.materialId)}`;
     case 'gateOpened': return `A rank ${n.gate.rank} ${n.gate.trial ? 'trial ' : ''}gate opened.`;
     case 'gateLootLost': return "You fell. The gate's loot is lost.";

@@ -100,5 +100,11 @@ export interface GameState {
   inventory: Inventory;
   equipped: Record<GearSlot, string | null>;
   loot: { pity: number; essence: number };
-  world: { day: number; gates: Gate[]; activeGate: ActiveGate | null };
+  world: {
+    day: number;
+    gates: Gate[];
+    activeGate: ActiveGate | null;
+    /** Shrines the player has attuned to and can respawn at, as `region:name` ids. */
+    shrines: string[];
+  };
 }

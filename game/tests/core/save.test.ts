@@ -4,7 +4,7 @@ import { GameCore } from '../../src/core/GameCore';
 import {
   exportSave, importSave, loadSave, memoryStore, migrate, MIGRATIONS, SAVE_KEYS, writeSave,
 } from '../../src/core/save';
-import { newGameState } from '../../src/core/state';
+import { newGameState, SAVE_VERSION } from '../../src/core/state';
 
 describe('writeSave / loadSave', () => {
   it('returns nothing for a fresh store', () => {
@@ -86,7 +86,7 @@ describe('save safety', () => {
     const store = memoryStore();
     const s = newGameState(1);
     writeSave(store, s);
-    store.setItem(SAVE_KEYS.b, JSON.stringify({ ...s, version: 2 }));
+    store.setItem(SAVE_KEYS.b, JSON.stringify({ ...s, version: SAVE_VERSION + 1 }));
     store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
     const loaded = loadSave(store);
     expect(loaded.state).toBeNull();
@@ -95,7 +95,7 @@ describe('save safety', () => {
     expect((loaded.notices[0] as { message: string }).message).toMatch(/newer version/);
     writeSave(store, s);
     writeSave(store, s);
-    expect(store.getItem(SAVE_KEYS.newer)).toContain('"version":2');
+    expect(store.getItem(SAVE_KEYS.newer)).toContain(`"version":${SAVE_VERSION + 1}`);
   });
 
   it('loads a slot when the latest pointer is missing, with one warning', () => {
@@ -286,12 +286,12 @@ describe('fail-safe validation and repair', () => {
   it('writeSave keeps a newer-version save that sits in the slot it is about to overwrite', () => {
     const store = memoryStore();
     const s = newGameState(1);
-    store.setItem(SAVE_KEYS.a, JSON.stringify({ ...s, version: 2 }));
+    store.setItem(SAVE_KEYS.a, JSON.stringify({ ...s, version: SAVE_VERSION + 1 }));
     store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
     writeSave(store, s);
-    expect(store.getItem(SAVE_KEYS.newer)).toContain('"version":2');
+    expect(store.getItem(SAVE_KEYS.newer)).toContain(`"version":${SAVE_VERSION + 1}`);
     store.setItem(SAVE_KEYS.newer, 'keep me');
-    store.setItem(SAVE_KEYS.a, JSON.stringify({ ...s, version: 3 }));
+    store.setItem(SAVE_KEYS.a, JSON.stringify({ ...s, version: SAVE_VERSION + 2 }));
     store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
     writeSave(store, s);
     expect(store.getItem(SAVE_KEYS.newer)).toBe('keep me');
@@ -409,5 +409,34 @@ describe('deeper import checks', () => {
     expect(loot.gear.some((g) => g.id === 'g81')).toBe(false);
     expect(loot.gear.find((g) => g.id === 'g80')!.affixes).toEqual([]);
     expect(loot.tomes.some((t) => t.id === 't80')).toBe(false);
+  });
+});
+
+describe('shrines in saves', () => {
+  it('upgrades a version 1 save to start attuned to the home shrine', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const old = newGameState(1) as any;
+    delete old.world.shrines;
+    old.version = 1;
+    const r = importSave(JSON.stringify(old));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.version).toBe(SAVE_VERSION);
+    expect(r.value.world.shrines).toEqual(['home:house']);
+  });
+
+  it('rejects a shrine list that is missing, malformed or repeats a shrine', () => {
+    for (const shrines of [undefined, 'home:house', ['Home'], ['home:house', 'home:house'], [3]]) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const s = newGameState(1) as any;
+      s.world.shrines = shrines;
+      expect(importSave(JSON.stringify(s)).ok).toBe(false);
+    }
+  });
+
+  it('keeps well-formed shrine ids this version has no map for', () => {
+    const s = newGameState(1);
+    s.world.shrines.push('far_town:well');
+    expect(importSave(JSON.stringify(s)).ok).toBe(true);
   });
 });

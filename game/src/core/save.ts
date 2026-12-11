@@ -1,7 +1,7 @@
 import { DATA, type GameData } from '../data';
 import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
-import { SAVE_VERSION } from './state';
+import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
 import { ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
@@ -23,7 +23,10 @@ export const SAVE_KEYS = {
 export type Migration = (state: any) => any;
 
 /** Key = the version a migration upgrades FROM. Add one entry whenever SAVE_VERSION goes up. */
-export const MIGRATIONS: Record<number, Migration> = {};
+export const MIGRATIONS: Record<number, Migration> = {
+  // Version 2 added respawn shrines: older games start attuned to the one by the house.
+  1: (s) => (s.world && typeof s.world === 'object' ? { ...s, world: { ...s.world, shrines: [STARTING_SHRINE] } } : s),
+};
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function migrate(raw: { version: number }, migrations: Record<number, Migration> = MIGRATIONS, target = SAVE_VERSION): any {
@@ -208,6 +211,10 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
         lootOk = checkEntries(errors, 'activeGate.loot.gear', gate.loot.gear) && checkEntries(errors, 'activeGate.loot.tomes', gate.loot.tomes);
       }
     }
+    const shrines: unknown = s.world.shrines;
+    if (!Array.isArray(shrines)) errors.push('world.shrines must be a list.');
+    else if (shrines.some((id) => typeof id !== 'string' || !SHRINE_ID.test(id))) errors.push('world.shrines has an invalid shrine id.');
+    else if (new Set(shrines).size !== shrines.length) errors.push('world.shrines lists a shrine twice.');
     const listsOk = [
       checkEntries(errors, 'inventory.gear', s.inventory.gear),
       checkEntries(errors, 'inventory.tomes', s.inventory.tomes),

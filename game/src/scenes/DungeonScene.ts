@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { Monster } from '../entities/Monster';
 import { Mining } from '../game/mining';
 import { session } from '../game/runtime';
+import type { GateRun } from '../game/session';
 import { TILE } from '../game/tuning';
 import { buildDungeonMap, type DungeonMap } from '../world/dungeonMap';
 import { tileAt, type Point } from '../world/map';
@@ -24,6 +25,7 @@ export class DungeonScene extends ArenaScene {
   private mining = new Mining();
   private mineBar!: Phaser.GameObjects.Graphics;
   private leaving = false;
+  private run: GateRun | null = null;
 
   constructor() {
     super('dungeon');
@@ -36,13 +38,24 @@ export class DungeonScene extends ArenaScene {
     this.clearPortal = null;
     this.mining = new Mining();
     this.leaving = false;
+    this.run = null;
   }
 
   create(): void {
     const s = session();
     const gate = s.core.state.world.gates.find((g) => g.id === this.gateId);
-    const built = s.core.dungeonFor(this.gateId);
-    if (!gate || !built.ok) {
+    let built: ReturnType<typeof s.core.dungeonFor> | null = null;
+    try {
+      built = s.core.dungeonFor(this.gateId);
+    } catch {
+      // A hand-edited save can describe a gate that cannot be built.
+    }
+    if (!gate || !built) {
+      s.note('That gate could not be opened.');
+      this.leave('GateLeft');
+      return;
+    }
+    if (!built.ok) {
       s.note('That gate has closed.');
       this.leave('GateLeft');
       return;
@@ -52,13 +65,22 @@ export class DungeonScene extends ArenaScene {
     this.setupArena(this.dmap, this.dmap.entrance);
     this.mineBar = this.add.graphics().setDepth(7);
 
+    // Progress made before a reload: what was killed and mined stays that way, and so does HP.
+    this.run = s.gateRun(this.gateId);
+    for (const key of this.run.mined) {
+      const [x, y] = key.split(',').map(Number);
+      if (x !== undefined && y !== undefined && tileAt(this.dmap, x, y) === 'ore') this.setTile(x, y, 'cave');
+    }
+    if (this.run.hp !== null) this.player.hp = Math.min(this.run.hp, s.core.derivedStats().maxHp);
+
     const bossDown = s.core.state.world.activeGate?.bossKilled === true;
     for (const room of this.dmap.rooms) {
       d.rooms[room.id]!.monsterIds.forEach((monsterId, i) => {
         const def = s.core.data.monsters.find((m) => m.id === monsterId);
         const spot = room.monsterSpots[i];
-        if (!def || !spot || (def.boss && bossDown)) return;
-        const m = new Monster(this, def, { id: `r${room.id}m${i}`, ...spot }, (spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE, def.boss ? 2 : 1);
+        const spawnId = `r${room.id}m${i}`;
+        if (!def || !spot || (def.boss && bossDown) || this.run!.killed.includes(spawnId)) return;
+        const m = new Monster(this, def, { id: spawnId, ...spot }, (spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE, def.boss ? 2 : 1);
         this.monsters.add(m);
         if (def.boss) this.boss = m;
       });
@@ -76,6 +98,7 @@ export class DungeonScene extends ArenaScene {
 
   protected onMonsterDied(m: Monster): void {
     const wasBoss = m === this.boss;
+    this.run?.killed.push(m.spawn.id);
     m.destroy();
     if (wasBoss) {
       this.boss = null;
@@ -96,6 +119,7 @@ export class DungeonScene extends ArenaScene {
 
   protected interact(input: InputSnapshot, delta: number): void {
     this.mineBar.clear();
+    if (this.run) this.run.hp = this.player.hp; // saved with the run, so a reload does not heal
     if (this.uiOpen) {
       this.mining.release();
       return;
@@ -124,6 +148,7 @@ export class DungeonScene extends ArenaScene {
     if (this.mining.hold(`${t.x},${t.y}`, delta)) {
       session().send({ type: 'OreMined' });
       this.setTile(t.x, t.y, 'cave');
+      this.run?.mined.push(`${t.x},${t.y}`);
       return;
     }
     this.mineBar.fillStyle(0x000000, 0.6).fillRect(t.x * TILE, t.y * TILE - 5, TILE, 3);
@@ -137,6 +162,9 @@ export class DungeonScene extends ArenaScene {
     this.ready = false;
     const s = session();
     if (s.core.state.world.activeGate) s.send({ type: how });
+    // If the core refused that ending, still get the player out of the gate.
+    if (s.core.state.world.activeGate) s.send({ type: 'GateLeft' });
+    s.endGateRun();
     s.save();
     this.scene.stop();
     this.scene.wake('world', { outcome: how });

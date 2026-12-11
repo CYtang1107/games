@@ -8,6 +8,7 @@ import { Session } from '../game/session';
 /** Swap in a loaded save: a new session saved at once, then fresh world and UI scenes. */
 export function restartWith(game: Phaser.Game, state: GameState, notices: Notice[]): void {
   const next = new Session(new GameCore(state), session().saveStore, notices);
+  next.endGateRun(); // an imported save never picks up a stale gate run
   next.note('Save loaded.');
   next.save();
   setSession(next);

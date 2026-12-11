@@ -190,7 +190,10 @@ export class WorldScene extends ArenaScene {
     const key = gates.map((g) => g.id).join(',');
     if (key === this.gateKey) return;
     this.gateKey = key;
-    for (const c of this.gateSprites.values()) c.destroy();
+    for (const c of this.gateSprites.values()) {
+      this.tweens.killTweensOf(c.list); // the pulse tween targets the portal image inside
+      c.destroy();
+    }
     this.gateSprites.clear();
     for (const g of gates) {
       const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);

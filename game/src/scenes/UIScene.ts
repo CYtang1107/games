@@ -227,6 +227,7 @@ export class UIScene extends Phaser.Scene {
     openSaveDialog({
       exportText: () => exportSave(s.core.snapshot()),
       importText: (text) => {
+        if (s.core.state.world.activeGate) return 'Leave the gate before loading a save.';
         const r = importSave(text);
         if (!r.ok) return r.reason;
         restartWith(this.game, r.value, r.notices);

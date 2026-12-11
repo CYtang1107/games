@@ -30,11 +30,14 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** Hit feedback: a white flash and a shove away from the attacker. */
-  hit(now: number, fromX: number, fromY: number, shove: number): void {
+  hit(now: number, fromX: number, fromY: number, shove: number, canStand?: (x: number, y: number) => boolean): void {
     this.flashUntil = now + 80;
     const d = new Phaser.Math.Vector2(this.x - fromX, this.y - fromY);
     if (d.lengthSq() > 0) d.setLength(shove);
-    this.setPosition(this.x + d.x, this.y + d.y);
+    const nx = this.x + d.x;
+    const ny = this.y + d.y;
+    // No shove into a wall: the monster would end up inside the tile.
+    if (!canStand || canStand(nx, ny)) this.setPosition(nx, ny);
   }
 
   /** Slow the monster to `factor` of its speed until game time `until`. */

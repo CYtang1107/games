@@ -4,7 +4,7 @@ import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { alert, damage, stepBrain } from '../game/combat';
 import { session, setPlayScene, type HudState } from '../game/runtime';
-import { castPlan, Cooldowns, distToSegment, skillShort, type CastPlan } from '../game/skillCast';
+import { castPlan, distToSegment, skillShort, type CastPlan } from '../game/skillCast';
 import {
   ATTACK_RADIUS, ATTACK_REACH, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_SPEED,
   PERFECT_DODGE_MS, TILE,
@@ -12,8 +12,8 @@ import {
 import { isSolid, SOLID_KINDS, TILE_KINDS, type Grid, type Point, type TileKind } from '../world/map';
 import { Controls, type InputSnapshot } from './controls';
 
-interface Aura { until: number; nextTick: number; plan: CastPlan }
-interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image }
+interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
+interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean }
 interface HitOptions { slow?: { ms: number; factor: number }; knockback?: number; unawareBonus?: number }
 
 const ELEMENT_COLOR: Record<string, number> = { Frost: 0x9ad0ff, Stone: 0xc8a070, Tide: 0x4aa0e0, Shadow: 0x9a70d0, none: 0xffffff };
@@ -34,7 +34,6 @@ export abstract class ArenaScene extends Phaser.Scene {
   uiOpen = false;
   /** False until setupArena has run, and after the scene starts leaving. */
   protected ready = false;
-  protected cooldowns = new Cooldowns();
   private auras: Aura[] = [];
   private traps: Trap[] = [];
   private auraRing!: Phaser.GameObjects.Graphics;
@@ -55,7 +54,6 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.grid = grid;
     this.prompt = '';
     this.uiOpen = false;
-    this.cooldowns = new Cooldowns();
     this.auras = [];
     this.traps = [];
     const data = grid.tiles.map((row) => row.map((k) => TILE_KINDS.indexOf(k)));
@@ -149,7 +147,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       const skill = id ? s.core.state.skills.find((k) => k.id === id) : undefined;
       if (!skill) return { slot, label: `${slot + 1}`, ready: 1, empty: true };
       const cd = castPlan(skill, 0).cooldownMs;
-      return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - this.cooldowns.remaining(skill.id, now) / cd, empty: false };
+      return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false };
     });
     const boss = this.bossForHud();
     return {
@@ -198,14 +196,17 @@ export abstract class ArenaScene extends Phaser.Scene {
     const unaware = alert(m.brain);
     if (m.firstHitUnaware === null) m.firstHitUnaware = unaware;
     const dealt = Math.max(1, Math.round(amount * (unaware ? (o.unawareBonus ?? 1) : 1)));
+    const hpBefore = m.hp;
     m.hp -= dealt;
-    m.hit(s.time, this.player.x, this.player.y, 2.5 + (o.knockback ?? 0));
+    m.hit(s.time, this.player.x, this.player.y, 2.5 + (o.knockback ?? 0),
+      (x, y) => !isSolid(this.grid, Math.floor(x / TILE), Math.floor(y / TILE)));
     if (o.slow) m.slow(s.time + o.slow.ms, o.slow.factor);
     if (m.hp <= 0) {
       const lowHp = this.player.hp / stats.maxHp < LOW_HP;
       s.kill(m.def.id, m.firstHitUnaware === true, lowHp);
     }
-    if (stats.lifesteal > 0) this.player.hp = Math.min(stats.maxHp, this.player.hp + Math.round(dealt * stats.lifesteal));
+    // Heal from the HP actually removed, so overkill on a weak monster does not over-heal.
+    if (stats.lifesteal > 0) this.player.hp = Math.min(stats.maxHp, this.player.hp + Math.round(Math.min(dealt, hpBefore) * stats.lifesteal));
     if (m.hp <= 0) this.onMonsterDied(m);
   }
 
@@ -254,10 +255,11 @@ export abstract class ArenaScene extends Phaser.Scene {
       return;
     }
     const skill = s.core.state.skills.find((k) => k.id === id);
-    if (!skill || !this.cooldowns.ready(id, now)) return;
+    if (!skill || !s.cooldowns.ready(id, now)) return;
     const plan = castPlan(skill, stats.attack);
-    this.cooldowns.start(id, now, plan.cooldownMs);
-    s.send({ type: 'SkillUsed', skillId: id });
+    s.cooldowns.start(id, now, plan.cooldownMs);
+    // A cast that hits nothing does not level the skill; the cooldown still runs.
+    const used = (hit: number) => { if (hit > 0) s.send({ type: 'SkillUsed', skillId: id }); };
 
     const color = ELEMENT_COLOR[skill.element] ?? 0xffffff;
     const f = this.player.facing;
@@ -270,12 +272,12 @@ export abstract class ArenaScene extends Phaser.Scene {
         const cx = px + f.x * plan.reach;
         const cy = py + f.y * plan.reach;
         this.flashShape((g) => g.fillStyle(color, 0.45).fillCircle(cx, cy, plan.radius));
-        this.hitWhere((m) => hits(m, cx, cy, plan.radius), plan, stats);
+        used(this.hitWhere((m) => hits(m, cx, cy, plan.radius), plan, stats));
         break;
       }
       case 'circle':
         this.flashShape((g) => g.lineStyle(3, color, 0.8).strokeCircle(px, py, plan.radius));
-        this.hitWhere((m) => hits(m, px, py, plan.radius), plan, stats);
+        used(this.hitWhere((m) => hits(m, px, py, plan.radius), plan, stats));
         break;
       case 'line': {
         let ex = px;
@@ -283,31 +285,34 @@ export abstract class ArenaScene extends Phaser.Scene {
         for (let step = 4; step <= plan.reach; step += 4) {
           const nx = px + f.x * step;
           const ny = py + f.y * step;
-          if (isSolid(this.grid, Math.floor(nx / TILE), Math.floor((ny + 4) / TILE))) break;
+          // Check the feet and a point to each side, above and below, so the dash cannot slip past a corner.
+          const blocked = [[0, 4], [-5, 4], [5, 4], [0, 1], [0, 7]].some(([ox, oy]) =>
+            isSolid(this.grid, Math.floor((nx + ox!) / TILE), Math.floor((ny + oy!) / TILE)));
+          if (blocked) break;
           ex = nx;
           ey = ny;
         }
         this.player.setPosition(ex, ey);
         this.player.grantInvuln(now, 300);
         this.flashShape((g) => g.lineStyle(plan.radius, color, 0.35).lineBetween(px, py, ex, ey));
-        this.hitWhere((m) => distToSegment(m.x, m.y, px, py, ex, ey) <= plan.radius + 6 * m.size, plan, stats);
+        used(this.hitWhere((m) => distToSegment(m.x, m.y, px, py, ex, ey) <= plan.radius + 6 * m.size, plan, stats));
         break;
       }
       case 'aura':
-        this.auras.push({ until: now + plan.durationMs, nextTick: now, plan });
+        this.auras.push({ until: now + plan.durationMs, nextTick: now, plan, skillId: id, counted: false });
         break;
       case 'trap': {
         const x = px + f.x * plan.reach;
         const y = py + f.y * plan.reach;
         const sprite = this.add.image(x, y, 'trap').setDepth(2).setTint(color);
-        this.traps.push({ x, y, until: now + plan.durationMs, plan, sprite });
+        this.traps.push({ x, y, until: now + plan.durationMs, plan, sprite, skillId: id, counted: false });
         break;
       }
     }
   }
 
   /** Hit every live monster that passes `test`; Chain adds one more nearby monster at half damage. */
-  private hitWhere(test: (m: Monster) => boolean, plan: CastPlan, stats: DerivedStats): void {
+  private hitWhere(test: (m: Monster) => boolean, plan: CastPlan, stats: DerivedStats): number {
     const targets = this.liveMonsters().filter(test);
     const opts: HitOptions = {
       knockback: plan.knockback,
@@ -316,10 +321,22 @@ export abstract class ArenaScene extends Phaser.Scene {
     };
     const first = targets[0] ? { x: targets[0].x, y: targets[0].y } : null;
     for (const m of targets) this.hitMonster(m, plan.damage, opts, stats);
+    let count = targets.length;
     if (plan.chain && first) {
       const next = this.nearestTo(first, 60, targets);
-      if (next) this.hitMonster(next, Math.max(1, Math.round(plan.damage / 2)), opts, stats);
+      if (next) {
+        this.hitMonster(next, Math.max(1, Math.round(plan.damage / 2)), opts, stats);
+        count++;
+      }
     }
+    return count;
+  }
+
+  /** Level the skill the first time an aura or trap actually hits something. */
+  private countOnce(e: Aura | Trap, hit: number): void {
+    if (hit <= 0 || e.counted) return;
+    e.counted = true;
+    session().send({ type: 'SkillUsed', skillId: e.skillId });
   }
 
   private flashShape(draw: (g: Phaser.GameObjects.Graphics) => void): void {
@@ -335,8 +352,9 @@ export abstract class ArenaScene extends Phaser.Scene {
     for (const a of this.auras) {
       this.auraRing.lineStyle(1, 0x9ad0ff, 0.7).strokeCircle(this.player.x, this.player.y, a.plan.radius);
       if (now >= a.nextTick) {
-        a.nextTick += 1000;
-        this.hitWhere((m) => dist(m, this.player) <= a.plan.radius + 6 * m.size, a.plan, stats);
+        // Never behind the clock: after a panel closes, the aura does not fire a burst of missed ticks.
+        a.nextTick = Math.max(a.nextTick + 1000, now);
+        this.countOnce(a, this.hitWhere((m) => dist(m, this.player) <= a.plan.radius + 6 * m.size, a.plan, stats));
       }
     }
     for (const t of [...this.traps]) {
@@ -346,7 +364,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       t.sprite.destroy();
       if (sprung) {
         this.flashShape((g) => g.lineStyle(2, 0xffffff, 0.8).strokeCircle(t.x, t.y, t.plan.radius * 2));
-        this.hitWhere((m) => dist(m, t) <= t.plan.radius * 2 + 6 * m.size, t.plan, stats);
+        this.countOnce(t, this.hitWhere((m) => dist(m, t) <= t.plan.radius * 2 + 6 * m.size, t.plan, stats));
       }
     }
   }

@@ -56,7 +56,12 @@ export function openSaveDialog(h: SaveDialogHooks): void {
   const say = (text: string) => { msg.textContent = text; };
   out.value = h.exportText();
 
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return;
+    // Closing the dialog must not also close the panel behind it.
+    e.stopPropagation();
+    close();
+  };
   const close = () => {
     root.remove();
     document.removeEventListener('keydown', onKey);

@@ -11,6 +11,9 @@ export const DODGE_MS = 240;
 export const DODGE_SPEED = 240;
 export const PERFECT_DODGE_MS = 160;   // a strike this soon after the roll starts is a perfect dodge
 export const HIT_INVULN_MS = 600;
+export const DEATH_FADE_MS = 700;
+export const RESPAWN_FADE_MS = 500;
+export const RESPAWN_INVULN_MS = 2000;
 export const LOW_HP = 0.3;             // fraction of max HP that counts as "low HP"
 export const CRIT_MULT = 1.5;
 

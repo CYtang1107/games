@@ -5,7 +5,7 @@ import { exportSave, importSave } from '../core/save';
 import { STATS, type StatId } from '../core/types';
 import { BALANCE } from '../data/balance';
 import { materialName, noticeText, tomeLabel } from '../game/noticeText';
-import { playScene, session, type MapMarker, type PlayScene } from '../game/runtime';
+import { playScene, session, type DeathInfo, type MapMarker, type PlayScene } from '../game/runtime';
 import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
@@ -25,7 +25,7 @@ const MM_H = 64;
 const MM_X = VIEW_W - MM_W - 6;
 const MM_Y = 6;
 
-type Panel = 'none' | 'system' | 'anvil' | 'map';
+type Panel = 'none' | 'system' | 'anvil' | 'map' | 'death';
 type AnvilTab = 'craft' | 'tomes' | 'shop';
 
 export class UIScene extends Phaser.Scene {
@@ -39,6 +39,8 @@ export class UIScene extends Phaser.Scene {
   private panel: Panel = 'none';
   private anvilTab: AnvilTab = 'craft';
   private selectedTome: string | null = null;
+  private death: DeathInfo | null = null;
+  private deathPick = 0;
   private panelLayer!: Phaser.GameObjects.Container;
   private panelDirty = false;
   private lastPlay: PlayScene | null = null;
@@ -61,6 +63,8 @@ export class UIScene extends Phaser.Scene {
     this.panel = 'none';
     this.anvilTab = 'craft';
     this.selectedTome = null;
+    this.death = null;
+    this.deathPick = 0;
     this.lastPlay = null;
     this.pads = [];
     this.mapVersion = -1;
@@ -105,8 +109,20 @@ export class UIScene extends Phaser.Scene {
     for (const k of ['MINUS', 'NUMPAD_SUBTRACT']) kb.addKey(k).on('down', () => zoomBy(-1));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => { if (dy !== 0) zoomBy(dy < 0 ? 1 : -1); });
     const openAnvil = () => this.toggle('anvil');
+    const onDied = (info: DeathInfo) => this.openDeath(info);
     this.game.events.on('openAnvil', openAnvil);
-    this.events.once('shutdown', () => this.game.events.off('openAnvil', openAnvil));
+    this.game.events.on('playerDied', onDied);
+    this.events.once('shutdown', () => {
+      this.game.events.off('openAnvil', openAnvil);
+      this.game.events.off('playerDied', onDied);
+    });
+
+    // The death screen: 1-9 picks a shrine; arrows or W/S move; Enter, Space or E wakes there.
+    ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE']
+      .forEach((k, i) => kb.addKey(k).on('down', () => this.chooseShrine(i)));
+    for (const k of ['UP', 'W']) kb.addKey(k).on('down', () => this.moveDeathPick(-1));
+    for (const k of ['DOWN', 'S']) kb.addKey(k).on('down', () => this.moveDeathPick(1));
+    for (const k of ['ENTER', 'SPACE', 'E']) kb.addKey(k).on('down', () => this.chooseShrine(this.deathPick));
 
     this.addTouchControls();
   }
@@ -117,7 +133,7 @@ export class UIScene extends Phaser.Scene {
     if (play !== this.lastPlay) {
       // Moving between home and a gate closes any open panel.
       this.lastPlay = play;
-      if (this.panel !== 'none') this.toggle(this.panel);
+      if (this.panel !== 'none' && this.panel !== 'death') this.toggle(this.panel);
     }
     const s = session();
     for (const n of s.drain()) {
@@ -133,7 +149,7 @@ export class UIScene extends Phaser.Scene {
     this.logText.setBackgroundColor(open ? '#0c1424' : '');
     this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel !== 'map');
+    this.logText.setVisible(this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -235,6 +251,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private toggle(p: Panel): void {
+    if (this.panel === 'death') return; // only choosing a shrine leaves the death screen
     this.panel = this.panel === p ? 'none' : p;
     if (this.panel !== 'anvil') this.selectedTome = null;
     // Pads would cover panel buttons (the panel's own [ Close ] closes it).
@@ -248,12 +265,74 @@ export class UIScene extends Phaser.Scene {
     this.panelLayer.removeAll(true);
     this.bigMap = null;
     if (this.panel === 'none') return;
+    if (this.panel === 'death') {
+      this.drawDeath();
+      return;
+    }
     const bg = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W - 40, VIEW_H - 40, 0x0c1424, 0.94).setStrokeStyle(1, 0x7fd0ff);
     this.panelLayer.add(bg);
     if (this.panel === 'system') this.drawSystem();
     else if (this.panel === 'map') this.drawMapPanel();
     else this.drawAnvil();
     this.panelLayer.add(this.button(VIEW_W - 60, 26, '[ Close ]', () => this.toggle(this.panel)));
+  }
+
+  private openDeath(info: DeathInfo): void {
+    this.death = info;
+    this.deathPick = 0;
+    this.panel = 'death';
+    this.selectedTome = null;
+    for (const c of this.pads) if (c.input) c.input.enabled = false;
+    const play = playScene();
+    if (play) play.uiOpen = true;
+    this.drawPanel();
+  }
+
+  private moveDeathPick(dir: number): void {
+    if (this.panel !== 'death' || !this.death) return;
+    const n = Math.max(1, this.death.choices.length);
+    this.deathPick = (this.deathPick + dir + n) % n;
+    this.drawPanel();
+  }
+
+  private chooseShrine(i: number): void {
+    if (this.panel !== 'death' || !this.death) return;
+    const choice = this.death.choices[i];
+    if (!choice && i > 0) return; // that number is not on the list
+    this.death = null;
+    this.panel = 'none';
+    for (const c of this.pads) if (c.input) c.input.enabled = true;
+    const play = playScene();
+    if (play) {
+      play.uiOpen = false;
+      play.respawn(choice?.id ?? '');
+    }
+    this.drawPanel();
+  }
+
+  /** YOU DIED, what did it, and the shrines to wake at. Only a choice closes it. */
+  private drawDeath(): void {
+    const info = this.death;
+    if (!info) return;
+    // Covers the screen and swallows taps meant for what is underneath.
+    this.panelLayer.add(this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x05040a, 0.82).setOrigin(0).setInteractive());
+    this.panelLayer.add(this.add.text(VIEW_W / 2, 50, 'YOU DIED', { ...FONT, fontSize: '24px', color: '#d04040' }).setOrigin(0.5));
+    const lines = [info.cause ? `Defeated by ${info.cause}.` : 'You fell.'];
+    if (info.lootLost) lines.push("The gate's loot is lost.");
+    this.panelLayer.add(this.add.text(VIEW_W / 2, 74, lines.join('\n'), { ...FONT, color: '#c8b8b8', align: 'center' }).setOrigin(0.5, 0));
+    this.panelLayer.add(this.add.text(VIEW_W / 2, 108, 'Wake at a shrine', { ...FONT, color: '#7fd0ff' }).setOrigin(0.5, 0));
+    const choices = info.choices.length > 0 ? info.choices : [{ id: '', name: 'Wake up' }];
+    choices.slice(0, 9).forEach((c, i) => {
+      const sel = i === this.deathPick;
+      const nearest = i === 0 && choices.length > 1 ? '  (nearest)' : '';
+      const t = this.add.text(VIEW_W / 2 - 70, 124 + i * 14, `${sel ? '>' : ' '} [${i + 1}] ${c.name}${nearest}`,
+        { ...FONT, fontSize: '10px', color: sel ? '#ffe08a' : '#e8f5e0' })
+        .setInteractive({ useHandCursor: true })
+        .on('pointerdown', () => this.chooseShrine(i));
+      this.panelLayer.add(t);
+    });
+    const hint = touch.active ? 'Tap a shrine.' : 'Press 1-9, or the arrows and Enter.';
+    this.panelLayer.add(this.add.text(VIEW_W / 2, VIEW_H - 28, hint, { ...FONT, color: '#8a9aa8' }).setOrigin(0.5));
   }
 
   private text(x: number, y: number, s: string, color = '#e8f5e0'): Phaser.GameObjects.Text {

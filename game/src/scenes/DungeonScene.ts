@@ -151,7 +151,7 @@ export class DungeonScene extends ArenaScene {
   }
 
   protected onKnockedOut(): void {
-    this.leave('GateFailed');
+    this.leave('GateFailed', this.lastHitBy);
   }
 
   private openClearPortal(): void {
@@ -202,7 +202,7 @@ export class DungeonScene extends ArenaScene {
   }
 
   /** Report how the gate ended, save, and return to the home region. */
-  private leave(how: Exit): void {
+  private leave(how: Exit, cause: string | null = null): void {
     if (this.leaving) return;
     this.leaving = true;
     this.ready = false;
@@ -213,6 +213,6 @@ export class DungeonScene extends ArenaScene {
     s.endGateRun();
     s.save();
     this.scene.stop();
-    this.scene.wake('world', { outcome: how });
+    this.scene.wake('world', { outcome: how, cause });
   }
 }

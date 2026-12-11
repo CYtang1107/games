@@ -3,15 +3,15 @@ import type { DerivedStats } from '../core/GameCore';
 import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { alert, damage, stepBrain } from '../game/combat';
-import { session, setPlayScene, type HudState, type MapMarker, type MapView } from '../game/runtime';
+import { session, setPlayScene, type DeathInfo, type HudState, type MapMarker, type MapView } from '../game/runtime';
 import { readZoom } from '../game/zoom';
 import { castPlan, distToSegment, skillShort, type CastPlan } from '../game/skillCast';
 import {
-  ATTACK_RADIUS, ATTACK_REACH, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_SPEED,
-  PERFECT_DODGE_MS, TILE,
+  ATTACK_RADIUS, ATTACK_REACH, DEATH_FADE_MS, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_SPEED,
+  PERFECT_DODGE_MS, RESPAWN_FADE_MS, TILE,
 } from '../game/tuning';
 import { isSolid, SOLID_KINDS, TILE_KINDS, tileAt, type Grid, type Point, type TileKind } from '../world/map';
-import type { Shrine } from '../world/shrines';
+import { respawnChoices, respawnTile, type Shrine } from '../world/shrines';
 import { artFor, DUNGEON, torchSpots } from '../world/tileArt';
 import { ART_INDEX, ART_TEXTURE } from './artTiles';
 import { Controls, type InputSnapshot } from './controls';
@@ -50,11 +50,18 @@ export abstract class ArenaScene extends Phaser.Scene {
   fx!: Fx;
   private lastLevel = 0;
   private lighting!: Lighting;
+  /** True from the moment HP hits 0 until the player respawns. The scene holds still meanwhile. */
+  dead = false;
+  /** The monster that last hurt the player, named on the death screen. */
+  protected lastHitBy: string | null = null;
+  /** The first update after a respawn throws away input pressed on the death screen. */
+  private skipInput = false;
+  private spawnPoint: Point = { x: 0, y: 0 };
   private torches: { x: number; y: number; glow: Phaser.GameObjects.Image }[] = [];
 
   /** A monster died and the kill was reported. Destroy it, or schedule a respawn. */
   protected abstract onMonsterDied(m: Monster): void;
-  /** The player's HP reached 0. */
+  /** The player fell and the view has faded out. */
   protected abstract onKnockedOut(): void;
   /** Scene-specific interactions (fishing, mining, gates, portals). Runs every frame. */
   protected abstract interact(input: InputSnapshot, delta: number, now: number): void;
@@ -96,6 +103,10 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.grid = grid;
     this.prompt = '';
     this.uiOpen = false;
+    this.dead = false;
+    this.lastHitBy = null;
+    this.skipInput = false;
+    this.spawnPoint = spawn;
     this.auras = [];
     this.traps = [];
     // Collision uses one tile index per kind on a hidden layer; the art layer is what you see.
@@ -148,6 +159,10 @@ export abstract class ArenaScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (!this.ready) return;
+    if (this.dead) {
+      this.updateLighting();
+      return;
+    }
     // Hit-stop: hold everything still for a few frames after a heavy blow.
     if (this.time.now < this.fx.stopUntil) {
       if (!this.physics.world.isPaused) this.physics.world.pause();
@@ -160,6 +175,11 @@ export abstract class ArenaScene extends Phaser.Scene {
     const stats = s.core.derivedStats();
     this.player.hp = Math.min(this.player.hp, stats.maxHp);
     const input = this.controls.read();
+    if (this.skipInput) {
+      // Keys pressed to pick a shrine were also seen here; drop them so they do not attack or cast.
+      this.skipInput = false;
+      return;
+    }
     this.prompt = '';
     this.player.steer(input, stats, now, this.uiOpen);
 
@@ -180,7 +200,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.updateMonsters(delta, now, stats);
     this.updateEffects(now, stats);
     this.updateLighting();
-    if (this.player.hp <= 0) this.onKnockedOut();
+    if (this.player.hp <= 0) this.fallDown();
   }
 
   // ---- helpers for subclasses ----
@@ -222,6 +242,52 @@ export abstract class ArenaScene extends Phaser.Scene {
 
   protected monsterNear(range: number): boolean {
     return this.liveMonsters().some((m) => dist(m, this.player) <= range);
+  }
+
+  /** HP reached 0: everything stops, the player topples and the view fades; then the scene decides what follows. */
+  private fallDown(): void {
+    this.dead = true;
+    this.prompt = '';
+    for (const m of this.liveMonsters()) m.setVelocity(0, 0);
+    this.player.fall();
+    this.physics.world.pause();
+    const cam = this.cameras.main;
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => { if (this.ready) this.onKnockedOut(); });
+    cam.fadeOut(DEATH_FADE_MS, 4, 3, 8);
+  }
+
+  /** Open the death screen: hold still (if not already) and offer the attuned shrines, nearest first. */
+  protected showDeath(cause: string | null, lootLost: boolean): void {
+    if (!this.dead) {
+      this.dead = true;
+      for (const m of this.liveMonsters()) m.setVelocity(0, 0);
+      this.player.setVelocity(0, 0);
+      this.physics.world.pause();
+    }
+    const cam = this.cameras.main;
+    const fade = cam.fadeEffect;
+    // Already dark after falling here; after falling in a gate, this scene still has to fade.
+    if (!(fade.direction && (fade.isRunning || fade.isComplete))) cam.fadeOut(300, 4, 3, 8);
+    const choices = respawnChoices(session().core.state.world.shrines, this.shrines(), this.playerTile());
+    const info: DeathInfo = { cause, lootLost, choices: choices.map(({ id, name }) => ({ id, name })) };
+    this.game.events.emit('playerDied', info);
+  }
+
+  respawn(shrineId: string): void {
+    if (!this.dead) return;
+    const shrine = this.shrines().find((sh) => sh.id === shrineId) ?? this.shrines()[0];
+    const t = shrine ? respawnTile(shrine) : this.spawnPoint;
+    const s = session();
+    this.player.setPosition((t.x + 0.5) * TILE, (t.y + 0.5) * TILE);
+    this.player.rise(s.time, s.core.derivedStats().maxHp);
+    this.lastHitBy = null;
+    this.dead = false;
+    this.skipInput = true;
+    this.physics.world.resume();
+    this.cameras.main.centerOn(this.player.x, this.player.y);
+    this.cameras.main.fadeIn(RESPAWN_FADE_MS, 4, 3, 8);
+    if (shrine) s.note(`You wake at the ${shrine.name} shrine.`);
+    s.save();
   }
 
   applyZoom(zoom: number): void {
@@ -365,6 +431,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       if (strikes && d <= reach + 6 + rollReach) {
         const taken = this.player.struck(now, damage(m.def.damage, stats.defense, false));
         if (taken > 0) {
+          this.lastHitBy = m.def.name;
           session().send({ type: 'DamageTaken', amount: taken });
           this.fx.shake();
           this.fx.number(this.player.x, this.player.y - 10, taken, 'taken');

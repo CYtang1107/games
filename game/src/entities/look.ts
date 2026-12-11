@@ -13,6 +13,8 @@ export class Look {
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly crown: Phaser.GameObjects.Image | null;
   private clock = 0;
+  /** While true (the player is down), the sprite keeps its own angle: no waddle, no turning. */
+  fallen = false;
 
   constructor(private readonly sprite: Phaser.Physics.Arcade.Sprite, crowned = false) {
     const s = sprite.scale;
@@ -27,8 +29,10 @@ export class Look {
     const vy = body?.velocity.y ?? 0;
     const moving = vx * vx + vy * vy > 25;
     this.clock = moving ? this.clock + delta : 0;
-    sp.setAngle(moving ? Math.sin(this.clock / WADDLE_MS) * WADDLE_DEG : 0);
-    if (Math.abs(vx) > 1) sp.setFlipX(vx < 0);
+    if (!this.fallen) {
+      sp.setAngle(moving ? Math.sin(this.clock / WADDLE_MS) * WADDLE_DEG : 0);
+      if (Math.abs(vx) > 1) sp.setFlipX(vx < 0);
+    }
     this.shadow.setPosition(sp.x, sp.y + 7 * sp.scale).setVisible(sp.visible);
     this.crown?.setPosition(sp.x, sp.y - 9 * sp.scale).setAngle(sp.angle);
   }

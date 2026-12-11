@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { DerivedStats } from '../core/GameCore';
 import {
-  ATTACK_COOLDOWN_MS, DODGE_MS, DODGE_SPEED, HIT_INVULN_MS, PERFECT_DODGE_MS, PLAYER_SPEED,
+  ATTACK_COOLDOWN_MS, DODGE_MS, DODGE_SPEED, HIT_INVULN_MS, PERFECT_DODGE_MS, PLAYER_SPEED, RESPAWN_INVULN_MS,
 } from '../game/tuning';
 import type { InputSnapshot } from '../scenes/controls';
 import { DUNGEON } from '../world/tileArt';
@@ -89,8 +89,32 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.hp = Math.max(0, this.hp - amount);
     this.invulnUntil = now + HIT_INVULN_MS;
     this.setTint(0xff6060);
-    this.scene.time.delayedCall(120, () => this.clearTint());
+    this.scene.time.delayedCall(120, () => { if (!this.look.fallen) this.clearTint(); });
     return amount;
+  }
+
+  /** HP reached 0: topple over and grey out. */
+  fall(): void {
+    this.look.fallen = true;
+    this.setVelocity(0, 0);
+    this.setAlpha(1);
+    this.setTint(0x8a8a9a);
+    this.scene.tweens.add({ targets: this, angle: this.flipX ? -90 : 90, duration: 350, ease: 'Quad.easeIn' });
+  }
+
+  /** Stand up with full HP and a moment of safety (game time `now`). */
+  rise(now: number, maxHp: number): void {
+    this.scene.tweens.killTweensOf(this);
+    this.look.fallen = false;
+    this.setAngle(0);
+    this.clearTint();
+    this.setAlpha(1);
+    this.hp = maxHp;
+    this.dodgeUntil = 0;
+    this.dodgeOpen = false;
+    this.invulnUntil = now + RESPAWN_INVULN_MS;
+    // Blink while protected.
+    this.scene.tweens.add({ targets: this, alpha: 0.4, duration: 125, yoyo: true, repeat: 7 });
   }
 
   /** After a roll ends, report it once: perfect when a strike was avoided early in the roll. */

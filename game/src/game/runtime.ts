@@ -35,6 +35,16 @@ export interface MapView {
   title: string;
 }
 
+/** What the death screen shows. */
+export interface DeathInfo {
+  /** The monster that landed the last blow, if known. */
+  cause: string | null;
+  /** True when the death also lost a gate's loot. */
+  lootLost: boolean;
+  /** Attuned shrines to wake at, nearest first. */
+  choices: { id: string; name: string }[];
+}
+
 /** What the UI needs from whichever scene the player is in (home or a gate). */
 export interface PlayScene {
   readonly player?: { hp: number };
@@ -43,6 +53,8 @@ export interface PlayScene {
   mapView(): MapView;
   /** Set the world camera's zoom. The HUD stays at 1×. */
   applyZoom(zoom: number): void;
+  /** Leave the death screen: wake beside this shrine (an unknown id wakes at the first shrine). */
+  respawn(shrineId: string): void;
 }
 
 let current: Session | null = null;

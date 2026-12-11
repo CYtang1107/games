@@ -92,17 +92,8 @@ export class WorldScene extends ArenaScene {
   }
 
   protected onKnockedOut(): void {
-    const s = session();
     this.stopActivities();
-    this.goHome();
-    s.note('You were knocked out and woke up at home.');
-  }
-
-  private goHome(): void {
-    const spawn = this.map.playerSpawn;
-    this.player.setPosition((spawn.x + 0.5) * TILE, (spawn.y + 0.5) * TILE);
-    this.player.setVelocity(0, 0);
-    this.player.hp = session().core.derivedStats().maxHp;
+    this.showDeath(this.lastHitBy, false);
   }
 
   private stopActivities(): void {
@@ -112,10 +103,10 @@ export class WorldScene extends ArenaScene {
     this.mining.release();
   }
 
-  /** Back from a gate: rest to full HP; after falling, wake up at home. */
-  private onReturn(_sys: unknown, data?: { outcome?: GateOutcome }): void {
+  /** Back from a gate: rest to full HP. After falling in it, the death screen opens here. */
+  private onReturn(_sys: unknown, data?: { outcome?: GateOutcome; cause?: string | null }): void {
     this.player.setVelocity(0, 0);
-    if (data?.outcome === 'GateFailed') this.goHome();
+    if (data?.outcome === 'GateFailed') this.showDeath(data.cause ?? null, true);
     else this.player.hp = session().core.derivedStats().maxHp;
   }
 

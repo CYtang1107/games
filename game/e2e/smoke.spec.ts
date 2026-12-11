@@ -30,6 +30,14 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   await page.keyboard.press('Minus');
   await expect.poll(zoom).toBe(1.5);
 
+  // The controls list shows at the side; H hides and shows it.
+  const keysShown = () => page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('ui').keysText.visible as boolean);
+  await expect.poll(keysShown).toBe(true);
+  await page.keyboard.press('h');
+  await expect.poll(keysShown).toBe(false);
+  await page.keyboard.press('h');
+  await expect.poll(keysShown).toBe(true);
+
   // The Kenney sheets loaded and the composed tile strip exists.
   expect(await inWorld(page, "['town', 'dungeon', 'art'].every((k) => w.textures.exists(k))")).toBe(true);
 

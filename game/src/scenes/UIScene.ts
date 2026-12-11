@@ -25,7 +25,14 @@ const MM_H = 64;
 const MM_X = VIEW_W - MM_W - 6;
 const MM_Y = 6;
 
-type Panel = 'none' | 'system' | 'anvil' | 'map' | 'death';
+/** The controls list at the side. Kept in the browser (like zoom), not in the save. */
+const KEYS_HIDDEN_KEY = 'ascent.keysHidden';
+const KEY_LINES: readonly [string, string][] = [
+  ['WASD', 'move'], ['Space', 'attack'], ['Shift', 'roll'], ['E', 'interact'], ['1-4', 'skills'],
+  ['Tab', 'System'], ['M', 'map'], ['Wheel', 'zoom'], ['H', 'hide keys'],
+];
+
+type Panel ='none' | 'system' | 'anvil' | 'map' | 'death';
 type AnvilTab = 'craft' | 'tomes' | 'shop';
 
 export class UIScene extends Phaser.Scene {
@@ -46,6 +53,8 @@ export class UIScene extends Phaser.Scene {
   private lastPlay: PlayScene | null = null;
   /** On-screen touch pads. They sit above the panels, so they stop taking taps while a panel is open. */
   private pads: Phaser.GameObjects.Arc[] = [];
+  private keysText!: Phaser.GameObjects.Container;
+  private keysHidden = false;
   private minimap!: Phaser.GameObjects.Image;
   private minimapBox!: Phaser.GameObjects.Rectangle;
   private mapMarks!: Phaser.GameObjects.Graphics;
@@ -96,6 +105,24 @@ export class UIScene extends Phaser.Scene {
     kb.addKey('TAB').on('down', () => this.toggle('system'));
     kb.addKey('I').on('down', () => this.toggle('system'));
     kb.addKey('M').on('down', () => this.toggle('map'));
+
+    // The controls list, under the minimap. Keyboard players only: touch has labelled buttons.
+    this.keysHidden = session().saveStore.getItem(KEYS_HIDDEN_KEY) === '1';
+    const keyCol = this.add.text(4, 3, KEY_LINES.map(([k]) => k).join('\n'), { ...FONT, color: '#ffe08a' });
+    const whatCol = this.add.text(38, 3, KEY_LINES.map(([, what]) => what).join('\n'), { ...FONT, color: '#c8d8e0' });
+    const boxW = 38 + whatCol.width + 4;
+    const boxH = Math.max(keyCol.height, whatCol.height) + 6;
+    const backing = this.add.rectangle(0, 0, boxW, boxH, 0x05080f, 0.6).setOrigin(0);
+    this.keysText = this.add.container(VIEW_W - 6 - boxW, MM_Y + MM_H + 6, [backing, keyCol, whatCol]).setDepth(5);
+    kb.addKey('H').on('down', () => {
+      if (this.panel !== 'none') return;
+      this.keysHidden = !this.keysHidden;
+      try {
+        session().saveStore.setItem(KEYS_HIDDEN_KEY, this.keysHidden ? '1' : '');
+      } catch {
+        // Storage is full or blocked: the choice just is not remembered.
+      }
+    });
     kb.addKey('ESC').on('down', () => { if (this.panel !== 'none') this.toggle(this.panel); });
     // Zoom the world (not the HUD): + / - (with or without the numpad) or the mouse wheel, only during play.
     const zoomBy = (dir: 1 | -1) => {
@@ -175,6 +202,7 @@ export class UIScene extends Phaser.Scene {
     });
 
     this.updateMap(play, time);
+    this.keysText.setVisible(!touch.active && !this.keysHidden && this.panel === 'none');
     this.promptText.setText(open ? '' : hud.prompt);
     if (this.panelDirty && open) this.drawPanel();
     this.panelDirty = false;

@@ -4,6 +4,7 @@ import { xpToNext } from '../core/progression';
 import { exportSave, importSave } from '../core/save';
 import { STATS, type StatId } from '../core/types';
 import { BALANCE } from '../data/balance';
+import { clockText, dayFraction, isNight } from '../game/daylight';
 import { materialName, noticeText, tomeLabel } from '../game/noticeText';
 import { playScene, session, type DeathInfo, type MapMarker, type PlayScene } from '../game/runtime';
 import { openSaveDialog } from '../game/saveDialog';
@@ -28,8 +29,8 @@ const MM_Y = 6;
 /** The controls list at the side. Kept in the browser (like zoom), not in the save. */
 const KEYS_HIDDEN_KEY = 'ascent.keysHidden';
 const KEY_LINES: readonly [string, string][] = [
-  ['WASD', 'move'], ['Space', 'attack'], ['Shift', 'roll'], ['E', 'interact'], ['1-4', 'skills'],
-  ['Tab', 'System'], ['M', 'map'], ['Wheel', 'zoom'], ['H', 'hide keys'],
+  ['WASD', 'move'], ['LMB/Space', 'attack'], ['RMB/Q', 'guard'], ['Shift', 'roll'], ['E', 'interact'],
+  ['1-4', 'skills'], ['Tab', 'System'], ['M', 'map'], ['Wheel', 'zoom'], ['H', 'hide keys'],
 ];
 
 type Panel ='none' | 'system' | 'anvil' | 'map' | 'death';
@@ -54,6 +55,7 @@ export class UIScene extends Phaser.Scene {
   /** On-screen touch pads. They sit above the panels, so they stop taking taps while a panel is open. */
   private pads: Phaser.GameObjects.Arc[] = [];
   private keysText!: Phaser.GameObjects.Container;
+  private clock!: Phaser.GameObjects.Text;
   private keysHidden = false;
   private minimap!: Phaser.GameObjects.Image;
   private minimapBox!: Phaser.GameObjects.Rectangle;
@@ -106,14 +108,19 @@ export class UIScene extends Phaser.Scene {
     kb.addKey('I').on('down', () => this.toggle('system'));
     kb.addKey('M').on('down', () => this.toggle('map'));
 
+    // The in-game clock, at the edge under the minimap.
+    this.clock = this.add.text(VIEW_W - 6, MM_Y + MM_H + 3, '', FONT).setOrigin(1, 0).setDepth(5);
+    // Right-click guards, so the browser's menu stays shut over the game.
+    this.input.mouse?.disableContextMenu();
+
     // The controls list, under the minimap. Keyboard players only: touch has labelled buttons.
     this.keysHidden = session().saveStore.getItem(KEYS_HIDDEN_KEY) === '1';
     const keyCol = this.add.text(4, 3, KEY_LINES.map(([k]) => k).join('\n'), { ...FONT, color: '#ffe08a' });
-    const whatCol = this.add.text(38, 3, KEY_LINES.map(([, what]) => what).join('\n'), { ...FONT, color: '#c8d8e0' });
-    const boxW = 38 + whatCol.width + 4;
+    const whatCol = this.add.text(keyCol.width + 10, 3, KEY_LINES.map(([, what]) => what).join('\n'), { ...FONT, color: '#c8d8e0' });
+    const boxW = keyCol.width + 10 + whatCol.width + 4;
     const boxH = Math.max(keyCol.height, whatCol.height) + 6;
     const backing = this.add.rectangle(0, 0, boxW, boxH, 0x05080f, 0.6).setOrigin(0);
-    this.keysText = this.add.container(VIEW_W - 6 - boxW, MM_Y + MM_H + 6, [backing, keyCol, whatCol]).setDepth(5);
+    this.keysText = this.add.container(VIEW_W - 6 - boxW, MM_Y + MM_H + 18, [backing, keyCol, whatCol]).setDepth(5);
     kb.addKey('H').on('down', () => {
       if (this.panel !== 'none') return;
       this.keysHidden = !this.keysHidden;
@@ -203,6 +210,9 @@ export class UIScene extends Phaser.Scene {
 
     this.updateMap(play, time);
     this.keysText.setVisible(!touch.active && !this.keysHidden && this.panel === 'none');
+    const f = dayFraction(s.nextDayInMs);
+    this.clock.setText(`Day ${st.world.day} \u00b7 ${clockText(f)}`).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
+      .setVisible(this.panel === 'none');
     this.promptText.setText(open ? '' : hud.prompt);
     if (this.panelDirty && open) this.drawPanel();
     this.panelDirty = false;
@@ -592,7 +602,8 @@ export class UIScene extends Phaser.Scene {
     pad(VIEW_W - 40, VIEW_H - 40, 'ATK', () => { touch.attackPressed = true; });
     pad(VIEW_W - 84, VIEW_H - 30, 'ROLL', () => { touch.dodgePressed = true; });
     pad(VIEW_W - 50, VIEW_H - 84, 'E', () => { touch.interactPressed = true; touch.interactHeld = true; }, () => { touch.interactHeld = false; });
-    pad(VIEW_W - 30, 96, 'SYS', () => { touch.systemPressed = true; });
-    pad(VIEW_W - 72, 96, 'MAP', () => { touch.mapPressed = true; });
+    pad(VIEW_W - 94, VIEW_H - 72, 'GRD', () => { touch.guardHeld = true; }, () => { touch.guardHeld = false; });
+    pad(VIEW_W - 30, 104, 'SYS', () => { touch.systemPressed = true; });
+    pad(VIEW_W - 72, 104, 'MAP', () => { touch.mapPressed = true; });
   }
 }

@@ -150,6 +150,129 @@ export class GameCore {
     return totals;
   }
 
+  allocateStat(stat: StatId): Result {
+    return spendStatPoint(this.s.player, stat);
+  }
+
+  setHotkey(slot: number, skillId: string | null): Result {
+    const keys = this.s.hotkeys;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= keys.length) {
+      return fail(`Hotkey slot must be between 0 and ${keys.length - 1}.`);
+    }
+    if (skillId !== null && !this.s.skills.some((s) => s.id === skillId)) return fail('Unknown skill.');
+    if (skillId !== null) {
+      const previous = keys.indexOf(skillId);
+      if (previous !== -1) keys[previous] = null;
+    }
+    keys[slot] = skillId;
+    return ok(undefined);
+  }
+
+  equip(gearId: string): Result {
+    const gear = this.s.inventory.gear.find((g) => g.id === gearId);
+    if (!gear) return fail('That gear is not in your inventory.');
+    this.s.equipped[gear.slot] = gear.id;
+    return ok(undefined);
+  }
+
+  craft(recipeId: string): Result<Gear> {
+    const recipe = this.data.recipes.find((r) => r.id === recipeId);
+    if (!recipe) return fail(`Unknown recipe ${recipeId}.`);
+    const check = checkRecipe(recipe, this.s.inventory.materials, this.s.player.masteries.smithing.level);
+    if (!check.ok) return fail(check.reason);
+
+    consumeMaterials(this.s.inventory.materials, recipe);
+    const base = this.data.gearBases.find((b) => b.id === recipe.gearBaseId)!;
+    const rarity = rollRarity(this.rng, this.luck('smithing'));
+    const gear = makeGear(newId(this.s, 'g'), base, rarity, rollGearAffixes(base, rarity, this.data.affixes, this.rng));
+    this.s.inventory.gear.push(gear);
+
+    const notices: Notice[] = [
+      { type: 'gearGained', gear, pending: false },
+      ...grantXp(this.s.player, 'smithing', recipe.xp),
+      ...this.track({ type: 'Crafted', recipeId }, this.ctx()),
+    ];
+    this.sync();
+    return ok(gear, notices);
+  }
+
+  applyTome(gearId: string, tomeId: string): Result {
+    const inv = this.s.inventory;
+    const gear = inv.gear.find((g) => g.id === gearId);
+    if (!gear) return fail('That gear is not in your inventory.');
+    const tome = inv.tomes.find((t) => t.id === tomeId);
+    if (!tome) return fail('That tome is not in your inventory.');
+
+    const r = applyTomeToGear(gear, tome, this.data.affixes);
+    if (!r.ok) return r;
+    inv.tomes = inv.tomes.filter((t) => t.id !== tomeId);
+    const notices = this.track({ type: 'TomeApplied' }, this.ctx());
+    this.sync();
+    return ok(undefined, notices);
+  }
+
+  combineTomes(tomeIdA: string, tomeIdB: string): Result<Tome> {
+    const inv = this.s.inventory;
+    const a = inv.tomes.find((t) => t.id === tomeIdA);
+    const b = inv.tomes.find((t) => t.id === tomeIdB);
+    if (!a || !b) return fail('That tome is not in your inventory.');
+
+    const r = combineTomePair(a, b);
+    if (!r.ok) return fail(r.reason);
+    inv.tomes = inv.tomes.filter((t) => t.id !== a.id && t.id !== b.id);
+    const tome: Tome = { id: newId(this.s, 't'), ...r.value };
+    inv.tomes.push(tome);
+    const notices = this.track({ type: 'TomesCombined' }, this.ctx());
+    this.sync();
+    return ok(tome, notices);
+  }
+
+  salvageTome(tomeId: string): Result<number> {
+    const inv = this.s.inventory;
+    const tome = inv.tomes.find((t) => t.id === tomeId);
+    if (!tome) return fail('That tome is not in your inventory.');
+    const value = salvageValue(tome);
+    inv.tomes = inv.tomes.filter((t) => t.id !== tomeId);
+    this.s.loot.essence += value;
+    return ok(value);
+  }
+
+  buyTome(affixId: string): Result<Tome> {
+    const check = canBuyTome(this.s.loot.essence, affixId, this.data.affixes);
+    if (!check.ok) return fail(check.reason);
+    this.s.loot.essence -= BALANCE.essenceTomeCost;
+    const tome: Tome = { id: newId(this.s, 't'), affixId, tier: 1 };
+    this.s.inventory.tomes.push(tome);
+    return ok(tome);
+  }
+
+  /** Combat numbers for the game layer: base stats plus equipped gear. */
+  derivedStats(): DerivedStats {
+    const p = this.s.player.stats;
+    const b = this.gearBonuses();
+    const equippedBase = (slot: GearSlot) => {
+      const id = this.s.equipped[slot];
+      const gear = id ? this.s.inventory.gear.find((g) => g.id === id) : undefined;
+      return gear ? this.data.gearBases.find((x) => x.id === gear.baseId) : undefined;
+    };
+    const str = p.str + b.allStats;
+    const agi = p.agi + b.allStats;
+    const vit = p.vit + b.allStats;
+    const per = p.per + b.allStats;
+    return {
+      maxHp: 100 + vit * 10 + b.maxHp,
+      attack: 10 + str * 2 + (equippedBase('weapon')?.attack ?? 0),
+      defense: (equippedBase('armor')?.defense ?? 0) + b.defense,
+      attackSpeed: 1 + b.attackSpeed,
+      moveSpeed: 1 + agi * 0.01 + b.moveSpeed,
+      critChance: 0.05 + per * 0.005 + b.critChance,
+      dodgeCooldownMs: Math.max(400, 1000 - agi * 10),
+      lifesteal: b.lifesteal,
+      slowOnHit: b.slowOnHit,
+      chainHit: b.chainHit,
+    };
+  }
+
   // ---- internals ----
 
   private sync(): void {

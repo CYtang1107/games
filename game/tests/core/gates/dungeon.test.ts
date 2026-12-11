@@ -40,3 +40,25 @@ describe('generateDungeon', () => {
     }
   });
 });
+
+describe('ore nodes', () => {
+  it('gives every dungeon at least one ore node, none in the entrance', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const d = generateDungeon(seed, 'E', MONSTERS);
+      expect(d.rooms.reduce((n, r) => n + r.oreNodes, 0)).toBeGreaterThanOrEqual(1);
+      expect(d.rooms[d.entranceId]!.oreNodes).toBe(0);
+      for (const r of d.rooms) expect(r.oreNodes).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('is identical for the same seed', () => {
+    expect(generateDungeon(9, 'E', MONSTERS)).toEqual(generateDungeon(9, 'E', MONSTERS));
+  });
+
+  it('leaves monster contents unchanged for seed 9 rank E', () => {
+    const d = generateDungeon(9, 'E', MONSTERS);
+    expect(d.rooms.map((r) => r.monsterIds)).toEqual([
+      [], ['slime', 'wolf', 'slime'], ['wolf', 'slime', 'wolf', 'wolf'], ['slime_king'], ['slime', 'wolf', 'slime', 'wolf'],
+    ]);
+  });
+});

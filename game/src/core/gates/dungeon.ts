@@ -10,6 +10,8 @@ export interface Room {
   kind: 'entrance' | 'normal' | 'boss';
   neighbors: number[];
   monsterIds: string[];
+  /** Ore nodes to mine in this room (Deep Vein counts ore mined inside gates). */
+  oreNodes: number;
 }
 
 export interface Dungeon {
@@ -43,7 +45,7 @@ export function distancesFrom(rooms: readonly Room[], start: number): number[] {
 export function generateDungeon(seed: number, rank: Rank, monsters: readonly MonsterDef[]): Dungeon {
   const rng = new Rng(seed);
   const count = rng.int(BALANCE.dungeonRooms.min, BALANCE.dungeonRooms.max);
-  const rooms: Room[] = [{ id: 0, x: 0, y: 0, kind: 'entrance', neighbors: [], monsterIds: [] }];
+  const rooms: Room[] = [{ id: 0, x: 0, y: 0, kind: 'entrance', neighbors: [], monsterIds: [], oreNodes: 0 }];
   const taken = new Set(['0,0']);
 
   while (rooms.length < count) {
@@ -52,7 +54,7 @@ export function generateDungeon(seed: number, rank: Rank, monsters: readonly Mon
     const x = from.x + dx;
     const y = from.y + dy;
     if (taken.has(`${x},${y}`)) continue;
-    const room: Room = { id: rooms.length, x, y, kind: 'normal', neighbors: [from.id], monsterIds: [] };
+    const room: Room = { id: rooms.length, x, y, kind: 'normal', neighbors: [from.id], monsterIds: [], oreNodes: 0 };
     from.neighbors.push(room.id);
     rooms.push(room);
     taken.add(`${x},${y}`);
@@ -73,6 +75,12 @@ export function generateDungeon(seed: number, rank: Rank, monsters: readonly Mon
       room.monsterIds = Array.from({ length: rng.int(2, 4) }, () => rng.pick(normals).id);
     }
   }
+
+  // Drawn after every room's monsters so monster contents do not change.
+  for (const room of rooms) {
+    if (room.kind !== 'entrance') room.oreNodes = rng.int(0, 2);
+  }
+  if (rooms.every((r) => r.oreNodes === 0)) rooms[bossId]!.oreNodes = 1;
 
   return { seed, rank, rooms, entranceId: 0, bossId };
 }

@@ -22,6 +22,11 @@ describe('tagGains', () => {
     expect(tagGains({ type: 'FishCaught', waitMs: 1000 })).toEqual({ water: 1 });
   });
 
+  it('gives guard for blocks, more for a parry', () => {
+    expect(tagGains({ type: 'Block', parry: false })).toEqual({ guard: 1 });
+    expect(tagGains({ type: 'Block', parry: true })).toEqual({ guard: 3 });
+  });
+
   it('gives nothing for events with no tag rule', () => {
     expect(tagGains({ type: 'GateLeft' })).toEqual({});
   });

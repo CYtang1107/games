@@ -26,6 +26,10 @@ export type Migration = (state: any) => any;
 export const MIGRATIONS: Record<number, Migration> = {
   // Version 2 added respawn shrines: older games start attuned to the one by the house.
   1: (s) => (s.world && typeof s.world === 'object' ? { ...s, world: { ...s.world, shrines: [STARTING_SHRINE] } } : s),
+  // Version 3 added the guard tag (shield blocks).
+  2: (s) => (s.behaviour && typeof s.behaviour === 'object' && s.behaviour.tags && s.behaviour.thresholdsHit
+    ? { ...s, behaviour: { ...s.behaviour, tags: { ...s.behaviour.tags, guard: 0 }, thresholdsHit: { ...s.behaviour.thresholdsHit, guard: 0 } } }
+    : s),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

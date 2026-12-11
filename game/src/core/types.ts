@@ -1,6 +1,6 @@
 export const TAGS = [
   'stealth', 'aggression', 'evasion', 'precision',
-  'endurance', 'patience', 'water', 'earth',
+  'endurance', 'patience', 'water', 'earth', 'guard',
 ] as const;
 export type TagId = (typeof TAGS)[number];
 

@@ -413,6 +413,19 @@ describe('deeper import checks', () => {
 });
 
 describe('shrines in saves', () => {
+  it('upgrades a version 2 save with the guard tag at zero', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const old = newGameState(1) as any;
+    delete old.behaviour.tags.guard;
+    delete old.behaviour.thresholdsHit.guard;
+    old.version = 2;
+    const r = importSave(JSON.stringify(old));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.version).toBe(SAVE_VERSION);
+    expect(r.value.behaviour.tags.guard).toBe(0);
+    expect(r.value.behaviour.thresholdsHit.guard).toBe(0);
+  });
   it('upgrades a version 1 save to start attuned to the home shrine', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const old = newGameState(1) as any;

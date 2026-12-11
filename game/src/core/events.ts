@@ -6,6 +6,7 @@ export type ActionEvent =
       sinceLastKillMs: number;
     }
   | { type: 'Dodge'; perfect: boolean }
+  | { type: 'Block'; parry: boolean }
   | { type: 'CriticalHit' }
   | { type: 'DamageTaken'; amount: number }
   | {

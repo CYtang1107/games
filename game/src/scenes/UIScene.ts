@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { xpToNext } from '../core/progression';
 import { STATS, type StatId } from '../core/types';
-import { noticeText } from '../game/noticeText';
+import { materialName, noticeText } from '../game/noticeText';
 import { session } from '../game/runtime';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
@@ -33,7 +33,7 @@ export class UIScene extends Phaser.Scene {
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', FONT);
     this.promptText = this.add.text(VIEW_W / 2, VIEW_H - 40, '', { ...FONT, fontSize: '10px', color: '#ffe08a' }).setOrigin(0.5);
-    this.logText = this.add.text(8, VIEW_H - 92, '', { ...FONT, wordWrap: { width: 300 } });
+    this.logText = this.add.text(8, VIEW_H - 92, '', { ...FONT, wordWrap: { width: 300 } }).setDepth(15);
     this.panelLayer = this.add.container(0, 0).setDepth(10);
 
     const kb = this.input.keyboard!;
@@ -54,14 +54,18 @@ export class UIScene extends Phaser.Scene {
       if (n.type !== 'xp') this.panelDirty = true;
     }
     this.log = this.log.filter((l) => time - l.at < LOG_LIFE_MS).slice(-LOG_LINES);
-    this.logText.setText(this.log.map((l) => l.text).join('\n'));
+    // Over a panel the log shrinks to the last two lines on a dark backing, so refusals stay readable.
+    const open = this.panel !== 'none';
+    this.logText.setPosition(8, open ? VIEW_H - 46 : VIEW_H - 92);
+    this.logText.setBackgroundColor(open ? '#0c1424' : '');
+    this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
 
     const p = s.core.state.player;
     const hud = this.world.hud();
     this.bars.clear();
     this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xd04040);
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x7fd0ff);
-    this.status.setText(`Lv ${p.level}  Rank ${p.rank}  HP ${Math.ceil(hud.hp)}/${hud.maxHp}${p.statPoints > 0 ? '  +' + p.statPoints + ' points (Tab)' : ''}`);
+    this.status.setText(`Lv ${p.level}  Rank ${p.rank}  HP ${Math.ceil(hud.hp)}/${hud.maxHp}${p.statPoints > 0 ? '  +' + p.statPoints + ` points (${touch.active ? 'SYS' : 'Tab'})` : ''}`);
     this.promptText.setText(this.panel === 'none' ? hud.prompt : '');
 
     if (this.panelDirty && this.panel !== 'none') this.drawPanel();
@@ -110,7 +114,7 @@ export class UIScene extends Phaser.Scene {
     const st = s.core.state;
     const p = st.player;
     let y = 28;
-    this.text(28, y, `[SYSTEM]  Level ${p.level}  Rank ${p.rank}  Stat points ${p.statPoints}`, '#7fd0ff');
+    this.text(28, y, `[SYSTEM]  Lv ${p.level}  Rank ${p.rank}  Pts ${p.statPoints}`, '#7fd0ff');
     y += 16;
     const names: Record<StatId, string> = { str: 'Strength', agi: 'Agility', vit: 'Vitality', per: 'Perception' };
     for (const stat of STATS) {
@@ -126,25 +130,29 @@ export class UIScene extends Phaser.Scene {
       y += 11;
     }
 
+    const rx = 200;
     let ry = 44;
-    this.text(190, 28, 'Skills', '#7fd0ff');
-    if (st.skills.length === 0) this.text(190, ry, 'None yet. Play your way.', '#8a9aa8');
-    for (const sk of st.skills.slice(0, 8)) {
-      this.text(190, ry, `${sk.name} (Lv ${sk.level})`);
+    this.text(rx, 28, 'Skills', '#7fd0ff');
+    if (st.skills.length === 0) {
+      this.text(rx, ry, 'None yet. Play your way.', '#8a9aa8');
       ry += 11;
     }
-    ry = Math.max(ry, 44) + 8;
-    this.text(190, ry, 'Gear (click to equip)', '#7fd0ff');
+    for (const sk of st.skills.slice(0, 6)) {
+      this.text(rx, ry, `${sk.name} (Lv ${sk.level})`);
+      ry += 11;
+    }
+    ry += 8;
+    this.text(rx, ry, 'Gear (click to equip)', '#7fd0ff');
     ry += 12;
-    for (const g of st.inventory.gear.slice(0, 6)) {
+    for (const g of st.inventory.gear.slice(0, 5)) {
       const on = Object.values(st.equipped).includes(g.id);
-      this.panelLayer.add(this.button(190, ry, `${on ? '* ' : '  '}${g.name} (${g.rarity})`, () => { s.run(s.core.equip(g.id)); this.drawPanel(); }));
+      this.panelLayer.add(this.button(rx, ry, `${on ? '* ' : '  '}${g.name} (${g.rarity})`, () => { s.run(s.core.equip(g.id)); this.drawPanel(); }));
       ry += 11;
     }
     ry += 6;
     const mats = Object.entries(st.inventory.materials).filter(([, q]) => q > 0);
-    this.text(190, ry, `Materials: ${mats.map(([id, q]) => `${id} ${q}`).join(', ') || 'none'}`, '#c8d8c0').setWordWrapWidth(240);
-    this.text(28, VIEW_H - 48, `Tomes ${st.inventory.tomes.length}   Essence ${st.loot.essence}   Pity ${st.loot.pity}/40`, '#8a9aa8');
+    this.text(rx, ry, `Materials: ${mats.map(([id, q]) => `${materialName(id)} ${q}`).join(', ') || 'none'}`, '#c8d8c0').setWordWrapWidth(240);
+    this.text(28, VIEW_H - 72, `Tomes ${st.inventory.tomes.length}  Essence ${st.loot.essence}\nPity ${st.loot.pity}/40`, '#8a9aa8');
   }
 
   private drawAnvil(): void {
@@ -154,12 +162,12 @@ export class UIScene extends Phaser.Scene {
     let y = 46;
     for (const r of s.core.data.recipes) {
       const base = s.core.data.gearBases.find((b) => b.id === r.gearBaseId);
-      const need = Object.entries(r.materials).map(([id, q]) => `${id} ${st.inventory.materials[id] ?? 0}/${q}`).join(', ');
+      const need = Object.entries(r.materials).map(([id, q]) => `${materialName(id)} ${st.inventory.materials[id] ?? 0}/${q}`).join(', ');
       this.panelLayer.add(this.button(28, y, `[Craft] ${base?.name ?? r.id}`, () => { s.run(s.core.craft(r.id)); this.drawPanel(); }));
-      this.text(150, y, `${need}  (mastery ${r.masteryRequired})`, '#c8d8c0');
+      this.text(190, y, `${need}  (mastery ${r.masteryRequired})`, '#c8d8c0');
       y += 14;
     }
-    this.text(28, VIEW_H - 48, 'Tomes, combining and the Essence shop arrive in the next update.', '#8a9aa8');
+    this.text(28, VIEW_H - 72, 'Tomes, combining and the Essence shop arrive in the next update.', '#8a9aa8');
   }
 
   /** On-screen stick and buttons, only on touch screens. */
@@ -200,6 +208,6 @@ export class UIScene extends Phaser.Scene {
     pad(VIEW_W - 40, VIEW_H - 40, 'ATK', () => { touch.attackPressed = true; });
     pad(VIEW_W - 84, VIEW_H - 30, 'ROLL', () => { touch.dodgePressed = true; });
     pad(VIEW_W - 50, VIEW_H - 84, 'E', () => { touch.interactPressed = true; touch.interactHeld = true; }, () => { touch.interactHeld = false; });
-    pad(VIEW_W - 30, 30, 'SYS', () => { touch.systemPressed = true; });
+    pad(VIEW_W - 30, 80, 'SYS', () => { touch.systemPressed = true; });
   }
 }

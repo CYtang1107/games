@@ -5,7 +5,7 @@ import { DATA } from '../data';
 const ROMAN = ['', 'I', 'II', 'III'];
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function materialName(id: string): string {
+export function materialName(id: string): string {
   return [...DATA.fish, ...DATA.ores].find((c) => c.id === id)?.name ?? id;
 }
 

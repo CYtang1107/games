@@ -1,0 +1,144 @@
+import Phaser from 'phaser';
+import { Monster } from '../entities/Monster';
+import { Mining } from '../game/mining';
+import { session } from '../game/runtime';
+import { TILE } from '../game/tuning';
+import { buildDungeonMap, type DungeonMap } from '../world/dungeonMap';
+import { tileAt, type Point } from '../world/map';
+import { ArenaScene } from './ArenaScene';
+import type { InputSnapshot } from './controls';
+
+type Exit = 'GateLeft' | 'GateCleared' | 'GateFailed';
+
+/**
+ * Inside a gate. The rooms come from the gate's seed; monsters do not respawn.
+ * The blue portal at the entrance goes home with the loot; the bright portal that
+ * opens when the boss falls clears the gate. Falling loses the gate's loot.
+ */
+export class DungeonScene extends ArenaScene {
+  private gateId = '';
+  private dmap!: DungeonMap;
+  private boss: Monster | null = null;
+  private homePortal: Point = { x: 0, y: 0 };
+  private clearPortal: Point | null = null;
+  private mining = new Mining();
+  private mineBar!: Phaser.GameObjects.Graphics;
+  private leaving = false;
+
+  constructor() {
+    super('dungeon');
+  }
+
+  init(data: { gateId: string }): void {
+    this.gateId = data.gateId;
+    this.ready = false;
+    this.boss = null;
+    this.clearPortal = null;
+    this.mining = new Mining();
+    this.leaving = false;
+  }
+
+  create(): void {
+    const s = session();
+    const gate = s.core.state.world.gates.find((g) => g.id === this.gateId);
+    const built = s.core.dungeonFor(this.gateId);
+    if (!gate || !built.ok) {
+      s.note('That gate has closed.');
+      this.leave('GateLeft');
+      return;
+    }
+    const d = built.value;
+    this.dmap = buildDungeonMap(d);
+    this.setupArena(this.dmap, this.dmap.entrance);
+    this.mineBar = this.add.graphics().setDepth(7);
+
+    const bossDown = s.core.state.world.activeGate?.bossKilled === true;
+    for (const room of this.dmap.rooms) {
+      d.rooms[room.id]!.monsterIds.forEach((monsterId, i) => {
+        const def = s.core.data.monsters.find((m) => m.id === monsterId);
+        const spot = room.monsterSpots[i];
+        if (!def || !spot || (def.boss && bossDown)) return;
+        const m = new Monster(this, def, { id: `r${room.id}m${i}`, ...spot }, (spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE, def.boss ? 2 : 1);
+        this.monsters.add(m);
+        if (def.boss) this.boss = m;
+      });
+    }
+
+    this.homePortal = { x: this.dmap.entrance.x, y: this.dmap.entrance.y - 3 };
+    this.add.image((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE, 'portal_home').setDepth(2);
+    s.note(`${gate.trial ? 'Trial gate' : 'Gate'}, rank ${gate.rank}. Defeat the boss and step into its light to clear the gate. The blue portal takes you home with your loot.`);
+    if (bossDown) this.openClearPortal();
+  }
+
+  protected bossForHud(): Monster | null {
+    return this.boss;
+  }
+
+  protected onMonsterDied(m: Monster): void {
+    const wasBoss = m === this.boss;
+    m.destroy();
+    if (wasBoss) {
+      this.boss = null;
+      this.openClearPortal();
+      session().note('The boss falls. A bright portal opens where it stood.');
+    }
+  }
+
+  protected onKnockedOut(): void {
+    this.leave('GateFailed');
+  }
+
+  private openClearPortal(): void {
+    this.clearPortal = { ...this.dmap.boss };
+    const img = this.add.image((this.clearPortal.x + 0.5) * TILE, (this.clearPortal.y + 0.5) * TILE, 'portal_clear').setDepth(2);
+    this.tweens.add({ targets: img, alpha: 0.6, duration: 600, yoyo: true, repeat: -1 });
+  }
+
+  protected interact(input: InputSnapshot, delta: number): void {
+    this.mineBar.clear();
+    if (this.uiOpen) {
+      this.mining.release();
+      return;
+    }
+    const near = (p: Point) => Phaser.Math.Distance.Between(this.player.x, this.player.y, (p.x + 0.5) * TILE, (p.y + 0.5) * TILE) <= 18;
+    if (this.clearPortal && near(this.clearPortal)) {
+      this.prompt = 'E: Clear the gate';
+      if (input.interact) this.leave('GateCleared');
+      return;
+    }
+    if (near(this.homePortal)) {
+      this.prompt = 'E: Go home (keep your loot)';
+      if (input.interact) this.leave('GateLeft');
+      return;
+    }
+    const t = this.facingTile();
+    if (tileAt(this.dmap, t.x, t.y) !== 'ore') {
+      this.mining.release();
+      return;
+    }
+    this.prompt = 'Hold E: Mine';
+    if (!input.interactHeld) {
+      this.mining.release();
+      return;
+    }
+    if (this.mining.hold(`${t.x},${t.y}`, delta)) {
+      session().send({ type: 'OreMined' });
+      this.setTile(t.x, t.y, 'cave');
+      return;
+    }
+    this.mineBar.fillStyle(0x000000, 0.6).fillRect(t.x * TILE, t.y * TILE - 5, TILE, 3);
+    this.mineBar.fillStyle(0xd08a3c).fillRect(t.x * TILE, t.y * TILE - 5, TILE * this.mining.progress, 3);
+  }
+
+  /** Report how the gate ended, save, and return to the home region. */
+  private leave(how: Exit): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.ready = false;
+    const s = session();
+    if (s.core.state.world.activeGate) s.send({ type: how });
+    s.save();
+    this.scene.stop();
+    this.scene.wake('world', { outcome: how });
+  }
+}

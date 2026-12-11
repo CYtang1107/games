@@ -105,6 +105,8 @@ function checkShapes(errors: string[], warnings: string[], s: GameState, data: G
   for (const g of s.world.gates) {
     if (!(RANKS as readonly string[]).includes(g.rank) || !isNum(g.seed) || !isStr(g.spawnPointId) || typeof g.trial !== 'boolean') {
       errors.push(`Gate ${g.id} is invalid.`);
+    } else if (RANKS.indexOf(g.rank) > RANKS.indexOf(BALANCE.maxRank)) {
+      errors.push(`Gate ${g.id} is above the highest rank in this version.`);
     }
   }
 
@@ -193,6 +195,7 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
       for (const a of ACTIVITIES) checkNumbers(errors, `player.masteries.${a}`, s.player.masteries[a], ['level', 'xp']);
     }
     if (!(RANKS as readonly string[]).includes(s.player.rank)) errors.push('player.rank is not a known rank.');
+    else if (RANKS.indexOf(s.player.rank) > RANKS.indexOf(BALANCE.maxRank)) errors.push('player.rank is above the highest rank in this version.');
     if (s.hotkeys.length !== BALANCE.hotkeySlots) errors.push(`hotkeys must have ${BALANCE.hotkeySlots} slots.`);
 
     const gate = s.world.activeGate;
@@ -218,29 +221,40 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
       ...s.inventory.gear.map((g) => g.id), ...s.inventory.tomes.map((t) => t.id),
       ...s.world.gates.map((g) => g.id), ...s.skills.map((k) => k.id),
     ];
+    if (lootOk) ids.push(...s.world.activeGate!.loot.gear.map((g) => g.id), ...s.world.activeGate!.loot.tomes.map((t) => t.id));
     if (new Set(ids).size !== ids.length) errors.push('Some gear, tome, gate or skill ids are duplicated.');
     if (errors.length > 0) return { errors, warnings };
 
     // Repairs: stale content is dropped with a warning, never a rejection.
     const bases = new Set(data.gearBases.map((b) => b.id));
     const affixes = new Set(data.affixes.map((a) => a.id));
-    s.inventory.gear = s.inventory.gear.filter((g) => {
-      if (bases.has(g.baseId)) return true;
-      warnings.push(`Removed gear ${g.id}: unknown base ${g.baseId}.`);
-      return false;
-    });
-    for (const g of s.inventory.gear) {
-      g.affixes = g.affixes.filter((r) => {
-        if (affixes.has(r.affixId)) return true;
-        warnings.push(`Removed unknown affix ${r.affixId} from gear ${g.id}.`);
+    const repairGear = (list: Gear[]): Gear[] => {
+      const kept = list.filter((g) => {
+        if (bases.has(g.baseId)) return true;
+        warnings.push(`Removed gear ${g.id}: unknown base ${g.baseId}.`);
         return false;
       });
-    }
-    s.inventory.tomes = s.inventory.tomes.filter((t) => {
+      for (const g of kept) {
+        g.affixes = g.affixes.filter((r) => {
+          if (affixes.has(r.affixId)) return true;
+          warnings.push(`Removed unknown affix ${r.affixId} from gear ${g.id}.`);
+          return false;
+        });
+      }
+      return kept;
+    };
+    const repairTomes = (list: Tome[]): Tome[] => list.filter((t) => {
       if (affixes.has(t.affixId)) return true;
       warnings.push(`Removed tome ${t.id}: unknown affix ${t.affixId}.`);
       return false;
     });
+    s.inventory.gear = repairGear(s.inventory.gear);
+    s.inventory.tomes = repairTomes(s.inventory.tomes);
+    if (lootOk) {
+      const loot = s.world.activeGate!.loot;
+      loot.gear = repairGear(loot.gear);
+      loot.tomes = repairTomes(loot.tomes);
+    }
     const gearIds = new Set(s.inventory.gear.map((g) => g.id));
     const equipped = s.equipped as Record<string, string | null>;
     for (const slot of Object.keys(equipped)) {

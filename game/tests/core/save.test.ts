@@ -374,4 +374,40 @@ describe('deeper import checks', () => {
     delete t.unique;
     expect(imp(t).ok).toBe(false);
   });
+
+  it('rejects ranks above the highest rank this version can play', () => {
+    const s: any = played();
+    s.player.rank = 'C';
+    expect(imp(s).ok).toBe(false);
+    const t: any = played();
+    t.world.gates[0].rank = 'C';
+    expect(imp(t).ok).toBe(false);
+  });
+
+  it('counts gate loot ids as duplicates', () => {
+    const s: any = played();
+    const tome = { id: 't77', affixId: DATA.affixes[0]!.id, tier: 1 };
+    s.inventory.tomes.push({ ...tome });
+    s.world.activeGate.loot.tomes.push({ ...tome });
+    expect(imp(s).ok).toBe(false);
+    const t: any = played();
+    const g = { id: 'g77', baseId: DATA.gearBases[0]!.id, name: 'x', slot: 'weapon', rarity: 'common', affixes: [] };
+    t.inventory.gear.push({ ...g });
+    t.world.activeGate.loot.gear.push({ ...g });
+    expect(imp(t).ok).toBe(false);
+  });
+
+  it('repairs stale gate loot with warnings', () => {
+    const s: any = played();
+    const keep = { id: 'g80', baseId: DATA.gearBases[0]!.id, name: 'k', slot: 'weapon', rarity: 'common', affixes: [{ affixId: 'nope', tier: 1 }] };
+    s.world.activeGate.loot.gear.push(keep, { id: 'g81', baseId: 'gone', name: 'x', slot: 'weapon', rarity: 'common', affixes: [] });
+    s.world.activeGate.loot.tomes.push({ id: 't80', affixId: 'nope', tier: 1 });
+    const r = imp(s);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const loot = r.value.world.activeGate!.loot;
+    expect(loot.gear.some((g) => g.id === 'g81')).toBe(false);
+    expect(loot.gear.find((g) => g.id === 'g80')!.affixes).toEqual([]);
+    expect(loot.tomes.some((t) => t.id === 't80')).toBe(false);
+  });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DATA } from '../../src/data';
 import { GameCore } from '../../src/core/GameCore';
 import {
   exportSave, importSave, loadSave, memoryStore, migrate, SAVE_KEYS, writeSave,
@@ -130,5 +131,61 @@ describe('save safety', () => {
     const loaded = loadSave(store);
     expect(loaded.state).not.toBeNull();
     expect((loaded.notices[0] as { message: string }).message).toMatch(/missing/);
+  });
+});
+
+describe('deep validation on import', () => {
+  const played = () => {
+    const core = GameCore.newGame(9);
+    for (let i = 0; i < 20; i++) core.handle({ type: 'FishCaught', waitMs: 9000 });
+    return core.snapshot();
+  };
+  const imp = (s: unknown) => importSave(JSON.stringify(s));
+
+  it('rejects a save with masteries deleted', () => {
+    const s: any = played();
+    delete s.player.masteries;
+    expect(imp(s).ok).toBe(false);
+  });
+
+  it('rejects a save with activeGate deleted', () => {
+    const s: any = played();
+    delete s.world.activeGate;
+    expect(imp(s).ok).toBe(false);
+  });
+
+  it('rejects bad rank, hotkey count, unknown base and unknown affix', () => {
+    let s: any = played();
+    s.player.rank = 'Z';
+    expect(imp(s).ok).toBe(false);
+    s = played();
+    s.hotkeys = [];
+    expect(imp(s).ok).toBe(false);
+    s = played();
+    s.inventory.gear.push({ id: 'g900', baseId: 'nope', name: 'x', slot: 'weapon', rarity: 'common', affixes: [] });
+    expect(imp(s).ok).toBe(false);
+    s = played();
+    s.inventory.tomes.push({ id: 't900', affixId: 'nope', tier: 1 });
+    expect(imp(s).ok).toBe(false);
+    s = played();
+    s.equipped.weapon = 'missing';
+    expect(imp(s).ok).toBe(false);
+  });
+
+  it('rejects duplicate tome ids', () => {
+    const s: any = played();
+    const tome = { id: 't7', affixId: DATA.affixes[0]!.id, tier: 1 };
+    s.inventory.tomes.push({ ...tome }, { ...tome });
+    expect(imp(s).ok).toBe(false);
+  });
+
+  it('repairs nextId so it never reuses an existing id', () => {
+    const s: any = played();
+    const tome = { id: 't5', affixId: DATA.affixes[0]!.id, tier: 1 };
+    s.inventory.tomes = [tome];
+    s.nextId = 1;
+    const r = imp(s);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.nextId).toBeGreaterThanOrEqual(6);
   });
 });

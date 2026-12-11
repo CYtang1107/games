@@ -1,0 +1,104 @@
+export const TAGS = [
+  'stealth', 'aggression', 'evasion', 'precision',
+  'endurance', 'patience', 'water', 'earth',
+] as const;
+export type TagId = (typeof TAGS)[number];
+
+export const ACTIVITIES = ['combat', 'mining', 'fishing', 'smithing'] as const;
+export type ActivityId = (typeof ACTIVITIES)[number];
+
+export const STATS = ['str', 'agi', 'vit', 'per'] as const;
+export type StatId = (typeof STATS)[number];
+
+export const RANKS = ['E', 'D', 'C', 'B', 'A', 'S'] as const;
+export type Rank = (typeof RANKS)[number];
+
+export const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
+export type Rarity = (typeof RARITIES)[number];
+
+export const rankIndex = (r: Rank): number => RANKS.indexOf(r);
+export const rarityIndex = (r: Rarity): number => RARITIES.indexOf(r);
+
+export type TomeTier = 1 | 2 | 3;
+export type GearSlot = 'weapon' | 'armor' | 'tool';
+export type SkillAction = 'Strike' | 'Dash' | 'Burst' | 'Aura' | 'Trap';
+export type SkillElement = 'Frost' | 'Stone' | 'Tide' | 'Shadow' | 'none';
+export type SkillModifier = 'Chain' | 'Lingering' | 'Piercing' | 'Quick';
+
+export interface AffixRoll { affixId: string; tier: TomeTier }
+
+export interface Gear {
+  id: string;
+  baseId: string;
+  name: string;
+  slot: GearSlot;
+  rarity: Rarity;
+  affixes: AffixRoll[];
+}
+
+export interface Tome { id: string; affixId: string; tier: TomeTier }
+
+export interface Skill {
+  id: string;
+  name: string;
+  source: 'generated' | 'unique';
+  action: SkillAction;
+  element: SkillElement;
+  modifier: SkillModifier | null;
+  uses: number;
+  level: number;
+}
+
+export interface Mastery { level: number; xp: number }
+
+export interface PlayerState {
+  level: number;
+  xp: number;
+  statPoints: number;
+  stats: Record<StatId, number>;
+  rank: Rank;
+  masteries: Record<ActivityId, Mastery>;
+}
+
+export interface BehaviourState {
+  tags: Record<TagId, number>;
+  /** How many of the tag thresholds each tag has crossed (0–3). */
+  thresholdsHit: Record<TagId, number>;
+}
+
+export interface UniqueState {
+  counters: Record<string, number>;
+  hintsShown: number;
+  unlocked: boolean;
+}
+
+export interface Inventory {
+  gear: Gear[];
+  tomes: Tome[];
+  materials: Record<string, number>;
+}
+
+export interface Gate {
+  id: string;
+  rank: Rank;
+  seed: number;
+  spawnPointId: string;
+  trial: boolean;
+}
+
+export interface ActiveGate { gateId: string; loot: Inventory }
+
+export interface GameState {
+  version: number;
+  rngState: number;
+  nextId: number;
+  player: PlayerState;
+  behaviour: BehaviourState;
+  unique: Record<string, UniqueState>;
+  skills: Skill[];
+  hotkeys: (string | null)[];
+  inventory: Inventory;
+  equipped: Record<GearSlot, string | null>;
+  loot: { pity: number; essence: number };
+  world: { day: number; gates: Gate[]; activeGate: ActiveGate | null };
+}

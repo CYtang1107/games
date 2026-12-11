@@ -1,0 +1,299 @@
+import { describe, expect, it } from 'vitest';
+import { DATA } from '../../src/data';
+import { GameCore } from '../../src/core/GameCore';
+import {
+  exportSave, importSave, loadSave, memoryStore, migrate, MIGRATIONS, SAVE_KEYS, writeSave,
+} from '../../src/core/save';
+import { newGameState } from '../../src/core/state';
+
+describe('writeSave / loadSave', () => {
+  it('returns nothing for a fresh store', () => {
+    expect(loadSave(memoryStore())).toEqual({ state: null, notices: [] });
+  });
+
+  it('alternates slots and loads the latest', () => {
+    const store = memoryStore();
+    const s = newGameState(1);
+    writeSave(store, s);
+    expect(store.getItem(SAVE_KEYS.latest)).toBe(SAVE_KEYS.a);
+    s.player.level = 7;
+    writeSave(store, s);
+    expect(store.getItem(SAVE_KEYS.latest)).toBe(SAVE_KEYS.b);
+    expect(loadSave(store).state?.player.level).toBe(7);
+  });
+
+  it('falls back to the previous save and keeps the damaged copy', () => {
+    const store = memoryStore();
+    const s = newGameState(1);
+    s.player.level = 3;
+    writeSave(store, s);
+    s.player.level = 4;
+    writeSave(store, s);
+    store.setItem(SAVE_KEYS.b, '{not json');
+    const loaded = loadSave(store);
+    expect(loaded.state?.player.level).toBe(3);
+    expect(loaded.notices[0]?.type).toBe('warning');
+    expect(store.getItem(SAVE_KEYS.corrupt)).toBe('{not json');
+  });
+
+  it('never silently returns a new game when both slots are damaged', () => {
+    const store = memoryStore();
+    store.setItem(SAVE_KEYS.a, 'x');
+    store.setItem(SAVE_KEYS.b, 'y');
+    store.setItem(SAVE_KEYS.latest, SAVE_KEYS.a);
+    const loaded = loadSave(store);
+    expect(loaded.state).toBeNull();
+    expect(loaded.notices).toHaveLength(1);
+  });
+});
+
+describe('migrate', () => {
+  it('runs migrations in order up to the target version', () => {
+    const migrations = {
+      0: (s: any) => ({ ...s, loot: { pity: 0, essence: 0 } }),
+    };
+    const out = migrate({ version: 0, player: {} } as { version: number }, migrations, 1);
+    expect(out).toEqual({ version: 1, player: {}, loot: { pity: 0, essence: 0 } });
+  });
+
+  it('refuses a missing migration or a newer save', () => {
+    expect(() => migrate({ version: 0 }, {}, 1)).toThrow('No migration from save version 0.');
+    expect(() => migrate({ version: 5 }, {}, 1)).toThrow('Save version 5 is newer than this game (1).');
+  });
+});
+
+describe('export / import', () => {
+  it('round-trips a played game', () => {
+    const core = GameCore.newGame(9);
+    for (let i = 0; i < 20; i++) core.handle({ type: 'FishCaught', waitMs: 9000 });
+    const snap = core.snapshot();
+    const r = importSave(exportSave(snap));
+    expect(r.ok).toBe(true);
+    if (!r.ok) throw new Error('unreachable');
+    expect(r.value).toEqual(snap);
+    expect(new GameCore(r.value).state.player.level).toBe(snap.player.level);
+  });
+
+  it('rejects files that are not saves', () => {
+    expect(importSave('hello')).toEqual({ ok: false, reason: 'Save file is not valid JSON.' });
+    expect(importSave('{}')).toEqual({ ok: false, reason: 'Save file has no version.' });
+    expect(importSave('{"version":1}')).toEqual({ ok: false, reason: 'Save file is missing required fields.' });
+  });
+});
+
+describe('save safety', () => {
+  it('keeps a save from a newer game version instead of treating it as damaged', () => {
+    const store = memoryStore();
+    const s = newGameState(1);
+    writeSave(store, s);
+    store.setItem(SAVE_KEYS.b, JSON.stringify({ ...s, version: 2 }));
+    store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
+    const loaded = loadSave(store);
+    expect(loaded.state).toBeNull();
+    expect(loaded.notices).toHaveLength(1);
+    expect(loaded.notices[0]).toMatchObject({ type: 'warning' });
+    expect((loaded.notices[0] as { message: string }).message).toMatch(/newer version/);
+    writeSave(store, s);
+    writeSave(store, s);
+    expect(store.getItem(SAVE_KEYS.newer)).toContain('"version":2');
+  });
+
+  it('loads a slot when the latest pointer is missing, with one warning', () => {
+    const store = memoryStore();
+    store.setItem(SAVE_KEYS.a, exportSave(newGameState(1)));
+    const loaded = loadSave(store);
+    expect(loaded.state).not.toBeNull();
+    expect(loaded.notices).toHaveLength(1);
+    expect(loaded.notices[0]?.type).toBe('warning');
+  });
+
+  it('points latest at the slot that loaded, so the next write keeps it', () => {
+    const store = memoryStore();
+    const s = newGameState(1);
+    s.player.level = 3;
+    writeSave(store, s);
+    s.player.level = 4;
+    writeSave(store, s);
+    store.setItem(SAVE_KEYS.b, '{not json');
+    const loaded = loadSave(store);
+    expect(loaded.state?.player.level).toBe(3);
+    const next = structuredClone(loaded.state!);
+    next.player.level = 5;
+    writeSave(store, next);
+    const a = importSave(store.getItem(SAVE_KEYS.a)!);
+    expect(a.ok && a.value.player.level).toBe(3);
+  });
+
+  it('says the slot was missing, not damaged, when it is missing', () => {
+    const store = memoryStore();
+    store.setItem(SAVE_KEYS.a, exportSave(newGameState(1)));
+    store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
+    const loaded = loadSave(store);
+    expect(loaded.state).not.toBeNull();
+    expect((loaded.notices[0] as { message: string }).message).toMatch(/missing/);
+  });
+});
+
+describe('deep validation on import', () => {
+  const played = () => {
+    const core = GameCore.newGame(9);
+    for (let i = 0; i < 20; i++) core.handle({ type: 'FishCaught', waitMs: 9000 });
+    return core.snapshot();
+  };
+  const imp = (s: unknown) => importSave(JSON.stringify(s));
+
+  it('rejects a save with masteries deleted', () => {
+    const s: any = played();
+    delete s.player.masteries;
+    expect(imp(s).ok).toBe(false);
+  });
+
+  it('rejects a save with activeGate deleted', () => {
+    const s: any = played();
+    delete s.world.activeGate;
+    expect(imp(s).ok).toBe(false);
+  });
+
+  it('rejects a bad rank or hotkey count', () => {
+    let s: any = played();
+    s.player.rank = 'Z';
+    expect(imp(s).ok).toBe(false);
+    s = played();
+    s.hotkeys = [];
+    expect(imp(s).ok).toBe(false);
+  });
+
+  it('repairs, with a warning, an unknown base, unknown tome affix and dangling equipped id', () => {
+    const s: any = played();
+    s.inventory.gear.push({ id: 'g900', baseId: 'nope', name: 'x', slot: 'weapon', rarity: 'common', affixes: [] });
+    s.inventory.tomes.push({ id: 't900', affixId: 'nope', tier: 1 });
+    s.equipped.weapon = 'missing';
+    const r = imp(s);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.inventory.gear.some((g) => g.id === 'g900')).toBe(false);
+    expect(r.value.inventory.tomes.some((t) => t.id === 't900')).toBe(false);
+    expect(r.value.equipped.weapon).toBeNull();
+    expect(r.notices.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('rejects duplicate tome ids', () => {
+    const s: any = played();
+    const tome = { id: 't7', affixId: DATA.affixes[0]!.id, tier: 1 };
+    s.inventory.tomes.push({ ...tome }, { ...tome });
+    expect(imp(s).ok).toBe(false);
+  });
+
+  it('repairs nextId so it never reuses an existing id', () => {
+    const s: any = played();
+    const tome = { id: 't5', affixId: DATA.affixes[0]!.id, tier: 1 };
+    s.inventory.tomes = [tome];
+    s.nextId = 1;
+    const r = imp(s);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.nextId).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('fail-safe validation and repair', () => {
+  const base = () => structuredClone(newGameState(1)) as any;
+  const gear = (id: string, baseId: string, affixIds: string[]) => ({
+    id, baseId, name: id, slot: 'weapon', rarity: 'common', affixes: affixIds.map((affixId) => ({ affixId, tier: 1 })),
+  });
+
+  it('never throws on a malformed entry, and loadSave falls back to the good slot', () => {
+    const s = base();
+    s.player.level = 3;
+    const bad = base();
+    bad.inventory.gear = [null];
+    expect(importSave(JSON.stringify(bad)).ok).toBe(false);
+    const store = memoryStore();
+    store.setItem(SAVE_KEYS.a, JSON.stringify(s));
+    store.setItem(SAVE_KEYS.b, JSON.stringify(bad));
+    store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
+    const loaded = loadSave(store);
+    expect(loaded.state?.player.level).toBe(3);
+    expect(loaded.notices[0]?.type).toBe('warning');
+  });
+
+  it('repairs stale content with warnings instead of rejecting the save', () => {
+    const [keep, drop] = [DATA.affixes[0]!.id, DATA.affixes[1]!.id];
+    const baseId = DATA.gearBases[0]!.id;
+    const s = base();
+    s.inventory.gear = [gear('g1', baseId, [keep, drop]), gear('g2', 'gone_base', [])];
+    s.inventory.tomes = [{ id: 't3', affixId: drop, tier: 1 }, { id: 't4', affixId: keep, tier: 1 }];
+    s.equipped.weapon = 'g2';
+    s.nextId = 10;
+    const store = memoryStore();
+    writeSave(store, s);
+    const data = { ...DATA, affixes: DATA.affixes.filter((a) => a.id !== drop) };
+    const loaded = loadSave(store, MIGRATIONS, data);
+    expect(loaded.state).not.toBeNull();
+    const st = loaded.state!;
+    expect(st.inventory.gear.map((g) => g.id)).toEqual(['g1']);
+    expect(st.inventory.gear[0]!.affixes.map((a) => a.affixId)).toEqual([keep]);
+    expect(st.inventory.tomes.map((t) => t.id)).toEqual(['t4']);
+    expect(st.equipped.weapon).toBeNull();
+    const text = loaded.notices.map((n) => (n as { message: string }).message).join(' ');
+    expect(text).toContain(drop);
+    expect(text).toContain('g2');
+    expect(text).toContain('t3');
+  });
+
+  it('puts the validation problem in the notice when nothing is readable', () => {
+    const bad = base();
+    delete bad.player.xp;
+    const store = memoryStore();
+    store.setItem(SAVE_KEYS.a, JSON.stringify(bad));
+    store.setItem(SAVE_KEYS.latest, SAVE_KEYS.a);
+    const loaded = loadSave(store);
+    expect(loaded.state).toBeNull();
+    expect((loaded.notices[0] as { message: string }).message).toContain('player.xp');
+  });
+
+  it('checks skills: duplicate ids rejected, unknown hotkeys repaired, nextId repaired', () => {
+    const skill = (id: string) => ({ id, name: id, source: 'generated', action: 'Strike', element: 'none', modifier: null, uses: 0, level: 1 });
+    let s = base();
+    s.skills = [skill('s7'), skill('s7')];
+    expect(importSave(JSON.stringify(s)).ok).toBe(false);
+    s = base();
+    s.skills = [skill('s7')];
+    s.hotkeys[0] = 'zz';
+    s.hotkeys[1] = 's7';
+    const r = importSave(JSON.stringify(s));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.hotkeys[0]).toBeNull();
+    expect(r.value.hotkeys[1]).toBe('s7');
+    expect(r.value.nextId).toBeGreaterThanOrEqual(8);
+    expect(r.notices.some((n) => n.type === 'warning' && n.message.includes('zz'))).toBe(true);
+  });
+
+  it('rejects missing or non-finite numeric fields and a malformed active gate', () => {
+    for (const path of [['player', 'xp'], ['player', 'level'], ['player', 'statPoints'], ['loot', 'essence'], ['loot', 'pity'], ['world', 'day']]) {
+      const s = base();
+      delete s[path[0]!][path[1]!];
+      expect(importSave(JSON.stringify(s)).ok).toBe(false);
+    }
+    let s = base();
+    s.player.xp = -1;
+    expect(importSave(JSON.stringify(s)).ok).toBe(false);
+    s = base();
+    s.world.activeGate = { gateId: 'x', bossKilled: false, pityAtEntry: 0 };
+    expect(importSave(JSON.stringify(s)).ok).toBe(false);
+  });
+
+  it('writeSave keeps a newer-version save that sits in the slot it is about to overwrite', () => {
+    const store = memoryStore();
+    const s = newGameState(1);
+    store.setItem(SAVE_KEYS.a, JSON.stringify({ ...s, version: 2 }));
+    store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
+    writeSave(store, s);
+    expect(store.getItem(SAVE_KEYS.newer)).toContain('"version":2');
+    store.setItem(SAVE_KEYS.newer, 'keep me');
+    store.setItem(SAVE_KEYS.a, JSON.stringify({ ...s, version: 3 }));
+    store.setItem(SAVE_KEYS.latest, SAVE_KEYS.b);
+    writeSave(store, s);
+    expect(store.getItem(SAVE_KEYS.newer)).toBe('keep me');
+  });
+});

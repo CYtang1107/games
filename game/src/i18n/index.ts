@@ -62,3 +62,9 @@ export const hasKey = (key: string): key is MsgKey => key in en;
 
 /** A font size: Chinese and Japanese one pixel larger, so they stay readable. */
 export const px = (base: number): string => `${base + (current === 'en' ? 0 : 1)}px`;
+
+/** A shrine's name in the current language (shrines are places, so they are translated). */
+export function shrineName(id: string, fallback: string): string {
+  const key = `shrine.${id}`;
+  return hasKey(key) ? t(key) : fallback;
+}

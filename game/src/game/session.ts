@@ -2,6 +2,7 @@ import type { ActionEvent } from '../core/events';
 import { GameCore } from '../core/GameCore';
 import type { Notice, Result } from '../core/notices';
 import { loadSave, writeSave, type SaveStore } from '../core/save';
+import { t } from '../i18n';
 import { Cooldowns } from './skillCast';
 import { AUTOSAVE_MS, DAY_MS } from './tuning';
 
@@ -183,7 +184,7 @@ export class Session {
       if (this.curRun) this.store.setItem(GATE_RUN_KEY, JSON.stringify(this.curRun));
       return true;
     } catch {
-      this.note('Could not save the game. Storage may be full.');
+      this.note(t('note.saveFailed'));
       return false;
     }
   }

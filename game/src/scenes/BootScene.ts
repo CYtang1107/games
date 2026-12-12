@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { t } from '../i18n';
 import { noticeText } from '../game/noticeText';
 import { session, setSession } from '../game/runtime';
 import { Session } from '../game/session';
@@ -32,15 +33,15 @@ export class BootScene extends Phaser.Scene {
     }
     // Saves exist but none could be loaded. Show why, and write nothing until the player chooses.
     const lines = boot.notices.map(noticeText).filter((t): t is string => t !== null);
-    this.add.text(16, 16, ['[SYSTEM]', ...lines].join('\n'), { ...TEXT, wordWrap: { width: VIEW_W - 32 } });
+    this.add.text(16, 16, [t('boot.header'), ...lines].join('\n'), { ...TEXT, wordWrap: { width: VIEW_W - 32 } });
     const button = this.add
-      .text(16, 200, '[ Start a new game ]', { ...TEXT, fontSize: '12px', color: '#ffe08a' })
+      .text(16, 200, t('boot.newGame'), { ...TEXT, fontSize: '12px', color: '#ffe08a' })
       .setInteractive({ useHandCursor: true });
     button.on('pointerdown', () => this.begin(Session.fresh(store, seed), persistent));
   }
 
   private begin(s: Session, persistent: boolean): void {
-    if (!persistent) s.note('This browser is not keeping saves. Progress lasts until the page closes.');
+    if (!persistent) s.note(t('note.noStorage'));
     setSession(s);
     // Always the current session: a loaded save replaces it (see restart.ts).
     const saveNow = () => session().save();

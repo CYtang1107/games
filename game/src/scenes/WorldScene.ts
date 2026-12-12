@@ -6,6 +6,7 @@ import { Fishing } from '../game/fishing';
 import { Mining, OreField } from '../game/mining';
 import { session, type MapMarker } from '../game/runtime';
 import { MONSTER_RESPAWN_MS, TILE } from '../game/tuning';
+import { shrineName, t as tr } from '../i18n';
 import { HOME_MAP } from '../world/homeMap';
 import { HOME_SHRINES, type Shrine } from '../world/shrines';
 import { parseMap, tileAt, type NamedPoint, type WorldMap } from '../world/map';
@@ -69,12 +70,10 @@ export class WorldScene extends ArenaScene {
 
     const s = session();
     s.setGateSpawns(this.map.gateSpawns.map((g) => g.id));
-    s.note(this.sys.game.device.input.touch
-      ? 'Move with the stick. ATK attacks, ROLL dodges, E interacts.'
-      : 'Click the game, then move with WASD or the arrow keys. Mouse wheel or + / - zooms.');
+    s.note(tr(this.sys.game.device.input.touch ? 'note.welcomeTouch' : 'note.welcomeKeys'));
     const active = s.core.state.world.activeGate;
     if (active) {
-      s.note('You are back inside the gate you were exploring.');
+      s.note(tr('note.backInGate'));
       this.time.delayedCall(1, () => this.enterGate(active.gateId, true));
     }
   }
@@ -145,24 +144,24 @@ export class WorldScene extends ArenaScene {
       if (out.kind === 'caught') s.send({ type: 'FishCaught', waitMs: out.waitMs });
       if (out.kind === 'missed') {
         s.send({ type: 'BiteMissed' });
-        s.note('It got away.');
+        s.note(tr('note.gotAway'));
       }
       if (out.kind === 'caught' && this.bobber) this.fx.splash(this.bobber.x, this.bobber.y, 12);
       if (out.kind === 'caught' || out.kind === 'missed') this.bobber?.destroy();
-      this.prompt = this.fishing.phase === 'bite' ? 'Bite! Press E!' : 'Waiting for a bite...';
+      this.prompt = tr(this.fishing.phase === 'bite' ? 'prompt.bite' : 'prompt.waiting');
       return;
     }
 
     if (this.uiOpen) return;
     const shrine = this.nearbyShrine();
     if (shrine && !s.core.state.world.shrines.includes(shrine.id)) {
-      this.prompt = `E: Attune to the ${shrine.name} shrine`;
+      this.prompt = tr('prompt.attune', { name: shrineName(shrine.id, shrine.name) });
       if (input.interact) this.attune(shrine);
       return;
     }
     const gate = this.nearbyGate();
     if (gate) {
-      this.prompt = `E: Enter the rank ${gate.rank}${gate.trial ? ' trial' : ''} gate`;
+      this.prompt = tr(gate.trial ? 'prompt.trialGate' : 'prompt.gate', { rank: gate.rank });
       if (input.interact) this.enterGate(gate.id, false);
       return;
     }
@@ -170,7 +169,7 @@ export class WorldScene extends ArenaScene {
     const t = this.facingTile();
     const kind = tileAt(this.map, t.x, t.y);
     if (kind === 'water') {
-      this.prompt = 'E: Fish';
+      this.prompt = tr('prompt.fish');
       if (input.interact) {
         this.fishing.cast(now);
         this.bobber = this.add.image((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, 'bobber').setDepth(3);
@@ -179,11 +178,11 @@ export class WorldScene extends ArenaScene {
       const node = this.map.oreNodes.find((o) => o.x === t.x && o.y === t.y);
       if (!node) return;
       if (!this.ores.available(node.id, now)) {
-        this.prompt = 'This vein is spent. It will return.';
+        this.prompt = tr('prompt.spent');
         this.mining.release();
         return;
       }
-      this.prompt = 'Hold E: Mine';
+      this.prompt = tr('prompt.mine');
       if (input.interactHeld) {
         if (this.mining.hold(node.id, delta)) {
           s.send({ type: 'OreMined' });
@@ -197,7 +196,7 @@ export class WorldScene extends ArenaScene {
         this.mining.release();
       }
     } else if (kind === 'anvil') {
-      this.prompt = 'E: Use the anvil';
+      this.prompt = tr('prompt.anvil');
       if (input.interact) this.game.events.emit('openAnvil');
     } else {
       this.mining.release();
@@ -218,7 +217,7 @@ export class WorldScene extends ArenaScene {
   private attune(sh: Shrine): void {
     const s = session();
     if (!s.run(s.core.attuneShrine(sh.id)).ok) return;
-    s.note(`Attuned to the ${sh.name} shrine. You can wake here after falling.`);
+    s.note(tr('note.attuned', { name: shrineName(sh.id, sh.name) }));
     s.save();
     this.fx.burst((sh.x + 0.5) * TILE, sh.y * TILE + 4, 0x7fe8ff);
     this.refreshShrines();
@@ -250,7 +249,7 @@ export class WorldScene extends ArenaScene {
   }
 
   protected mapTitle(): string {
-    return `Home region, day ${session().core.state.world.day}`;
+    return tr('map.titleHome', { day: session().core.state.world.day });
   }
 
   protected mapMarkers(): MapMarker[] {

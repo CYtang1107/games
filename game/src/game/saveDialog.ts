@@ -1,3 +1,6 @@
+import { t, type MsgKey } from '../i18n';
+import { translateRefusal } from '../i18n/refusals';
+
 export interface SaveDialogHooks {
   /** The current save as text. */
   exportText(): string;
@@ -20,6 +23,8 @@ const CSS = `
 #ascent-save .as-msg{min-height:1.5em;color:#ffe08a;margin:0}
 `;
 
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
 /** A plain HTML dialog over the game canvas for exporting and importing the save. */
 export function openSaveDialog(h: SaveDialogHooks): void {
   if (document.getElementById('ascent-save')) return;
@@ -33,18 +38,20 @@ export function openSaveDialog(h: SaveDialogHooks): void {
   root.id = 'ascent-save';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
-  root.setAttribute('aria-label', 'Save data');
+  // The words are looked up now, not at load, so the dialog follows the language in use.
+  const w = (key: MsgKey): string => esc(t(key));
+  root.setAttribute('aria-label', t('save.title'));
   root.innerHTML = `
     <div class="as-panel">
-      <h2>Save data</h2>
-      <p>Copy this text to keep a backup, or download it as a file.</p>
-      <textarea class="as-out" readonly rows="4" aria-label="Your save"></textarea>
-      <div class="as-row"><button type="button" class="as-copy">Copy</button><button type="button" class="as-dl">Download file</button></div>
-      <h2>Load a save</h2>
-      <p>Choose a save file or paste save text. This replaces the game you are playing.</p>
-      <input class="as-file" type="file" accept=".json,application/json,text/plain" aria-label="Save file">
-      <textarea class="as-in" rows="4" placeholder="Paste save text here" aria-label="Save text to load"></textarea>
-      <div class="as-row"><button type="button" class="as-load">Load this save</button><button type="button" class="as-close">Close</button></div>
+      <h2>${w('save.title')}</h2>
+      <p>${w('save.exportHelp')}</p>
+      <textarea class="as-out" readonly rows="4" aria-label="${w('save.outLabel')}"></textarea>
+      <div class="as-row"><button type="button" class="as-copy">${w('save.copy')}</button><button type="button" class="as-dl">${w('save.download')}</button></div>
+      <h2>${w('save.loadTitle')}</h2>
+      <p>${w('save.loadHelp')}</p>
+      <input class="as-file" type="file" accept=".json,application/json,text/plain" aria-label="${w('save.fileLabel')}">
+      <textarea class="as-in" rows="4" placeholder="${w('save.paste')}" aria-label="${w('save.inLabel')}"></textarea>
+      <div class="as-row"><button type="button" class="as-load">${w('save.load')}</button><button type="button" class="as-close">${w('save.close')}</button></div>
       <p class="as-msg" role="status"></p>
     </div>`;
   document.body.append(root);
@@ -72,11 +79,11 @@ export function openSaveDialog(h: SaveDialogHooks): void {
   q('.as-copy').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(out.value);
-      say('Copied.');
+      say(t('save.copied'));
     } catch {
       out.focus();
       out.select();
-      say('Copying was blocked. The text is selected: press Ctrl+C (Cmd+C on a Mac).');
+      say(t('save.copyBlocked'));
     }
   });
   q('.as-dl').addEventListener('click', () => {
@@ -89,9 +96,9 @@ export function openSaveDialog(h: SaveDialogHooks): void {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      say('If no file appeared, use Copy instead.');
+      say(t('save.dlHint'));
     } catch {
-      say('Downloads are blocked here. Use Copy instead.');
+      say(t('save.dlBlocked'));
     }
   });
   q<HTMLInputElement>('.as-file').addEventListener('change', async (e) => {
@@ -99,19 +106,19 @@ export function openSaveDialog(h: SaveDialogHooks): void {
     if (!file) return;
     try {
       input.value = await file.text();
-      say(`Read ${file.name}. Press "Load this save".`);
+      say(t('save.read', { file: file.name }));
     } catch {
-      say('Could not read that file.');
+      say(t('save.readFail'));
     }
   });
   q('.as-load').addEventListener('click', () => {
     const text = input.value.trim();
     if (!text) {
-      say('Choose a file or paste save text first.');
+      say(t('save.needText'));
       return;
     }
     const error = h.importText(text);
-    if (error) say(error);
+    if (error) say(translateRefusal(error));
     else close();
   });
   q('.as-close').addEventListener('click', close);

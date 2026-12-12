@@ -5,6 +5,7 @@ import { Mining } from '../game/mining';
 import { session, type MapMarker } from '../game/runtime';
 import type { GateRun } from '../game/session';
 import { TILE } from '../game/tuning';
+import { t as tr } from '../i18n';
 import { buildDungeonMap, type DungeonMap } from '../world/dungeonMap';
 import { tileAt, type Point } from '../world/map';
 import { revealed, roomAt } from '../world/mapView';
@@ -54,12 +55,12 @@ export class DungeonScene extends ArenaScene {
       // A hand-edited save can describe a gate that cannot be built.
     }
     if (!gate || !built) {
-      s.note('That gate could not be opened.');
+      s.note(tr('note.gateFailed'));
       this.leave('GateLeft');
       return;
     }
     if (!built.ok) {
-      s.note('That gate has closed.');
+      s.note(tr('note.gateClosed'));
       this.leave('GateLeft');
       return;
     }
@@ -92,7 +93,7 @@ export class DungeonScene extends ArenaScene {
     this.homePortal = { x: this.dmap.entrance.x, y: this.dmap.entrance.y - 3 };
     this.add.image((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE, 'portal_home').setDepth(2);
     this.fx.motes((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE + 4, 0x7fd0ff);
-    s.note(`${gate.trial ? 'Trial gate' : 'Gate'}, rank ${gate.rank}. Defeat the boss and step into its light to clear the gate. The blue portal takes you home with your loot.`);
+    s.note(tr(gate.trial ? 'note.trialIntro' : 'note.gateIntro', { rank: gate.rank }));
     if (bossDown) this.openClearPortal();
   }
 
@@ -111,7 +112,7 @@ export class DungeonScene extends ArenaScene {
 
   protected mapTitle(): string {
     const gate = session().core.state.world.gates.find((g) => g.id === this.gateId);
-    return gate ? `${gate.trial ? 'Trial gate' : 'Gate'}, rank ${gate.rank}` : 'Gate';
+    return gate ? tr(gate.trial ? 'map.titleTrial' : 'map.titleGate', { rank: gate.rank }) : tr('map.titleGateUnknown');
   }
 
   protected mapMarkers(): MapMarker[] {
@@ -146,7 +147,7 @@ export class DungeonScene extends ArenaScene {
     if (wasBoss) {
       this.boss = null;
       this.openClearPortal();
-      session().note('The boss falls. A bright portal opens where it stood.');
+      session().note(tr('note.bossFalls'));
     }
   }
 
@@ -171,12 +172,12 @@ export class DungeonScene extends ArenaScene {
     }
     const near = (p: Point) => Phaser.Math.Distance.Between(this.player.x, this.player.y, (p.x + 0.5) * TILE, (p.y + 0.5) * TILE) <= 18;
     if (this.clearPortal && near(this.clearPortal)) {
-      this.prompt = 'E: Clear the gate';
+      this.prompt = tr('prompt.clear');
       if (input.interact) this.leave('GateCleared');
       return;
     }
     if (near(this.homePortal)) {
-      this.prompt = 'E: Go home (keep your loot)';
+      this.prompt = tr('prompt.home');
       if (input.interact) this.leave('GateLeft');
       return;
     }
@@ -185,7 +186,7 @@ export class DungeonScene extends ArenaScene {
       this.mining.release();
       return;
     }
-    this.prompt = 'Hold E: Mine';
+    this.prompt = tr('prompt.mine');
     if (!input.interactHeld) {
       this.mining.release();
       return;

@@ -5,12 +5,14 @@ import { exportSave, importSave } from '../core/save';
 import { STATS, type StatId } from '../core/types';
 import { BALANCE } from '../data/balance';
 import { clockText, dayFraction, isNight } from '../game/daylight';
-import { materialName, noticeText, tomeLabel } from '../game/noticeText';
+import { activityName, materialName, noticeText, rarityWord, tomeLabel } from '../game/noticeText';
 import { playScene, session, type DeathInfo, type MapMarker, type PlayScene } from '../game/runtime';
 import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
 import { readZoom, stepZoom, writeZoom } from '../game/zoom';
+import { shrineName, t, type MsgKey } from '../i18n';
+import { translateRefusal } from '../i18n/refusals';
 import { drawMarkers, MARKER_COLORS, paintMap } from './mapPainter';
 import { restartWith } from './restart';
 
@@ -28,9 +30,9 @@ const MM_Y = 6;
 
 /** The controls list at the side. Kept in the browser (like zoom), not in the save. */
 const KEYS_HIDDEN_KEY = 'ascent.keysHidden';
-const KEY_LINES: readonly [string, string][] = [
-  ['WASD', 'move'], ['LMB/Space', 'attack'], ['RMB/Q', 'guard'], ['Shift', 'roll'], ['E', 'interact'],
-  ['1-4', 'skills'], ['Tab', 'System'], ['M', 'map'], ['Wheel', 'zoom'], ['H', 'hide keys'],
+const KEY_LINES: readonly [string, MsgKey][] = [
+  ['WASD', 'keys.move'], ['LMB/Space', 'keys.attack'], ['RMB/Q', 'keys.guard'], ['Shift', 'keys.roll'], ['E', 'keys.interact'],
+  ['1-4', 'keys.skills'], ['Tab', 'keys.system'], ['M', 'keys.map'], ['Wheel', 'keys.zoom'], ['H', 'keys.hide'],
 ];
 
 type Panel ='none' | 'system' | 'anvil' | 'map' | 'death';
@@ -116,7 +118,7 @@ export class UIScene extends Phaser.Scene {
     // The controls list, under the minimap. Keyboard players only: touch has labelled buttons.
     this.keysHidden = session().saveStore.getItem(KEYS_HIDDEN_KEY) === '1';
     const keyCol = this.add.text(4, 3, KEY_LINES.map(([k]) => k).join('\n'), { ...FONT, color: '#ffe08a' });
-    const whatCol = this.add.text(keyCol.width + 10, 3, KEY_LINES.map(([, what]) => what).join('\n'), { ...FONT, color: '#c8d8e0' });
+    const whatCol = this.add.text(keyCol.width + 10, 3, KEY_LINES.map(([, what]) => t(what)).join('\n'), { ...FONT, color: '#c8d8e0' });
     const boxW = keyCol.width + 10 + whatCol.width + 4;
     const boxH = Math.max(keyCol.height, whatCol.height) + 6;
     const backing = this.add.rectangle(0, 0, boxW, boxH, 0x05080f, 0.6).setOrigin(0);
@@ -172,7 +174,7 @@ export class UIScene extends Phaser.Scene {
     const s = session();
     for (const n of s.drain()) {
       const line = noticeText(n);
-      if (line) this.log.push({ text: `[SYSTEM] ${line}`, at: time });
+      if (line) this.log.push({ text: t('log.system', { line }), at: time });
       if (n.type !== 'xp') this.panelDirty = true;
     }
     this.log = this.log.filter((l) => time - l.at < LOG_LIFE_MS).slice(-LOG_LINES);
@@ -191,9 +193,9 @@ export class UIScene extends Phaser.Scene {
     this.bars.clear();
     this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xd04040);
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x7fd0ff);
-    const where = st.world.activeGate ? 'In a gate' : `Day ${st.world.day}`;
-    const points = p.statPoints > 0 ? `  +${p.statPoints} points (${touch.active ? 'SYS' : 'Tab'})` : '';
-    this.status.setText(`Lv ${p.level}  Rank ${p.rank}  HP ${Math.ceil(hud.hp)}/${hud.maxHp}  ${where}${points}`);
+    const where = st.world.activeGate ? t('hud.inGate') : t('hud.day', { day: st.world.day });
+    const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : 'Tab' }) : '';
+    this.status.setText(t('hud.status', { level: p.level, rank: p.rank, hp: Math.ceil(hud.hp), maxHp: hud.maxHp, where, points }));
 
     if (hud.boss) {
       this.bar(VIEW_W / 2 - 80, 16, 160, 5, hud.boss.hp / hud.boss.maxHp, 0xc03030);
@@ -211,7 +213,7 @@ export class UIScene extends Phaser.Scene {
     this.updateMap(play, time);
     this.keysText.setVisible(!touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
-    this.clock.setText(`Day ${st.world.day} \u00b7 ${clockText(f)}`).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
+    this.clock.setText(t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
       .setVisible(this.panel === 'none');
     this.promptText.setText(open ? '' : hud.prompt);
     if (this.panelDirty && open) this.drawPanel();
@@ -268,8 +270,9 @@ export class UIScene extends Phaser.Scene {
     this.bigMap = { x, y, scale };
 
     const legend: [MapMarker['kind'] | 'you', string][] = [
-      ['you', 'You'], ['gate', 'Gate'], ['trial', 'Trial gate'], ['anvil', 'Anvil'], ['shrine', 'Shrine'], ['shrine_off', 'Unattuned shrine'], ['ore', 'Ore'],
-      ['spent', 'Spent ore'], ['portal', 'Portal home'], ['clear', 'Clear portal'], ['boss', 'Boss'],
+      ['you', t('map.you')], ['gate', t('map.gate')], ['trial', t('map.trial')], ['anvil', t('map.anvil')], ['shrine', t('map.shrine')],
+      ['shrine_off', t('map.shrineOff')], ['ore', t('map.ore')], ['spent', t('map.spent')], ['portal', t('map.portal')],
+      ['clear', t('map.clearPortal')], ['boss', t('map.boss')],
     ];
     const g = this.add.graphics();
     this.panelLayer.add(g);
@@ -312,7 +315,7 @@ export class UIScene extends Phaser.Scene {
     if (this.panel === 'system') this.drawSystem();
     else if (this.panel === 'map') this.drawMapPanel();
     else this.drawAnvil();
-    this.panelLayer.add(this.button(VIEW_W - 60, 26, '[ Close ]', () => this.toggle(this.panel)));
+    this.panelLayer.add(this.button(VIEW_W - 60, 26, t('ui.close'), () => this.toggle(this.panel)));
   }
 
   private openDeath(info: DeathInfo): void {
@@ -354,22 +357,22 @@ export class UIScene extends Phaser.Scene {
     if (!info) return;
     // Covers the screen and swallows taps meant for what is underneath.
     this.panelLayer.add(this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x05040a, 0.82).setOrigin(0).setInteractive());
-    this.panelLayer.add(this.add.text(VIEW_W / 2, 50, 'YOU DIED', { ...FONT, fontSize: '24px', color: '#d04040' }).setOrigin(0.5));
-    const lines = [info.cause ? `Defeated by ${info.cause}.` : 'You fell.'];
-    if (info.lootLost) lines.push("The gate's loot is lost.");
+    this.panelLayer.add(this.add.text(VIEW_W / 2, 50, t('death.title'), { ...FONT, fontSize: '24px', color: '#d04040' }).setOrigin(0.5));
+    const lines = [info.cause ? t('death.by', { cause: info.cause }) : t('death.fell')];
+    if (info.lootLost) lines.push(t('death.lootLost'));
     this.panelLayer.add(this.add.text(VIEW_W / 2, 74, lines.join('\n'), { ...FONT, color: '#c8b8b8', align: 'center' }).setOrigin(0.5, 0));
-    this.panelLayer.add(this.add.text(VIEW_W / 2, 108, 'Wake at a shrine', { ...FONT, color: '#7fd0ff' }).setOrigin(0.5, 0));
-    const choices = info.choices.length > 0 ? info.choices : [{ id: '', name: 'Wake up' }];
+    this.panelLayer.add(this.add.text(VIEW_W / 2, 108, t('death.wake'), { ...FONT, color: '#7fd0ff' }).setOrigin(0.5, 0));
+    const choices = info.choices.length > 0 ? info.choices : [{ id: '', name: t('death.wakeUp') }];
     choices.slice(0, 9).forEach((c, i) => {
       const sel = i === this.deathPick;
-      const nearest = i === 0 && choices.length > 1 ? '  (nearest)' : '';
-      const t = this.add.text(VIEW_W / 2 - 70, 124 + i * 14, `${sel ? '>' : ' '} [${i + 1}] ${c.name}${nearest}`,
+      const nearest = i === 0 && choices.length > 1 ? t('death.nearest') : '';
+      const row = this.add.text(VIEW_W / 2 - 70, 124 + i * 14, `${sel ? '>' : ' '} [${i + 1}] ${shrineName(c.id, c.name)}${nearest}`,
         { ...FONT, fontSize: '10px', color: sel ? '#ffe08a' : '#e8f5e0' })
         .setInteractive({ useHandCursor: true })
         .on('pointerdown', () => this.chooseShrine(i));
-      this.panelLayer.add(t);
+      this.panelLayer.add(row);
     });
-    const hint = touch.active ? 'Tap a shrine.' : 'Press 1-9, or the arrows and Enter.';
+    const hint = t(touch.active ? 'death.hintTouch' : 'death.hintKeys');
     this.panelLayer.add(this.add.text(VIEW_W / 2, VIEW_H - 28, hint, { ...FONT, color: '#8a9aa8' }).setOrigin(0.5));
   }
 
@@ -390,32 +393,31 @@ export class UIScene extends Phaser.Scene {
     const st = s.core.state;
     const p = st.player;
     let y = 28;
-    this.text(28, y, `[SYSTEM]  Lv ${p.level}  Rank ${p.rank}  Pts ${p.statPoints}`, '#7fd0ff');
+    this.text(28, y, t('sys.header', { level: p.level, rank: p.rank, points: p.statPoints }), '#7fd0ff');
     y += 16;
-    const names: Record<StatId, string> = { str: 'Strength', agi: 'Agility', vit: 'Vitality', per: 'Perception' };
     for (const stat of STATS) {
-      this.text(28, y, `${names[stat].padEnd(11)} ${p.stats[stat]}`);
+      this.text(28, y, `${t(`stat.${stat}`).padEnd(11)} ${p.stats[stat]}`);
       if (p.statPoints > 0) this.panelLayer.add(this.button(140, y, '[+]', () => { s.run(s.core.allocateStat(stat)); this.drawPanel(); }));
       y += 12;
     }
     y += 6;
-    this.text(28, y, 'Mastery', '#7fd0ff');
+    this.text(28, y, t('sys.mastery'), '#7fd0ff');
     y += 12;
     for (const [act, m] of Object.entries(p.masteries)) {
-      this.text(28, y, `${act.padEnd(9)} ${m.level}`);
+      this.text(28, y, `${activityName(act).padEnd(9)} ${m.level}`);
       y += 11;
     }
 
     const rx = 200;
     let ry = 44;
-    this.text(rx, 28, 'Skills (choose a hotkey)', '#7fd0ff');
+    this.text(rx, 28, t('sys.skills'), '#7fd0ff');
     if (st.skills.length === 0) {
-      this.text(rx, ry, 'None yet. Play your way.', '#8a9aa8');
+      this.text(rx, ry, t('sys.noSkills'), '#8a9aa8');
       ry += 11;
     }
     for (const sk of st.skills.slice(0, 6)) {
       const slot = st.hotkeys.indexOf(sk.id);
-      this.text(rx, ry, `${sk.name.slice(0, 22)} Lv${sk.level}`, slot >= 0 ? '#e8f5e0' : '#a8b8c8');
+      this.text(rx, ry, t('sys.skillRow', { name: sk.name.slice(0, 22), level: sk.level }), slot >= 0 ? '#e8f5e0' : '#a8b8c8');
       for (let i = 0; i < BALANCE.hotkeySlots; i++) {
         this.panelLayer.add(this.button(rx + 172 + i * 16, ry, i === slot ? `(${i + 1})` : `[${i + 1}]`, () => {
           s.run(s.core.setHotkey(i, sk.id));
@@ -425,22 +427,22 @@ export class UIScene extends Phaser.Scene {
       ry += 11;
     }
     if (st.skills.length > 6) {
-      this.text(rx, ry, `+${st.skills.length - 6} more`, '#8a9aa8');
+      this.text(rx, ry, t('ui.more', { n: st.skills.length - 6 }), '#8a9aa8');
       ry += 11;
     }
     ry += 8;
-    this.text(rx, ry, 'Gear (click to equip)', '#7fd0ff');
+    this.text(rx, ry, t('sys.gear'), '#7fd0ff');
     ry += 12;
     for (const g of st.inventory.gear.slice(0, 5)) {
       const on = Object.values(st.equipped).includes(g.id);
-      this.panelLayer.add(this.button(rx, ry, `${on ? '* ' : '  '}${g.name} (${g.rarity})`, () => { s.run(s.core.equip(g.id)); this.drawPanel(); }));
+      this.panelLayer.add(this.button(rx, ry, t('sys.gearRow', { mark: on ? '* ' : '  ', name: g.name, rarity: rarityWord(g.rarity) }), () => { s.run(s.core.equip(g.id)); this.drawPanel(); }));
       ry += 11;
     }
     ry += 6;
     const mats = Object.entries(st.inventory.materials).filter(([, q]) => q > 0);
-    this.text(rx, ry, `Materials: ${mats.map(([id, q]) => `${materialName(id)} ${q}`).join(', ') || 'none'}`, '#c8d8c0').setWordWrapWidth(240);
-    this.text(28, VIEW_H - 72, `Tomes ${st.inventory.tomes.length}  Essence ${st.loot.essence}\nPity ${st.loot.pity}/${BALANCE.pityLimit}`, '#8a9aa8');
-    this.panelLayer.add(this.button(VIEW_W - 110, VIEW_H - 62, '[ Save data ]', () => this.openSaveData()));
+    this.text(rx, ry, t('sys.materials', { list: mats.map(([id, q]) => `${materialName(id)} ${q}`).join(', ') || t('sys.none') }), '#c8d8c0').setWordWrapWidth(240);
+    this.text(28, VIEW_H - 72, t('sys.loot', { tomes: st.inventory.tomes.length, essence: st.loot.essence, pity: st.loot.pity, limit: BALANCE.pityLimit }), '#8a9aa8');
+    this.panelLayer.add(this.button(VIEW_W - 110, VIEW_H - 62, t('sys.saveData'), () => this.openSaveData()));
   }
 
   private openSaveData(): void {
@@ -451,9 +453,9 @@ export class UIScene extends Phaser.Scene {
     openSaveDialog({
       exportText: () => exportSave(s.core.snapshot()),
       importText: (text) => {
-        if (s.core.state.world.activeGate) return 'Leave the gate before loading a save.';
+        if (s.core.state.world.activeGate) return t('save.leaveGate');
         const r = importSave(text);
-        if (!r.ok) return r.reason;
+        if (!r.ok) return translateRefusal(r.reason);
         restartWith(this.game, r.value, r.notices);
         return null;
       },
@@ -463,8 +465,8 @@ export class UIScene extends Phaser.Scene {
 
   private drawAnvil(): void {
     const st = session().core.state;
-    this.text(28, 28, `[ANVIL]  Smithing ${st.player.masteries.smithing.level}  Essence ${st.loot.essence}`, '#7fd0ff');
-    const tabs: [AnvilTab, string][] = [['craft', 'Craft'], ['tomes', 'Tomes'], ['shop', 'Essence shop']];
+    this.text(28, 28, t('anvil.header', { level: st.player.masteries.smithing.level, essence: st.loot.essence }), '#7fd0ff');
+    const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['tomes', t('anvil.tabTomes')], ['shop', t('anvil.tabShop')]];
     let tx = 28;
     for (const [id, label] of tabs) {
       this.panelLayer.add(this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => {
@@ -486,8 +488,8 @@ export class UIScene extends Phaser.Scene {
     for (const r of s.core.data.recipes) {
       const base = s.core.data.gearBases.find((b) => b.id === r.gearBaseId);
       const need = Object.entries(r.materials).map(([id, q]) => `${materialName(id)} ${st.inventory.materials[id] ?? 0}/${q}`).join(', ');
-      this.panelLayer.add(this.button(28, y, `[Craft] ${base?.name ?? r.id}`, () => { s.run(s.core.craft(r.id)); this.drawPanel(); }));
-      this.text(190, y, `${need}  (mastery ${r.masteryRequired})`, '#c8d8c0');
+      this.panelLayer.add(this.button(28, y, t('anvil.craft', { name: base?.name ?? r.id }), () => { s.run(s.core.craft(r.id)); this.drawPanel(); }));
+      this.text(190, y, t('anvil.recipeNeed', { need, level: r.masteryRequired }), '#c8d8c0');
       y += 14;
     }
   }
@@ -496,68 +498,68 @@ export class UIScene extends Phaser.Scene {
     const s = session();
     const st = s.core.state;
     const tomes = st.inventory.tomes;
-    this.text(28, 60, 'Your tomes (pick one)', '#7fd0ff');
-    if (tomes.length === 0) this.text(28, 72, 'None yet. Mining, fishing and\nmonsters sometimes drop them.', '#8a9aa8');
-    tomes.slice(0, 10).forEach((t, i) => {
+    this.text(28, 60, t('anvil.yourTomes'), '#7fd0ff');
+    if (tomes.length === 0) this.text(28, 72, t('anvil.noTomes'), '#8a9aa8');
+    tomes.slice(0, 10).forEach((tome, i) => {
       const y = 72 + i * 11;
-      const sel = t.id === this.selectedTome;
-      this.panelLayer.add(this.button(28, y, `${sel ? '>' : ' '} ${tomeLabel(t)}`, () => {
-        this.selectedTome = sel ? null : t.id;
+      const sel = tome.id === this.selectedTome;
+      this.panelLayer.add(this.button(28, y, `${sel ? '>' : ' '} ${tomeLabel(tome)}`, () => {
+        this.selectedTome = sel ? null : tome.id;
         this.drawPanel();
       }));
-      this.panelLayer.add(this.button(130, y, `[Salvage +${BALANCE.essencePerTier[t.tier - 1]}]`, () => {
-        const r = s.run(s.core.salvageTome(t.id));
-        if (r.ok) s.note(`Salvaged ${tomeLabel(t)} for ${r.value} Essence.`);
-        if (this.selectedTome === t.id) this.selectedTome = null;
+      this.panelLayer.add(this.button(130, y, t('anvil.salvage', { n: BALANCE.essencePerTier[tome.tier - 1]! }), () => {
+        const r = s.run(s.core.salvageTome(tome.id));
+        if (r.ok) s.note(t('note.salvaged', { tome: tomeLabel(tome), n: r.value }));
+        if (this.selectedTome === tome.id) this.selectedTome = null;
         this.drawPanel();
       }));
     });
-    if (tomes.length > 10) this.text(28, 72 + 110, `+${tomes.length - 10} more`, '#8a9aa8');
+    if (tomes.length > 10) this.text(28, 72 + 110, t('ui.more', { n: tomes.length - 10 }), '#8a9aa8');
 
-    const sel = tomes.find((t) => t.id === this.selectedTome);
+    const sel = tomes.find((x) => x.id === this.selectedTome);
     const rx = 240;
     if (!sel) {
-      this.text(rx, 60, 'Pick a tome to apply\nor combine it.', '#8a9aa8');
+      this.text(rx, 60, t('anvil.pickTome'), '#8a9aa8');
       return;
     }
-    this.text(rx, 60, `${tomeLabel(sel)}: apply to`, '#7fd0ff');
+    this.text(rx, 60, t('anvil.applyTo', { tome: tomeLabel(sel) }), '#7fd0ff');
     const gear = st.inventory.gear.slice(0, 8);
-    if (gear.length === 0) this.text(rx, 72, 'No gear yet. Craft some first.', '#8a9aa8');
+    if (gear.length === 0) this.text(rx, 72, t('anvil.noGear'), '#8a9aa8');
     gear.forEach((g, i) => {
       const used = g.affixes.length;
-      this.panelLayer.add(this.button(rx, 72 + i * 11, `[Apply] ${g.name} ${used}/${used + freeSlots(g)}`, () => {
+      this.panelLayer.add(this.button(rx, 72 + i * 11, t('anvil.apply', { name: g.name, used, total: used + freeSlots(g) }), () => {
         const r = s.run(s.core.applyTome(g.id, sel.id));
         if (r.ok) {
-          s.note(`${tomeLabel(sel)} applied to ${g.name}.`);
+          s.note(t('note.applied', { tome: tomeLabel(sel), gear: g.name }));
           this.selectedTome = null;
         }
         this.drawPanel();
       }));
     });
-    const twin = tomes.find((t) => t.id !== sel.id && t.affixId === sel.affixId && t.tier === sel.tier);
+    const twin = tomes.find((x) => x.id !== sel.id && x.affixId === sel.affixId && x.tier === sel.tier);
     const cy = 72 + Math.max(1, gear.length) * 11 + 8;
     if (twin) {
-      this.panelLayer.add(this.button(rx, cy, `[Combine two ${tomeLabel(sel)}]`, () => {
+      this.panelLayer.add(this.button(rx, cy, t('anvil.combine', { tome: tomeLabel(sel) }), () => {
         const r = s.run(s.core.combineTomes(sel.id, twin.id));
-        if (r.ok) s.note(`Combined into ${tomeLabel(r.value)}.`);
+        if (r.ok) s.note(t('note.combined', { tome: tomeLabel(r.value) }));
         this.selectedTome = r.ok ? r.value.id : null;
         this.drawPanel();
       }));
     } else {
-      this.text(rx, cy, 'Combining needs two identical tomes.', '#8a9aa8');
+      this.text(rx, cy, t('anvil.needTwin'), '#8a9aa8');
     }
   }
 
   private drawShop(): void {
     const s = session();
     const st = s.core.state;
-    this.text(28, 60, `A tier I tome costs ${BALANCE.essenceTomeCost} Essence. You have ${st.loot.essence}.`, '#7fd0ff');
+    this.text(28, 60, t('anvil.shopCost', { cost: BALANCE.essenceTomeCost, have: st.loot.essence }), '#7fd0ff');
     s.core.data.affixes.forEach((a, i) => {
       const col = i % 2;
       const row = Math.floor(i / 2);
-      this.panelLayer.add(this.button(28 + col * 210, 76 + row * 12, `[Buy] ${a.name} (${a.rarity})`, () => {
+      this.panelLayer.add(this.button(28 + col * 210, 76 + row * 12, t('anvil.buy', { name: a.name, rarity: rarityWord(a.rarity) }), () => {
         const r = s.run(s.core.buyTome(a.id));
-        if (r.ok) s.note(`Bought ${tomeLabel(r.value)}.`);
+        if (r.ok) s.note(t('note.bought', { tome: tomeLabel(r.value) }));
         this.drawPanel();
       }));
     });

@@ -6,6 +6,7 @@ import { alert, damage, stagger, stepBrain } from '../game/combat';
 import { blockOutcome, STAGGER_MS } from '../game/guard';
 import { session, setPlayScene, type DeathInfo, type HudState, type MapMarker, type MapView } from '../game/runtime';
 import { readZoom } from '../game/zoom';
+import { shrineName, t as tr } from '../i18n';
 import { castPlan, distToSegment, skillShort, type CastPlan } from '../game/skillCast';
 import {
   ATTACK_RADIUS, ATTACK_REACH, DEATH_FADE_MS, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_SPEED,
@@ -290,7 +291,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.physics.world.resume();
     this.cameras.main.centerOn(this.player.x, this.player.y);
     this.cameras.main.fadeIn(RESPAWN_FADE_MS, 4, 3, 8);
-    if (shrine) s.note(`You wake at the ${shrine.name} shrine.`);
+    if (shrine) s.note(tr('note.wake', { name: shrineName(shrine.id, shrine.name) }));
     s.save();
   }
 
@@ -338,7 +339,7 @@ export abstract class ArenaScene extends Phaser.Scene {
   }
 
   protected mapTitle(): string {
-    return 'Map';
+    return tr('map.titleDefault');
   }
 
   /** The respawn shrines in this place. None inside gates. */
@@ -461,7 +462,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     const s = session();
     const id = s.core.state.hotkeys[slot];
     if (!id) {
-      s.note(`Hotkey ${slot + 1} is empty. Set it in the System panel.`);
+      s.note(tr('note.hotkeyEmpty', { slot: slot + 1 }));
       return;
     }
     const skill = s.core.state.skills.find((k) => k.id === id);

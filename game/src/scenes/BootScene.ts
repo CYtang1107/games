@@ -3,11 +3,11 @@ import { installAudio } from '../audio/player';
 import { readAudio } from '../audio/settings';
 import { initLang, measureString, px, t, textRes } from '../i18n';
 import { noticeText } from '../game/noticeText';
-import { session, setSession } from '../game/runtime';
 import { Session } from '../game/session';
 import { safeStore } from '../game/storage';
 import { VIEW_W } from '../game/tuning';
 import { bakeArtTiles } from './artTiles';
+import { startGame } from './startGame';
 import { makeTextures } from './textures';
 
 const text = (size: number) => ({ fontFamily: 'monospace', fontSize: px(size), testString: measureString(), color: '#e8f5e0', resolution: textRes() });
@@ -33,7 +33,7 @@ export class BootScene extends Phaser.Scene {
     const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
     const boot = Session.boot(store, seed);
     if (boot.kind === 'ready') {
-      this.begin(boot.session, persistent);
+      startGame(this, boot.session, persistent, null);
       return;
     }
     // Saves exist but none could be loaded. Show why, and write nothing until the player chooses.
@@ -42,19 +42,6 @@ export class BootScene extends Phaser.Scene {
     const button = this.add
       .text(16, 200, t('boot.newGame'), { ...text(12), color: '#ffe08a' })
       .setInteractive({ useHandCursor: true });
-    button.on('pointerdown', () => this.begin(Session.fresh(store, seed), persistent));
-  }
-
-  private begin(s: Session, persistent: boolean): void {
-    if (!persistent) s.note(t('note.noStorage'));
-    setSession(s);
-    // Always the current session: a loaded save replaces it (see restart.ts).
-    const saveNow = () => session().save();
-    window.addEventListener('pagehide', saveNow);
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') saveNow();
-    });
-    this.scene.start('world');
-    this.scene.launch('ui');
+    button.on('pointerdown', () => startGame(this, Session.fresh(store, seed), persistent, null));
   }
 }

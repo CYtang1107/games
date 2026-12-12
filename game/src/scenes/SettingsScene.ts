@@ -6,6 +6,9 @@ import { VIEW_H, VIEW_W } from '../game/tuning';
 import { getLang, LANG_NAMES, measureString, nextLang, px, setLang, t, type MsgKey } from '../i18n';
 import { reducedMotion } from './fx';
 import { setFullscreen } from './fullscreen';
+import {
+  ACTIONS, bindings, clearSlot, keyLabel, keyNameFromCode, rebind, resetBindings, setBindings, type Action, type Slot,
+} from '../game/bindings';
 
 type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
 export interface SettingsData { store: Store }
@@ -23,6 +26,10 @@ export class SettingsScene extends Phaser.Scene {
   private store!: Store;
   private layer!: Phaser.GameObjects.Container;
   private page: 'main' | 'keys' = 'main';
+  /** The binding slot waiting for a key press, on the keys page. */
+  private capture: { action: Action; slot: Slot } | null = null;
+  /** A line under the keys table: what to press, or why a key was refused. */
+  private status = '';
 
   constructor() {
     super('settings');
@@ -38,11 +45,14 @@ export class SettingsScene extends Phaser.Scene {
   init(data: SettingsData): void {
     this.store = data.store;
     this.page = 'main';
+    this.capture = null;
+    this.status = '';
   }
 
   create(): void {
     this.layer = this.add.container(0, 0);
     this.input.keyboard!.on('keydown-ESC', () => this.back());
+    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.captureKey(e));
     // Fullscreen can change from outside (F11, Esc): keep the row honest.
     const redraw = () => this.draw();
     this.scale.on('enterfullscreen', redraw).on('leavefullscreen', redraw);
@@ -53,6 +63,12 @@ export class SettingsScene extends Phaser.Scene {
 
   /** Back: from the keys page to the main page, else close. */
   back(): void {
+    if (this.capture) {
+      this.capture = null;
+      this.status = '';
+      this.draw();
+      return;
+    }
     if (this.page !== 'main') {
       this.page = 'main';
       this.draw();
@@ -75,10 +91,67 @@ export class SettingsScene extends Phaser.Scene {
       frame.fillRect(x, y, x === 20 ? 10 : -10, 1).fillRect(x, y, 1, y === 20 ? 10 : -10);
     }
     this.layer.add(frame);
-    this.text(28, 26, t('opt.title'), '#7de5da');
+    this.text(28, 26, t(this.page === 'main' ? 'opt.title' : 'opt.keysTitle'), '#7de5da');
     const close = this.button(VIEW_W - 60, 26, t(this.page === 'main' ? 'ui.close' : 'opt.back'), () => this.back());
     if (close.x + close.width > VIEW_W - 28) close.setX(VIEW_W - 28 - close.width);
-    this.drawMain();
+    if (this.page === 'main') this.drawMain();
+    else this.drawKeys();
+  }
+
+  /** The keyboard table: each action with its main and second key; choose one, then press a key. */
+  private drawKeys(): void {
+    const b = bindings();
+    const half = Math.ceil(ACTIONS.length / 2);
+    for (const col of [0, 1]) {
+      const x = 36 + col * 214;
+      this.text(x + 78, 42, t('opt.colMain'), '#8fa3b8', 8);
+      this.text(x + 140, 42, t('opt.colSecond'), '#8fa3b8', 8);
+    }
+    ACTIONS.forEach((a, i) => {
+      const col = i < half ? 0 : 1;
+      const x = 36 + col * 214;
+      const y = 56 + (i % half) * 17;
+      this.text(x, y, t(`bind.${a}` as MsgKey));
+      for (const slot of [0, 1] as const) {
+        const waiting = this.capture?.action === a && this.capture.slot === slot;
+        const key = b[a][slot];
+        const label = waiting ? '[ ... ]' : `[${key ? keyLabel(key) : ' - '}]`;
+        const btn = this.button(x + 78 + slot * 62, y, label, () => {
+          this.capture = { action: a, slot };
+          this.status = t('opt.pressKey', { action: t(`bind.${a}` as MsgKey) });
+          this.draw();
+        }).setName(`bind:${a}:${slot}`);
+        if (waiting) btn.setColor('#ffffff').setBackgroundColor('#2c4a66');
+      }
+    });
+    this.text(36, 196, this.status || t('opt.mouseNote'), this.status ? '#ffe08a' : '#8fa3b8', 8).setWordWrapWidth(410, true);
+    this.button(36, 214, t('opt.reset'), () => {
+      resetBindings(this.store);
+      this.capture = null;
+      this.status = t('opt.resetDone');
+      this.draw();
+    }).setName('bind:reset');
+    this.text(VIEW_W / 2, 232, t('opt.navHint'), '#8fa3b8', 8).setOrigin(0.5, 0);
+  }
+
+  /** While a slot waits: the pressed key goes there, unless it is reserved or another action has it. */
+  private captureKey(e: KeyboardEvent): void {
+    const c = this.capture;
+    if (!c || e.repeat) return;
+    const name = keyNameFromCode(e.keyCode, Phaser.Input.Keyboard.KeyCodes);
+    if (!name || name === 'ESC') return; // Esc cancels, through back()
+    const label = keyLabel(name);
+    const r = name === 'BACKSPACE' || name === 'DELETE' ? clearSlot(bindings(), c.action, c.slot) : rebind(bindings(), c.action, c.slot, name);
+    if (r.ok) {
+      setBindings(r.value, this.store);
+      this.capture = null;
+      this.status = '';
+      sfx('click');
+    } else {
+      this.status = r.reason === 'taken' ? t('opt.taken', { key: label, action: t(`bind.${r.by}` as MsgKey) })
+        : r.reason === 'reserved' ? t('opt.reserved', { key: label }) : t('opt.mainNeeded');
+    }
+    this.draw();
   }
 
   private drawMain(): void {

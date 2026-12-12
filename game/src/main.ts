@@ -9,11 +9,13 @@ import { WorldScene } from './scenes/WorldScene';
 import { SettingsScene } from './scenes/SettingsScene';
 import { installFullscreen } from './scenes/fullscreen';
 import { loadDisplay } from './game/prefs';
+import { loadBindings } from './game/bindings';
 import { safeStore } from './game/storage';
 
-// Display choices (fullscreen, shake, reduced motion) are read before any scene starts.
+// Display choices (fullscreen, shake, reduced motion) and key bindings are read before any scene starts.
 const prefsStore = safeStore().store;
 loadDisplay(prefsStore);
+loadBindings(prefsStore);
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

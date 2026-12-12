@@ -97,3 +97,65 @@ test('Settings opens from the System panel and fullscreen toggles (or at least i
   expect(await ui(page, 'u.panel')).toBe('system');
   expect(errors).toEqual([]);
 });
+
+test('rebinding attack to F: F attacks, Space no longer does, a taken key is refused, reset restores', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await startGame(page);
+  await page.waitForFunction(() => Boolean((globalThis as any).ascentGame?.scene.getScene('world')?.player));
+  await page.locator('canvas').click();
+  await page.waitForTimeout(600); // the click itself attacks; let that swing finish
+  const settings = (expr: string) =>
+    page.evaluate(`(() => { const s = globalThis.ascentGame.scene.getScene('settings'); return ${expr}; })()`);
+  /** Click a named button in the Settings scene (canvas 480x270 drawn at 2x). */
+  const clickNamed = async (name: string) => {
+    const at = await settings(`(() => { const b = s.layer.list.find(o => o.name === '${name}'); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`) as { x: number; y: number };
+    await page.mouse.click(at.x * 2, at.y * 2);
+  };
+  const tap = async (key: string) => { await page.keyboard.down(key); await page.waitForTimeout(120); await page.keyboard.up(key); };
+
+  await tap('Tab');
+  await ui(page, 'u.openSettings()');
+  await page.waitForFunction(() => (globalThis as any).ascentGame.scene.isActive('settings'));
+  await settings('(s.page = "keys", s.draw(), true)');
+  await clickNamed('bind:attack:0');
+  // E belongs to interact: refused, and the slot keeps waiting.
+  await tap('e');
+  expect(await settings('s.status')).toContain('Interact');
+  await page.screenshot({ path: test.info().outputPath('rebind.png') });
+  await tap('f');
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('ascent.keys') ?? 'null')?.attack ?? null);
+  await expect.poll(stored).toEqual(['F', 'J']);
+  await tap('Escape'); // keys page -> main
+  await tap('Escape'); // close Settings
+  await tap('Tab'); // close the System panel
+  await expect.poll(() => ui(page, 'u.panel')).toBe('none');
+  // The keys help shows the new key.
+  expect(await ui(page, 'u.keysText.list[1].text')).toContain('LMB/F');
+
+  const readyAt = () => page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('world').player.attackReadyAt as number);
+  await page.waitForTimeout(600);
+  let before = await readyAt();
+  await tap('Space');
+  await page.waitForTimeout(200);
+  expect(await readyAt()).toBe(before);
+  await tap('f');
+  await expect.poll(readyAt).toBeGreaterThan(before);
+
+  // Reset to defaults: Space attacks again.
+  await tap('Tab');
+  await ui(page, 'u.openSettings()');
+  await page.waitForFunction(() => (globalThis as any).ascentGame.scene.isActive('settings'));
+  await settings('(s.page = "keys", s.draw(), true)');
+  await clickNamed('bind:reset');
+  await expect.poll(stored).toEqual(['SPACE', 'J']);
+  await tap('Escape');
+  await tap('Escape');
+  await tap('Tab');
+  await page.waitForTimeout(600);
+  before = await readyAt();
+  await tap('Space');
+  await expect.poll(readyAt).toBeGreaterThan(before);
+  expect(errors).toEqual([]);
+});

@@ -42,6 +42,7 @@ import { PadEdges, type PadButton } from '../game/padMap';
 import { firstPadSighting, setLastInput } from '../game/inputMode';
 import { readPad } from './pad';
 import { SettingsScene } from './SettingsScene';
+import { actionForKey, bindings, bindingsVersion, keyLabel, keyNameFromCode, keysFor, moveLabel, type Action } from '../game/bindings';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
@@ -59,10 +60,17 @@ const MM_Y = 6;
 
 /** The controls list at the side. Kept in the browser (like zoom), not in the save. */
 const KEYS_HIDDEN_KEY = 'ascent.keysHidden';
-const KEY_LINES: readonly [string, MsgKey][] = [
-  ['WASD', 'keys.move'], ['LMB/Space', 'keys.attack'], ['RMB/Q', 'keys.guard'], ['Shift', 'keys.roll'], ['E', 'keys.interact'],
-  ['1-4', 'keys.skills'], ['Tab', 'keys.system'], ['M', 'keys.map'], ['Wheel', 'keys.zoom'], ['N', 'keys.mute'], ['H', 'keys.hide'],
-];
+/** The keys help lines, with the keys as bound now. */
+function keyLines(): [string, MsgKey][] {
+  const b = bindings();
+  const main = (a: Action) => keyLabel(b[a][0]);
+  const skills = (['skill1', 'skill2', 'skill3', 'skill4'] as const).map(main);
+  return [
+    [moveLabel(b), 'keys.move'], [`LMB/${main('attack')}`, 'keys.attack'], [`RMB/${main('guard')}`, 'keys.guard'], [main('roll'), 'keys.roll'],
+    [main('interact'), 'keys.interact'], [skills.join('') === '1234' ? '1-4' : skills.join('/'), 'keys.skills'], [main('system'), 'keys.system'],
+    [main('map'), 'keys.map'], ['Wheel', 'keys.zoom'], ['N', 'keys.mute'], ['H', 'keys.hide'],
+  ];
+}
 
 type Panel ='runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
@@ -175,9 +183,9 @@ export class UIScene extends Phaser.Scene {
     // Any key or mouse press switches the keys help back to keyboard labels.
     kb.on('keydown', () => setLastInput('keys'));
     this.input.on('pointerdown', () => setLastInput('keys'));
-    kb.addKey('TAB').on('down', () => this.toggle('system'));
-    kb.addKey('I').on('down', () => this.toggle('system'));
-    kb.addKey('M').on('down', () => this.toggle('map'));
+    // The System and map keys, and the death screen's, follow the bindings.
+    kb.on('keydown', (e: KeyboardEvent) => this.boundKey(e));
+    this.captureBoundKeys();
     // N mutes and unmutes, even with a panel open.
     kb.addKey('N').on('down', () => this.settingsOpen() || this.changeAudio({ ...this.audio, muted: !this.audio.muted }, this.audio.muted ? 'note.unmuted' : 'note.muted'));
 
@@ -216,6 +224,7 @@ export class UIScene extends Phaser.Scene {
     // Settings may have changed the sound or the language.
     const onSettings = () => {
       this.audio = readAudio(session().saveStore);
+      this.captureBoundKeys();
       this.refreshLang();
     };
     this.game.events.on('settingsClosed', onSettings);
@@ -238,21 +247,44 @@ export class UIScene extends Phaser.Scene {
       this.game.events.off('playerDied', onDied);
     });
 
-    // The death screen: 1-9 picks a shrine; arrows or W/S move; Enter, Space or E wakes there.
+    // The death screen: 1-9 picks a shrine; the arrows or the up/down keys move; Enter, attack or interact wakes there.
     ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE']
       .forEach((k, i) => kb.addKey(k).on('down', () => this.chooseShrine(i)));
-    for (const k of ['UP', 'W']) kb.addKey(k).on('down', () => this.moveDeathPick(-1));
-    for (const k of ['DOWN', 'S']) kb.addKey(k).on('down', () => this.moveDeathPick(1));
-    for (const k of ['ENTER', 'SPACE', 'E']) kb.addKey(k).on('down', () => this.chooseShrine(this.deathPick));
 
     this.addTouchControls();
+  }
+
+  /** A key went down: System, map, or a move on the death screen, by the bindings. */
+  private boundKey(e: KeyboardEvent): void {
+    if (e.repeat || this.settingsOpen()) return;
+    const name = keyNameFromCode(e.keyCode, Phaser.Input.Keyboard.KeyCodes);
+    if (!name) return;
+    const a = actionForKey(bindings(), name);
+    if (this.panel === 'death') {
+      if (name === 'UP' || a === 'up') this.moveDeathPick(-1);
+      else if (name === 'DOWN' || a === 'down') this.moveDeathPick(1);
+      else if (name === 'ENTER' || a === 'attack' || a === 'interact') this.chooseShrine(this.deathPick);
+      return;
+    }
+    if (a === 'system') this.toggle('system');
+    else if (a === 'map') this.toggle('map');
+  }
+
+  private capturedVersion = -1;
+  /** Bound keys stay in the game (Tab would otherwise move the browser's focus off the canvas). */
+  private captureBoundKeys(): void {
+    if (this.capturedVersion === bindingsVersion()) return;
+    this.capturedVersion = bindingsVersion();
+    const b = bindings();
+    for (const a of ['system', 'map', 'up', 'down', 'attack', 'interact'] as const) for (const k of keysFor(b, a)) this.input.keyboard!.addKey(k);
   }
 
   /** The controls list under the minimap. Rebuilt when the language changes, since its width changes. */
   private buildKeysList(): void {
     this.keysText?.destroy();
-    const keyCol = this.add.text(4, 3, KEY_LINES.map(([k]) => k).join('\n'), { ...font(), color: '#ffe08a' });
-    const whatCol = this.add.text(keyCol.width + 10, 3, KEY_LINES.map(([, what]) => t(what)).join('\n'), { ...font(), color: '#c8d8e0' });
+    const lines = keyLines();
+    const keyCol = this.add.text(4, 3, lines.map(([k]) => k).join('\n'), { ...font(), color: '#ffe08a' });
+    const whatCol = this.add.text(keyCol.width + 10, 3, lines.map(([, what]) => t(what)).join('\n'), { ...font(), color: '#c8d8e0' });
     const boxW = keyCol.width + 10 + whatCol.width + 4;
     const boxH = Math.max(keyCol.height, whatCol.height) + 6;
     const backing = this.add.rectangle(0, 0, boxW, boxH, 0x10192e, 0.88).setOrigin(0).setStrokeStyle(1, 0x4d7282);
@@ -331,7 +363,7 @@ export class UIScene extends Phaser.Scene {
     this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xf05d70);
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x59dfca);
     const where = st.world.activeGate ? 'B'+(st.world.activeGate.floor ?? 1)+'/'+FLOOR_COUNT : t('hud.day', { day: st.world.day });
-    const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : 'Tab' }) : '';
+    const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : keyLabel(bindings().system[0]) }) : '';
     this.status.setText(t('hud.status', { level: p.level, rank: p.rank, hp: Math.ceil(hud.hp), maxHp: hud.maxHp, where, points }));
     // The panel's header row sits over this line, so it hides while a panel is open.
     this.status.setVisible(!open);

@@ -9,6 +9,10 @@ import { setFullscreen } from './fullscreen';
 import {
   ACTIONS, bindings, clearSlot, keyLabel, keyNameFromCode, rebind, resetBindings, setBindings, type Action, type Slot,
 } from '../game/bindings';
+import { lastInput } from '../game/inputMode';
+import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
+import { readPad } from './pad';
+import { PanelFocus } from './panelFocus';
 
 type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
 export interface SettingsData { store: Store }
@@ -30,6 +34,11 @@ export class SettingsScene extends Phaser.Scene {
   private capture: { action: Action; slot: Slot } | null = null;
   /** A line under the keys table: what to press, or why a key was refused. */
   private status = '';
+  private focus!: PanelFocus;
+  private readonly padEdges = new PadEdges();
+  private readonly navRepeat = new NavRepeat();
+  /** The arrows were used: show the focus outline for keyboard players too. */
+  private keysNav = false;
 
   constructor() {
     super('settings');
@@ -51,14 +60,49 @@ export class SettingsScene extends Phaser.Scene {
 
   create(): void {
     this.layer = this.add.container(0, 0);
-    this.input.keyboard!.on('keydown-ESC', () => this.back());
-    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.captureKey(e));
+    this.focus = new PanelFocus(this, this.layer, 50);
+    this.keysNav = false;
+    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.onKey(e));
     // Fullscreen can change from outside (F11, Esc): keep the row honest.
     const redraw = () => this.draw();
     this.scale.on('enterfullscreen', redraw).on('leavefullscreen', redraw);
     this.events.once('shutdown', () => this.scale.off('enterfullscreen', redraw).off('leavefullscreen', redraw));
     this.draw();
     sfx('panelOpen');
+  }
+
+  update(time: number): void {
+    const pad = readPad(this);
+    const just = this.padEdges.update(pad?.held ?? new Set<PadButton>());
+    const dir = this.navRepeat.step(pad ? navDir(pad) : null, time);
+    if (just.has('B')) this.back();
+    else if (!this.capture) {
+      if (just.has('A')) this.focus.confirm();
+      else if (dir) this.focus.move(dir);
+    }
+    if (this.scene.isActive()) this.focus.update(this.keysNav || lastInput() === 'pad');
+  }
+
+  /** Esc goes back; arrows move the focus and Enter or Space presses it; or a key for the waiting slot. */
+  private onKey(e: KeyboardEvent): void {
+    if (e.repeat && this.capture) return;
+    const name = keyNameFromCode(e.keyCode, Phaser.Input.Keyboard.KeyCodes);
+    if (name === 'ESC') {
+      this.back();
+      return;
+    }
+    if (this.capture) {
+      this.captureKey(name);
+      return;
+    }
+    const dir = ({ UP: 'up', DOWN: 'down', LEFT: 'left', RIGHT: 'right' } as const)[name as 'UP'];
+    if (dir) {
+      this.keysNav = true;
+      this.focus.move(dir);
+    } else if (name === 'ENTER' || name === 'SPACE') {
+      this.keysNav = true;
+      this.focus.confirm();
+    }
   }
 
   /** Back: from the keys page to the main page, else close. */
@@ -71,6 +115,7 @@ export class SettingsScene extends Phaser.Scene {
     }
     if (this.page !== 'main') {
       this.page = 'main';
+      this.focus.reset();
       this.draw();
       return;
     }
@@ -135,11 +180,9 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   /** While a slot waits: the pressed key goes there, unless it is reserved or another action has it. */
-  private captureKey(e: KeyboardEvent): void {
+  private captureKey(name: string | null): void {
     const c = this.capture;
-    if (!c || e.repeat) return;
-    const name = keyNameFromCode(e.keyCode, Phaser.Input.Keyboard.KeyCodes);
-    if (!name || name === 'ESC') return; // Esc cancels, through back()
+    if (!c || !name) return;
     const label = keyLabel(name);
     const r = name === 'BACKSPACE' || name === 'DELETE' ? clearSlot(bindings(), c.action, c.slot) : rebind(bindings(), c.action, c.slot, name);
     if (r.ok) {
@@ -194,6 +237,7 @@ export class SettingsScene extends Phaser.Scene {
     });
     this.button(VALUE_X, row(t('opt.controls')), t('opt.changeKeys'), () => {
       this.page = 'keys';
+      this.focus.reset();
       this.draw();
     });
     this.text(VIEW_W / 2, 232, t('opt.navHint'), '#8fa3b8', 8).setOrigin(0.5, 0);

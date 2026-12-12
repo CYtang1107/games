@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { startGame } from './start';
 
-const RUNTIME = '/src/game/runtime.ts';
 const ui = (page: Page, expr: string) =>
   page.evaluate(`(() => { const u = globalThis.ascentGame.scene.getScene('ui'); return ${expr}; })()`);
 
@@ -50,14 +49,21 @@ test('a game pad moves the hero, opens the System panel and presses panel button
   const after = await playerPos(page);
   expect(after.x).toBeGreaterThan(before.x + 10);
 
-  // The pad was noticed, and the keys help now shows pad glyphs.
-  const log = await page.evaluate(async (url) => (await import(url)).session().core.state, RUNTIME);
-  expect(log).toBeTruthy();
+  // The pad was noticed.
   await expect.poll(() => ui(page, 'u.log.map(l => l.text).join("|")')).toContain('Controller detected');
 
-  // Start opens the System panel; B closes it.
+  // Start opens the System panel. The d-pad moves a focus over its buttons, A presses, B closes.
   await padPress(page, 9);
   await expect.poll(() => ui(page, 'u.panel')).toBe('system');
+  expect(await ui(page, 'u.systemTab')).toBe('status');
+  await padPress(page, 15);
+  expect(await ui(page, 'u.padFocusText()')).toContain('Status');
+  await padPress(page, 15);
+  expect(await ui(page, 'u.padFocusText()')).toContain('Gear');
+  await padPress(page, 0);
+  await expect.poll(() => ui(page, 'u.systemTab')).toBe('gear');
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: test.info().outputPath('pad-focus.png') });
   await padPress(page, 1);
   await expect.poll(() => ui(page, 'u.panel')).toBe('none');
   // Back opens the map.

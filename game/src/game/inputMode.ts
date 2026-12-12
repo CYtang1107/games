@@ -3,16 +3,22 @@ export type InputMode = 'keys' | 'pad';
 
 let mode: InputMode = 'keys';
 let padSeen = false;
+let padNoted = false;
 
 export const lastInput = (): InputMode => mode;
 export function setLastInput(m: InputMode): void {
   mode = m;
 }
 
-/** True the first time a pad is seen this page load (for the "controller detected" line). */
-export function firstPadSighting(): boolean {
-  if (padSeen) return false;
+/** A pad is connected (called by whoever reads it). */
+export function markPadSeen(): void {
   padSeen = true;
-  return true;
 }
 export const padEverSeen = (): boolean => padSeen;
+
+/** True once per page load, for the "controller detected" System line. */
+export function firstPadSighting(): boolean {
+  if (padNoted) return false;
+  padNoted = true;
+  return true;
+}

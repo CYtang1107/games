@@ -38,8 +38,9 @@ import type { Skill } from '../core/types';
 import type { RecipeDef } from '../data/recipes';
 import { BOSS_SETS } from '../data/bossSets';
 import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
-import { PadEdges, type PadButton } from '../game/padMap';
-import { firstPadSighting, setLastInput } from '../game/inputMode';
+import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
+import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
+import { PanelFocus } from './panelFocus';
 import { readPad } from './pad';
 import { SettingsScene } from './SettingsScene';
 import { actionForKey, bindings, bindingsVersion, keyLabel, keyNameFromCode, keysFor, moveLabel, type Action } from '../game/bindings';
@@ -127,6 +128,10 @@ export class UIScene extends Phaser.Scene {
   private mapPlay: PlayScene | null = null;
   private bigMap: { x: number; y: number; scale: number } | null = null;
   private readonly padEdges = new PadEdges();
+  private readonly navRepeat = new NavRepeat();
+  /** Pad focus over the open panel's buttons. */
+  private focus!: PanelFocus;
+  private focusPanel: Panel = 'none';
 
   constructor() {
     super('ui');
@@ -170,6 +175,8 @@ export class UIScene extends Phaser.Scene {
     this.arrowIcon = this.add.image(ax, HK_Y + HK_H / 2, 'icon_arrow').setOrigin(0, 0.5).setVisible(false);
     this.arrowText = this.add.text(ax + 17, HK_Y + 2, '', font()).setVisible(false);
     this.panelLayer = this.add.container(0, 0).setDepth(10);
+    this.focus = new PanelFocus(this, this.panelLayer);
+    this.focusPanel = 'none';
     // Minimap, top right. Clicking or tapping it opens the full map.
     this.minimapBox = this.add.rectangle(MM_X - 1, MM_Y - 1, MM_W + 2, MM_H + 2, 0x05080f, 0.75).setOrigin(0).setStrokeStyle(1, 0x7fd0ff, 0.6);
     this.minimap = this.add.image(MM_X, MM_Y, '__DEFAULT').setOrigin(0).setVisible(false);
@@ -417,15 +424,39 @@ export class UIScene extends Phaser.Scene {
     this.updatePad();
   }
 
-  /** Start opens the System panel, Back the map, B closes a panel. */
+  /**
+   * Start opens the System panel, Back the map. In a panel the d-pad or stick moves the focus, A presses
+   * the focused button and B closes the panel; on the death screen they pick and take a shrine.
+   */
   private updatePad(): void {
     const pad = readPad(this);
     const just = this.padEdges.update(pad?.held ?? new Set<PadButton>());
-    if (!pad || this.settingsOpen()) return;
+    if (this.panel !== this.focusPanel) {
+      this.focusPanel = this.panel;
+      this.focus.reset();
+    }
+    const settings = this.settingsOpen();
+    this.focus.update(lastInput() === 'pad' && this.panel !== 'none' && this.panel !== 'death' && !settings);
+    const dir = this.navRepeat.step(pad && !settings ? navDir(pad) : null, this.time.now);
+    if (!pad || settings) return;
     if (firstPadSighting()) session().note(t('note.padOn'));
+    if (this.panel === 'death') {
+      if (dir === 'up' || dir === 'down') this.moveDeathPick(dir === 'up' ? -1 : 1);
+      if (just.has('A')) this.chooseShrine(this.deathPick);
+      return;
+    }
     if (just.has('Start')) this.toggle('system');
     else if (just.has('Back')) this.toggle('map');
-    else if (just.has('B') && this.panel !== 'none') this.toggle(this.panel);
+    else if (this.panel === 'none') return;
+    else if (just.has('B')) this.toggle(this.panel);
+    else if (just.has('A')) this.focus.confirm();
+    else if (dir) this.focus.move(dir);
+  }
+
+  /** The control the pad focus is on, for the e2e test. */
+  padFocusText(): string | null {
+    const f = this.focus.focused();
+    return f instanceof Phaser.GameObjects.Text ? f.text : f ? f.type : null;
   }
 
   private bar(x: number, y: number, w: number, h: number, frac: number, color: number): void {

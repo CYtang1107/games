@@ -17,6 +17,9 @@ import { watchStore } from '../platform/watchedStore';
 import { DUNGEON } from '../world/tileArt';
 import { startGame } from './startGame';
 import { SettingsScene } from './SettingsScene';
+import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
+import { padEverSeen } from '../game/inputMode';
+import { readPad } from './pad';
 
 /** When the browser save was last written (ms since epoch), for the save cards. Not part of the cloud bundle. */
 export const LOCAL_SAVED_AT_KEY = 'ascent.savedAt';
@@ -115,6 +118,10 @@ export class TitleScene extends Phaser.Scene {
   private layer!: Phaser.GameObjects.Container;
   private checkingText: Phaser.GameObjects.Text | null = null;
   private dots = 0;
+  private readonly padEdges = new PadEdges();
+  private readonly navRepeat = new NavRepeat();
+  /** A pad was seen when the menu was last drawn (for the "controller detected" line). */
+  private padShown = false;
 
   constructor() {
     super('title');
@@ -195,7 +202,19 @@ export class TitleScene extends Phaser.Scene {
   }
 
   /** Rebuild every piece of text: after a phase change, a new selection or a language switch. */
+  /** The pad moves the selection (d-pad or stick) and A presses it, like the arrows and Enter. */
+  update(time: number): void {
+    const pad = readPad(this);
+    const just = this.padEdges.update(pad?.held ?? new Set<PadButton>());
+    const dir = this.navRepeat.step(pad ? navDir(pad) : null, time);
+    if (padEverSeen() !== this.padShown) this.redraw();
+    if (!pad || this.scene.isActive('settings')) return;
+    if (dir) this.move(dir === 'up' || dir === 'left' ? -1 : 1);
+    if (just.has('A') || just.has('Start')) this.press();
+  }
+
   private redraw(): void {
+    this.padShown = padEverSeen();
     this.layer.removeAll(true);
     this.checkingText = null;
     const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => {

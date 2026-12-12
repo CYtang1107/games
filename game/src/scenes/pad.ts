@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { setLastInput } from '../game/inputMode';
+import { markPadSeen, setLastInput } from '../game/inputMode';
 import { padFrame, type PadFrame } from '../game/padMap';
 
 /**
@@ -11,6 +11,7 @@ export function readPad(scene: Phaser.Scene): PadFrame | null {
   if (!gp || gp.total === 0) return null;
   const pad = gp.getAll().find((p) => p?.connected);
   if (!pad) return null;
+  markPadSeen();
   const f = padFrame(pad.buttons.map((b) => b.value), pad.axes.map((a) => a.getValue()));
   if (f.held.size > 0 || f.moveX !== 0 || f.moveY !== 0 || f.aim) setLastInput('pad');
   return f;

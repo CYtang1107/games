@@ -5,7 +5,7 @@ test('enter the tower, clear floor 1, climb to floor 2 with a modifier line', as
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   const url='/src/game/runtime.ts';
-  const shots=process.env.TOWER_SHOTS;
+  const shots:string|undefined=(globalThis as any).process?.env?.TOWER_SHOTS;
   await page.goto('/');
   await startGame(page);
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);

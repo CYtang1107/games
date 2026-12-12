@@ -16,6 +16,7 @@ import { relTime } from '../platform/relTime';
 import { watchStore } from '../platform/watchedStore';
 import { DUNGEON } from '../world/tileArt';
 import { startGame } from './startGame';
+import { SettingsScene } from './SettingsScene';
 
 /** When the browser save was last written (ms since epoch), for the save cards. Not part of the cloud bundle. */
 export const LOCAL_SAVED_AT_KEY = 'ascent.savedAt';
@@ -154,6 +155,10 @@ export class TitleScene extends Phaser.Scene {
     kb?.on('keydown-RIGHT', () => this.move(1));
     kb?.on('keydown-ENTER', () => this.press());
     kb?.on('keydown-SPACE', () => this.press());
+    // Settings may have changed the language.
+    const onSettings = () => this.redraw();
+    this.game.events.on('settingsClosed', onSettings);
+    this.events.once('shutdown', () => this.game.events.off('settingsClosed', onSettings));
 
     this.time.addEvent({ delay: 400, loop: true, callback: () => this.tickDots() });
     this.time.delayedCall(3000, () => {
@@ -326,6 +331,7 @@ export class TitleScene extends Phaser.Scene {
     }
     out.push({ label: t('title.newGame'), enabled: ready, press: () => (local ? this.setPhase('confirm') : this.go(Session.fresh(this.sessionStore, this.args.seed))) });
     out.push({ ...lang, enabled: ready });
+    out.push({ label: t('opt.title'), enabled: true, press: () => SettingsScene.open(this, this.args.store) });
     if (this.phase === 'checking' && this.offlineOffered) out.push({ label: t('title.playOffline'), enabled: true, press: () => this.onAccount(null, true) });
     return out;
   }
@@ -339,6 +345,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private move(d: number): void {
+    if (this.scene.isActive('settings')) return;
     const n = this.items.length;
     if (n === 0) return;
     let i = this.sel;
@@ -354,6 +361,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private press(): void {
+    if (this.scene.isActive('settings')) return;
     const item = this.items[this.sel];
     if (!item?.enabled) return;
     sfx('click');

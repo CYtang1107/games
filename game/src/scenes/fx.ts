@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
+import { display, motionReduced } from '../game/prefs';
 
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 type EmitterConfig = Phaser.Types.GameObjects.Particles.ParticleEmitterConfig;
 
-/** True when the system asks for less motion: then there is no screen shake and no hit-stop. */
+/** True when the player (Settings) or else the system asks for less motion: then there is no screen shake and no hit-stop. */
 export function reducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  return motionReduced(display(), typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true);
 }
 
 const FONT = { fontFamily: 'monospace', stroke: '#000000', strokeThickness: 2, resolution: 2 };
@@ -14,7 +15,6 @@ const FONT = { fontFamily: 'monospace', stroke: '#000000', strokeThickness: 2, r
 export class Fx {
   /** Scene-clock time until which the arena holds still (hit-stop). */
   stopUntil = 0;
-  private readonly calm = reducedMotion();
   private readonly sparks: Emitter;
   private readonly dustCloud: Emitter;
   private readonly drops: Emitter;
@@ -71,11 +71,12 @@ export class Fx {
   }
 
   shake(strong = false): void {
-    if (!this.calm) this.scene.cameras.main.shake(strong ? 180 : 110, strong ? 0.008 : 0.004);
+    // Read each time, so a change in Settings applies at once.
+    if (!reducedMotion() && display().shake) this.scene.cameras.main.shake(strong ? 180 : 110, strong ? 0.008 : 0.004);
   }
 
   hitStop(ms: number): void {
-    if (!this.calm) this.stopUntil = Math.max(this.stopUntil, this.scene.time.now + ms);
+    if (!reducedMotion()) this.stopUntil = Math.max(this.stopUntil, this.scene.time.now + ms);
   }
 
   /** Rising motes over a gate or portal, until the returned emitter is destroyed. */

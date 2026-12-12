@@ -67,3 +67,33 @@ test('a game pad moves the hero, opens the System panel and presses panel button
   await expect.poll(() => ui(page, 'u.panel')).toBe('none');
   expect(errors).toEqual([]);
 });
+
+test('Settings opens from the System panel and fullscreen toggles (or at least is stored)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await startGame(page);
+  await page.waitForFunction(() => Boolean((globalThis as any).ascentGame?.scene.getScene('world')?.player));
+  await page.locator('canvas').click();
+  await page.keyboard.press('Tab', { delay: 100 });
+  await expect.poll(() => ui(page, 'u.panel')).toBe('system');
+  await ui(page, 'u.openSettings()');
+  await page.waitForFunction(() => (globalThis as any).ascentGame.scene.isActive('settings'));
+  await page.screenshot({ path: test.info().outputPath('settings-en.png') });
+
+  // The fullscreen row's button (canvas 480x270 drawn at 2x).
+  await page.mouse.click(2 * 236, 2 * 52);
+  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('ascent.display') ?? 'null')?.fullscreen ?? null);
+  await expect.poll(stored).toBe(true);
+  const full = await page.evaluate(() => (globalThis as any).ascentGame.scale.isFullscreen as boolean);
+  test.info().annotations.push({ type: 'fullscreen', description: full ? 'entered' : 'refused by the browser; setting stored' });
+  await page.mouse.click(2 * 236, 2 * 52);
+  await expect.poll(stored).toBe(false);
+  expect(await page.evaluate(() => (globalThis as any).ascentGame.scale.isFullscreen)).toBe(false);
+
+  // Esc closes Settings but leaves the System panel open.
+  await page.keyboard.press('Escape', { delay: 100 });
+  await page.waitForFunction(() => !(globalThis as any).ascentGame.scene.isActive('settings'));
+  expect(await ui(page, 'u.panel')).toBe('system');
+  expect(errors).toEqual([]);
+});

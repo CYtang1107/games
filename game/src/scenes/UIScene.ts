@@ -9,7 +9,7 @@ import { drawMarket, type MarketTab, type MarketState } from './market';
 import Phaser from 'phaser';
 import { noticeSound, pickTrack } from '../audio/choose';
 import { sfx, setAudioSettings, setMusic } from '../audio/player';
-import { readAudio, stepVolume, writeAudio, type AudioSettings } from '../audio/settings';
+import { readAudio, writeAudio, type AudioSettings } from '../audio/settings';
 import { freeSlots } from '../core/items/gear';
 import { xpToNext } from '../core/progression';
 import { exportSave, importSave } from '../core/save';
@@ -41,6 +41,7 @@ import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
 import { PadEdges, type PadButton } from '../game/padMap';
 import { firstPadSighting, setLastInput } from '../game/inputMode';
 import { readPad } from './pad';
+import { SettingsScene } from './SettingsScene';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
@@ -178,7 +179,7 @@ export class UIScene extends Phaser.Scene {
     kb.addKey('I').on('down', () => this.toggle('system'));
     kb.addKey('M').on('down', () => this.toggle('map'));
     // N mutes and unmutes, even with a panel open.
-    kb.addKey('N').on('down', () => this.changeAudio({ ...this.audio, muted: !this.audio.muted }, this.audio.muted ? 'note.unmuted' : 'note.muted'));
+    kb.addKey('N').on('down', () => this.settingsOpen() || this.changeAudio({ ...this.audio, muted: !this.audio.muted }, this.audio.muted ? 'note.unmuted' : 'note.muted'));
 
     // The in-game clock, at the edge under the minimap.
     this.clock = this.add.text(VIEW_W - 6, MM_Y + MM_H + 3, '', font()).setOrigin(1, 0).setDepth(5);
@@ -191,7 +192,7 @@ export class UIScene extends Phaser.Scene {
     this.clock.setBackgroundColor('#10192e');
     this.buildKeysList();
     kb.addKey('H').on('down', () => {
-      if (this.panel !== 'none') return;
+      if (this.panel !== 'none' || this.settingsOpen()) return;
       this.keysHidden = !this.keysHidden;
       try {
         session().saveStore.setItem(KEYS_HIDDEN_KEY, this.keysHidden ? '1' : '');
@@ -199,7 +200,7 @@ export class UIScene extends Phaser.Scene {
         // Storage is full or blocked: the choice just is not remembered.
       }
     });
-    kb.addKey('ESC').on('down', () => { if (this.panel !== 'none') this.toggle(this.panel); });
+    kb.addKey('ESC').on('down', () => { if (this.panel !== 'none' && !this.settingsOpen()) this.toggle(this.panel); });
     // Zoom the world (not the HUD): + / - (with or without the numpad) or the mouse wheel, only during play.
     const zoomBy = (dir: 1 | -1) => {
       if (playScene()?.introducingBoss) return;
@@ -212,6 +213,13 @@ export class UIScene extends Phaser.Scene {
     for (const k of ['PLUS', 'NUMPAD_ADD']) kb.addKey(k).on('down', () => zoomBy(1));
     for (const k of ['MINUS', 'NUMPAD_SUBTRACT']) kb.addKey(k).on('down', () => zoomBy(-1));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => { if (dy !== 0) zoomBy(dy < 0 ? 1 : -1); });
+    // Settings may have changed the sound or the language.
+    const onSettings = () => {
+      this.audio = readAudio(session().saveStore);
+      this.refreshLang();
+    };
+    this.game.events.on('settingsClosed', onSettings);
+    this.events.once('shutdown', () => this.game.events.off('settingsClosed', onSettings));
     const openTown = (which:'merchant'|'board') => this.toggle(which);
     this.game.events.on('openTown',openTown);
     this.events.once('shutdown',()=>this.game.events.off('openTown',openTown));
@@ -254,6 +262,11 @@ export class UIScene extends Phaser.Scene {
   /** Switch to the next language and redraw everything that shows text. Public for the e2e test. */
   cycleLang(): void {
     setLang(nextLang(getLang()), session().saveStore);
+    this.refreshLang();
+  }
+
+  /** Redraw everything that shows text in the current language. */
+  private refreshLang(): void {
     for (const txt of [this.status, this.bossText, this.logText, this.clock, this.promptText, this.arrowText, ...this.hotkeyText]) {
       txt.style.testString = measureString();
       txt.setResolution(txt === this.logText ? textRes() : 1);
@@ -376,7 +389,7 @@ export class UIScene extends Phaser.Scene {
   private updatePad(): void {
     const pad = readPad(this);
     const just = this.padEdges.update(pad?.held ?? new Set<PadButton>());
-    if (!pad) return;
+    if (!pad || this.settingsOpen()) return;
     if (firstPadSighting()) session().note(t('note.padOn'));
     if (just.has('Start')) this.toggle('system');
     else if (just.has('Back')) this.toggle('map');
@@ -448,8 +461,18 @@ export class UIScene extends Phaser.Scene {
     }
   }
 
+  /** The Settings menu is open over this scene: its keys and buttons are its own. */
+  private settingsOpen(): boolean {
+    return this.scene.isActive('settings');
+  }
+
+  /** Open Settings over the System panel. Public for the e2e test. */
+  openSettings(): void {
+    SettingsScene.open(this, session().saveStore);
+  }
+
   private toggle(p: Panel): void {
-    if (playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
+    if (this.settingsOpen() || playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
     if(this.panel==='runes' && p!=='runes')return;
     if(p==='runes'){
       this.runeHint=false;
@@ -751,17 +774,8 @@ export class UIScene extends Phaser.Scene {
       y += 11;
     }
     y += 4;
-    const heading = this.text(28, y, t('sys.sound'), '#7de5da');
-    if (this.audio.muted) this.text(28 + heading.width + 8, y, t('sys.muted'), '#a3b7cb');
-    y += 12;
-    const volumeRow = (label: string, key: 'music' | 'sfx') => {
-      this.text(28, y, label);
-      this.panelLayer.add(this.button(130, y, '[-]', () => this.changeAudio({ ...this.audio, [key]: stepVolume(this.audio[key], -1) })));
-      this.panelLayer.add(this.button(152, y, '[+]', () => this.changeAudio({ ...this.audio, [key]: stepVolume(this.audio[key], 1) })));
-      y += 12;
-    };
-    volumeRow(t('sys.music', { v: Math.round(this.audio.music * 100) }), 'music');
-    volumeRow(t('sys.sfx', { v: Math.round(this.audio.sfx * 100) }), 'sfx');
+    // Sound, display, language and keys live in Settings.
+    this.panelLayer.add(this.button(28, y, t('opt.open'), () => this.openSettings()));
 
     const rx = 200;
     let ry = 56;

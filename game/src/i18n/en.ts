@@ -426,6 +426,21 @@ export const en = {
   'slot.short.helm': 'Helm',
   'slot.short.charm': 'Charm',
   'note.padOn': 'Controller detected. Start opens the System panel, Back the map.',
+  'opt.title': 'Settings',
+  'opt.open': '[ Settings ]',
+  'opt.back': '[ Back ]',
+  'opt.on': 'On',
+  'opt.off': 'Off',
+  'opt.fullscreen': 'Fullscreen',
+  'opt.fsHint': 'F11 or Alt+Enter',
+  'opt.muteHint': 'N mutes',
+  'opt.shake': 'Screen shake',
+  'opt.motion': 'Reduced motion',
+  'opt.followSystem': '(system setting)',
+  'opt.language': 'Language',
+  'opt.controls': 'Controls',
+  'opt.changeKeys': '[ Change keys ]',
+  'opt.navHint': 'Arrows or d-pad move, Enter or A chooses, Esc or B goes back.',
 } as const;
 
 export type MsgKey = keyof typeof en;

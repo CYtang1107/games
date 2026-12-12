@@ -1,16 +1,10 @@
 import Phaser from 'phaser';
 import { installAudio } from '../audio/player';
 import { readAudio } from '../audio/settings';
-import { initLang, measureString, px, t, textRes } from '../i18n';
-import { noticeText } from '../game/noticeText';
-import { Session } from '../game/session';
+import { initLang } from '../i18n';
 import { safeStore } from '../game/storage';
-import { VIEW_W } from '../game/tuning';
 import { bakeArtTiles } from './artTiles';
-import { startGame } from './startGame';
 import { makeTextures } from './textures';
-
-const text = (size: number) => ({ fontFamily: 'monospace', fontSize: px(size), testString: measureString(), color: '#e8f5e0', resolution: textRes() });
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -31,17 +25,7 @@ export class BootScene extends Phaser.Scene {
     initLang(store, navigator.languages?.length ? navigator.languages : [navigator.language]);
     installAudio(readAudio(store));
     const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
-    const boot = Session.boot(store, seed);
-    if (boot.kind === 'ready') {
-      startGame(this, boot.session, persistent, null);
-      return;
-    }
-    // Saves exist but none could be loaded. Show why, and write nothing until the player chooses.
-    const lines = boot.notices.map(noticeText).filter((t): t is string => t !== null);
-    this.add.text(16, 16, [t('boot.header'), ...lines].join('\n'), { ...text(10), wordWrap: { width: VIEW_W - 32, useAdvancedWrap: true } });
-    const button = this.add
-      .text(16, 200, t('boot.newGame'), { ...text(12), color: '#ffe08a' })
-      .setInteractive({ useHandCursor: true });
-    button.on('pointerdown', () => startGame(this, Session.fresh(store, seed), persistent, null));
+    // The title screen makes the session: it may first swap in the player's cloud save.
+    this.scene.start('title', { store, persistent, seed });
   }
 }

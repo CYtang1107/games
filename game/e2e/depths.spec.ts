@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { startGame } from './start';
 
 test('five floors, locked vaults, persistent treasure and final exit', async ({page}) => {
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   const url='/src/game/runtime.ts';
   await page.goto('/');
+  await startGame(page);
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
   await page.evaluate(async url=>{
     const s=(await import(url)).session();
@@ -53,6 +55,7 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     expect(a.loot.gear).toHaveLength(i*2);
     if(i===2){
       await page.reload();
+      await startGame(page);
       await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('dungeon')?.nextPortal);
       await interact('vault');
       expect((await active()).loot).toEqual(a.loot);

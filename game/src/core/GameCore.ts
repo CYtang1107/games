@@ -544,7 +544,7 @@ export class GameCore {
     const luck = this.luck('combat') + 5 * floor;
     const notices: Notice[] = [];
     if (kind === 'vault') {
-      const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool'));
+      const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool' && !b.set));
       const rolled = rollRarity(this.rng, luck, this.legendaryBonus());
       const minimum = floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
       const rarity = rarityIndex(rolled) < rarityIndex(minimum) ? minimum : rolled;
@@ -560,7 +560,7 @@ export class GameCore {
 
   buyEquipment(baseId: string): Result<Gear> {
     const base = this.data.gearBases.find((b) => b.id === baseId);
-    if (!base) return fail('That gear is not in your inventory.');
+    if (!base || base.set) return fail('That gear is not in your inventory.');
     const cost = equipmentPrice(base.tier);
     if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
     this.s.loot.essence -= cost;
@@ -586,7 +586,7 @@ export class GameCore {
   pray(): Result<Gear> {
     const cost = this.s.loot.prayed ? PRAYER_COST : 0;
     if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
-    const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool'));
+    const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool' && !b.set));
     const loot=this.s.loot;
     const roll=rollFromWeights(this.rng, this.drawOdds());
     const rarity=(loot.legendMisses??0)>=49?'legendary':

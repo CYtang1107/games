@@ -58,7 +58,8 @@ export function drawMarket(kit: PanelKit, tab: MarketTab, state: MarketState): v
       box(x+1,71,14,3,i%2 ? 0xd89967 : 0x943747);
       box(x+3,74,10,1,i%2 ? 0xbb714e : 0x783143);
     }
-    const stock = books ? data.affixes : data.gearBases;
+    // Boss set pieces come only from the anvil; they come after the shop stock, so indices match.
+    const stock = books ? data.affixes : data.gearBases.filter(b=>!b.set);
     const rows = Math.ceil(stock.length / 4);
     const step = rows === 3 ? 38 : 29;
     stock.forEach((item,i) => {

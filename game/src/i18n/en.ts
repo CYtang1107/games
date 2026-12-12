@@ -250,6 +250,8 @@ export const en = {
   'note.trialIntro': 'Trial gate, rank {rank}. Defeat the boss and step into its light to clear the gate. The blue portal takes you home with your loot.',
   'note.bossFalls': 'The boss falls. A bright portal opens where it stood.',
   'note.saveFailed': 'Could not save the game. Storage may be full.',
+  'note.achievementRecognised': '1 achievement recognised',
+  'note.achievementsRecognised': '{n} achievements recognised',
   'note.noStorage': 'This browser is not keeping saves. Progress lasts until the page closes.',
   'title.signedIn': 'Signed in as {name}',
   'title.signedInNoName': 'Signed in with Claude',

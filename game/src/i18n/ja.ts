@@ -252,6 +252,8 @@ export const ja: Record<MsgKey, string> = {
   'note.trialIntro': '試練のゲート（ランク{rank}）。ボスを倒して、その光の中へ進めばクリア。青いポータルで戦利品ごと帰還できる。',
   'note.bossFalls': 'ボスを倒した。その場に輝くポータルが開く。',
   'note.saveFailed': 'セーブできなかった。容量がいっぱいかもしれない。',
+  'note.achievementRecognised': '実績を1件認定',
+  'note.achievementsRecognised': '実績を{n}件認定',
   'note.noStorage': 'このブラウザはセーブを保持しない。進行状況はページを閉じるまで残る。',
   'title.signedIn': '{name} でサインイン中',
   'title.signedInNoName': 'Claude でサインイン中',

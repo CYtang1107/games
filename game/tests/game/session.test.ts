@@ -284,3 +284,24 @@ describe('Session achievements', () => {
     expect(handle).toHaveBeenCalledWith(expect.objectContaining({ fightMs: 5000, hitless: true }));
   });
 });
+
+describe('Session retroactive achievements', () => {
+  it('an older save earns what it proves quietly, with one summary line', () => {
+    const store = memoryStore();
+    const state = GameCore.newGame(7).snapshot();
+    state.achievements = {};
+    state.tally = { kills: 150, fish: 2 };
+    writeSave(store, state);
+    const boot = Session.boot(store, 1);
+    if (boot.kind !== 'ready') throw new Error('expected ready');
+    const lines = boot.session.drain().filter((n) => n.type === 'warning').map((n) => (n as { message: string }).message);
+    expect(lines).toEqual(['3 achievements recognised']);
+    boot.session.update(300);
+    expect(boot.session.takeUnlocks()).toEqual([]);
+  });
+
+  it('a new game says nothing', () => {
+    const s = Session.fresh(memoryStore(), 5);
+    expect(s.drain()).toEqual([]);
+  });
+});

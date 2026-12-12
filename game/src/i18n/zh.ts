@@ -252,6 +252,8 @@ export const zh: Record<MsgKey, string> = {
   'note.trialIntro': '试炼之门（{rank} 阶）。击败首领并踏入其光芒即可通关。蓝色传送阵会带着战利品送你回家。',
   'note.bossFalls': '首领倒下了，原地出现一道明亮的传送阵。',
   'note.saveFailed': '无法保存游戏，存储空间可能已满。',
+  'note.achievementRecognised': '已认可 1 项成就',
+  'note.achievementsRecognised': '已认可 {n} 项成就',
   'note.noStorage': '此浏览器不保存存档，进度只在关闭页面前有效。',
   'title.signedIn': '已登录：{name}',
   'title.signedInNoName': '已通过 Claude 登录',

@@ -53,6 +53,9 @@ export class Session {
 
   constructor(readonly core: GameCore, private readonly store: SaveStore, notices: Notice[] = []) {
     this.queue.push(...notices);
+    // A save from before achievements: what it already proves unlocked quietly, so one line instead of a burst of toasts.
+    const n = core.recognised;
+    if (n > 0) this.note(n === 1 ? t('note.achievementRecognised') : t('note.achievementsRecognised', { n }));
   }
 
   /**

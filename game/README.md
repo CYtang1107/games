@@ -73,6 +73,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - **Arrows.** Every shot uses one arrow. 1 copper makes 20 arrows at the anvil. The arrow count shows beside the hotkeys while a bow is equipped.
 - Crit, Frostbite, Tempest and Vampiric work with every weapon, and attack speed shortens every cooldown. Effects take the weapon's rarity colour; legendary weapons add gold motes. The equipped weapon is drawn in your hand.
 - **Gear tab.** The System panel (Tab) has two tabs, Status and Gear. Gear shows your character with three equipment slots (click a slot to take the item off), your stats, the bag (click an item to equip it; hover for a tooltip that compares it with what you wear), your materials with names and counts, your tomes, and Essence and pity. On a touch screen the first tap shows the tooltip and a second tap acts.
+- **Luck (LUK).** A fifth stat, bought with stat points in the Status tab. Each point adds 0.5% crit, counts as 3 item Luck for drops, crafting, mining, fishing, chests and the Lucky Draw, and adds 0.05% Legendary chance (up to +3%). The altar shows your own rarity chances. Saves from older versions start with LUK 0.
 - The anvil's Craft tab shows each recipe's picture and the materials it needs (have/need).
 
 ## Weapon skills and AI skill names
@@ -101,7 +102,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
     `equip`, `unequip`, `spendArrow`, `setHotkey`, `allocateStat`, `dungeonFor`) return a `Result`: on failure
     `{ ok: false, reason }`, on success `{ ok: true, value, notices }`
   - read helpers: `state` (read-only view), `snapshot()` (deep copy for saving), `derivedStats()`,
-    `luck(activity)`, `gearBonuses()`, `equippedWeaponKind()`
+    `luck(activity)`, `legendaryBonus()`, `drawOdds()`, `gearBonuses()`, `equippedWeaponKind()`
 - `src/game/weapons.ts` - weapon attack rules (tap and hold specs, hit shapes, charge, auto-aim), pure and tested;
   `src/scenes/weaponAttacks.ts` runs them in the play scene.
 - `src/core/save.ts`:

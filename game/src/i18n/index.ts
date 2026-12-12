@@ -63,6 +63,18 @@ export const hasKey = (key: string): key is MsgKey => key in en;
 /** A font size: Chinese and Japanese one pixel larger, so they stay readable. */
 export const px = (base: number): string => `${base + (current === 'en' ? 0 : 1)}px`;
 
+/**
+ * The sample Phaser measures to size a text box. The CJK fallback font rises above Latin letters,
+ * so in Chinese and Japanese a CJK character is measured too, or the tops of glyphs such as エ are cut off.
+ */
+/**
+ * Text texture resolution. The canvas is 480x270 with nearest-pixel filtering, so text drawn at 2x and
+ * shrunk loses every other pixel row. Latin letters survive that; thin CJK strokes (the bars of エ, テ) do not.
+ */
+export const textRes = (): number => (current === 'en' ? 2 : 1);
+
+export const measureString = (): string => (current === 'en' ? '|M\u00c9qgy' : '|M\u00c9qgy\u56fd\u30a8');
+
 /** A shrine's name in the current language (shrines are places, so they are translated). */
 export function shrineName(id: string, fallback: string): string {
   const key = `shrine.${id}`;

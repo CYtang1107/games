@@ -11,14 +11,14 @@ import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
 import { readZoom, stepZoom, writeZoom } from '../game/zoom';
-import { getLang, LANG_NAMES, nextLang, px, setLang, shrineName, t, type MsgKey } from '../i18n';
+import { getLang, LANG_NAMES, measureString, nextLang, textRes, px, setLang, shrineName, t, type MsgKey } from '../i18n';
 import { translateRefusal } from '../i18n/refusals';
 import { drawMarkers, MARKER_COLORS, paintMap } from './mapPainter';
 import { restartWith } from './restart';
 
 const FONT = { fontFamily: 'monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
-const font = (base = 9) => ({ ...FONT, fontSize: px(base) });
+const font = (base = 9) => ({ ...FONT, fontSize: px(base), testString: measureString(), resolution: textRes() });
 const LOG_LINES = 6;
 const LOG_LIFE_MS = 9000;
 const HK_W = 40;
@@ -174,8 +174,11 @@ export class UIScene extends Phaser.Scene {
   /** Switch to the next language and redraw everything that shows text. Public for the e2e test. */
   cycleLang(): void {
     setLang(nextLang(getLang()), session().saveStore);
-    for (const txt of [this.status, this.bossText, this.logText, this.clock, ...this.hotkeyText]) txt.setFontSize(px(9));
-    this.promptText.setFontSize(px(10));
+    for (const txt of [this.status, this.bossText, this.logText, this.clock, this.promptText, ...this.hotkeyText]) {
+      txt.style.testString = measureString();
+      txt.setResolution(textRes());
+      txt.setFontSize(px(txt === this.promptText ? 10 : 9));
+    }
     this.buildKeysList();
     this.drawPanel();
   }

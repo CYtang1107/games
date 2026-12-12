@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { initLang, px, t } from '../i18n';
+import { initLang, measureString, px, t, textRes } from '../i18n';
 import { noticeText } from '../game/noticeText';
 import { session, setSession } from '../game/runtime';
 import { Session } from '../game/session';
@@ -8,7 +8,7 @@ import { VIEW_W } from '../game/tuning';
 import { bakeArtTiles } from './artTiles';
 import { makeTextures } from './textures';
 
-const text = (size: number) => ({ fontFamily: 'monospace', fontSize: px(size), color: '#e8f5e0', resolution: 2 });
+const text = (size: number) => ({ fontFamily: 'monospace', fontSize: px(size), testString: measureString(), color: '#e8f5e0', resolution: textRes() });
 
 export class BootScene extends Phaser.Scene {
   constructor() {

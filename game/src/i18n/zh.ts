@@ -112,7 +112,7 @@ export const zh: Record<MsgKey, string> = {
   // Prompts
   'prompt.bite': '咬钩了！按 E！',
   'prompt.waiting': '等待鱼儿上钩……',
-  'prompt.attune': 'E：在{name}神龛结缘',
+  'prompt.attune': 'E：与{name}神龛结缘',
   'prompt.gate': 'E：进入 {rank} 阶传送门',
   'prompt.trialGate': 'E：进入 {rank} 阶试炼之门',
   'prompt.fish': 'E：钓鱼',

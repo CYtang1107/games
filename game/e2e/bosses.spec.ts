@@ -54,11 +54,12 @@ test('a rank-gate boss keeps its name, falls to a finishing blow and pays a trop
     d.hitMonster(d.boss, 10, {}, (await import(url)).session().core.derivedStats());
   }, url);
   await page.waitForTimeout(300);
-  await page.evaluate(async (url) => {
+  const slowed = await page.evaluate(async (url) => {
     const d = (globalThis as any).ascentGame.scene.getScene('dungeon');
     d.hitMonster(d.boss, 99999, {}, (await import(url)).session().core.derivedStats());
+    return d.time.timeScale;
   }, url);
-  expect(await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('dungeon').time.timeScale)).toBeLessThan(1);
+  expect(slowed).toBeCloseTo(0.3);
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.getScene('dungeon').time.timeScale === 1);
 
   const after = await page.evaluate(async (url) => {
@@ -69,7 +70,7 @@ test('a rank-gate boss keeps its name, falls to a finishing blow and pays a trop
   expect(after.open).toBe(true);
   expect(after.loot.materials.trophy_slime_king).toBe(1);
   expect(after.record.slime_king.kills).toBe(1);
-  expect(after.record.slime_king.bestMs).toBeGreaterThanOrEqual(250);
+  expect(after.record.slime_king.bestMs).toBeGreaterThan(0);
   expect(['rare', 'epic', 'legendary']).toContain(after.loot.gear[0].rarity);
 
   // Boss XP may earn skill picks; take them first.

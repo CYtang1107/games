@@ -1,3 +1,4 @@
+import { cleave, impact, pierce } from './attackArt';
 import Phaser from 'phaser';
 import type { DerivedStats } from '../core/GameCore';
 import type { Rarity } from '../core/types';
@@ -33,7 +34,7 @@ export interface WeaponFrame {
 
 /** Each weapon's own effect colour, used for common weapons; better rarities tint effects their colour. */
 const BASE_TINT: Record<AttackKind, number> = {
-  none: 0xffffff, sword: 0xffffff, dagger: 0x7fe8ff, axe: 0xffa040, spear: 0xffffff, hammer: 0xffffff, bow: 0xffffff,
+  none: 0xffffff, sword: 0x79dfff, dagger: 0x7fe8ff, axe: 0xffa040, spear: 0xa1fff0, hammer: 0xffb555, bow: 0x8cffaf,
 };
 
 const TAP_SOUND: Record<AttackKind, SfxId> = {
@@ -49,6 +50,7 @@ const DASH_MS = 180;
 const HOP_MS = 120;
 
 interface Projectile {
+  trail: Phaser.GameObjects.Graphics;
   sprite: Phaser.GameObjects.Image;
   vx: number;
   vy: number;
@@ -251,20 +253,18 @@ export class WeaponAttacks {
     const shape = this.spec.tap.shape;
     switch (this.kind) {
       case 'none':
+        pierce(this.scene,o,angle,0xffd479,17,true);
         this.flash(this.scene.add.image(o.x + f.x * 12, o.y + f.y * 12, 'swing').setRotation(angle), 90);
         break;
       case 'sword':
       case 'axe': {
-        const img = this.scene.add.image(o.x + f.x * 10, o.y + f.y * 10, 'fx_crescent').setRotation(angle).setTint(tint);
-        if (this.kind === 'axe') img.setScale(1.25);
-        this.flash(img, 140);
+        cleave(this.scene,o,angle,tint,this.kind==='axe');
         break;
       }
       case 'dagger': {
         const side = { x: -f.y, y: f.x };
         const jitter = (Math.random() - 0.5) * 6;
-        this.flash(this.scene.add.image(o.x + f.x * 12 + side.x * jitter, o.y + f.y * 12 + side.y * jitter, 'fx_streak')
-          .setRotation(angle).setTint(tint), 110);
+        pierce(this.scene,{x:o.x+side.x*jitter,y:o.y+side.y*jitter},angle,tint,19,true);
         break;
       }
       case 'spear': {
@@ -275,7 +275,7 @@ export class WeaponAttacks {
       case 'hammer': {
         const ahead = shape.kind === 'circle' ? shape.ahead : 16;
         const radius = shape.kind === 'circle' ? shape.radius : 16;
-        this.ring(o.x + f.x * ahead, o.y + f.y * ahead, radius, tint, 180);
+        impact(this.scene,o.x + f.x * ahead, o.y + f.y * ahead, radius, tint);
         this.scene.fx.dust(o.x + f.x * ahead, o.y + f.y * ahead - 4);
         break;
       }
@@ -387,7 +387,7 @@ export class WeaponAttacks {
           stagger(m.brain, spec.stunMs);
           m.staggerUntil = until;
         }
-        this.ring(feet.x, feet.y, radius, tint, 260);
+        impact(this.scene,feet.x,feet.y,radius,tint);
         this.crack(feet.x, feet.y, radius);
         this.scene.fx.shake(true);
         this.scene.fx.dust(feet.x, feet.y - 6);
@@ -515,7 +515,10 @@ export class WeaponAttacks {
   launch(texture: string, x: number, y: number, dir: Vec, speed: number, range: number, mult: number, pierce: number,
     stats: DerivedStats, hitSound: SfxId): void {
     const sprite = this.scene.add.image(x, y, texture).setRotation(Math.atan2(dir.y, dir.x)).setTint(this.tint()).setDepth(6);
-    this.projectiles.push({ sprite, vx: dir.x * speed, vy: dir.y * speed, left: range, pierce, mult, hitIds: new Set(), stats, hitSound });
+    const trail=this.scene.add.graphics().setDepth(5.9).setRotation(sprite.rotation).setPosition(x,y);
+    trail.fillStyle(this.tint(),.44).fillTriangle(-21,0,-2,-2,-2,2);
+    trail.lineStyle(1,0xfff8dc,.85).lineBetween(-13,0,0,0);
+    this.projectiles.push({ trail, sprite, vx: dir.x * speed, vy: dir.y * speed, left: range, pierce, mult, hitIds: new Set(), stats, hitSound });
   }
 
   private updateProjectiles(dtMs: number): void {
@@ -527,6 +530,7 @@ export class WeaponAttacks {
       pr.sprite.y += pr.vy * (dtMs / 1000);
       pr.left -= step;
       const { x, y } = pr.sprite;
+      pr.trail.setPosition(x,y);
       let done = pr.left <= 0 || isSolid(grid, Math.floor(x / TILE), Math.floor(y / TILE));
       if (!done) {
         for (const m of this.host.live()) {
@@ -543,6 +547,7 @@ export class WeaponAttacks {
         }
       }
       if (done) {
+        pr.trail.destroy();
         pr.sprite.destroy();
         this.projectiles.splice(this.projectiles.indexOf(pr), 1);
       }
@@ -551,6 +556,7 @@ export class WeaponAttacks {
 
   /** A long thin line from the player along the facing, then dust at its tip. */
   thrustLine(o: Vec, f: Vec, reach: number, tint: number): void {
+    pierce(this.scene,o,Math.atan2(f.y,f.x),tint,reach);
     const img = this.scene.add.image(o.x + f.x * 4, o.y + f.y * 4, 'fx_streak')
       .setOrigin(0, 0.5).setRotation(Math.atan2(f.y, f.x)).setTint(tint).setScale(reach / 20, 1);
     this.flash(img, 150);

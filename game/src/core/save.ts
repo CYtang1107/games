@@ -1,9 +1,11 @@
+import { validSlide, isSlider } from './gates/slider';
+import { boardSize, solver } from './gates/runeLock';
 import { JOBS, MAX_PLUS } from './adventure';
 import { DATA, type GameData } from '../data';
 import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
-import { FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
+import { PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
 export interface SaveStore {
@@ -189,6 +191,16 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     for (const k of ['xp', 'level', 'statPoints'] as const) {
       if (isNum(s.player[k]) && s.player[k] < 0) errors.push(`player.${k} is negative.`);
     }
+    if (s.souls !== undefined && (!Array.isArray(s.souls) || s.souls.some(id=>!Number.isInteger(id)||id<1||id>FLOOR_COUNT)
+      || new Set(s.souls).size!==s.souls.length)) errors.push('Invalid souls.');
+    if (s.equippedSoul!==undefined && !s.souls?.includes(s.equippedSoul)) errors.push('Unknown soul.');
+    const ranks=s.player.passives;
+    if(ranks!==undefined && (!isObj(ranks)||Array.isArray(ranks)||Object.entries(ranks).some(([key,v])=>
+      !PASSIVES.some(id=>id===key)||!Number.isInteger(v)||v<1||v>5)))errors.push('Invalid passive skills.');
+    for(const [key,max] of [['epicMisses',10],['legendMisses',50]] as const){
+      const n=s.loot[key];
+      if(n!==undefined && (!Number.isInteger(n)||n<0||n>=max))errors.push('Invalid draw counter.');
+    }
     const pending = s.player.pendingSkills;
     if (pending !== undefined && (!Number.isInteger(pending) || pending < 0 || pending >= s.player.level))
       errors.push('Invalid pending skill count.');
@@ -220,6 +232,11 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
       if (!isObj(gate) || !isObj(gate.loot) || typeof gate.bossKilled !== 'boolean') {
         errors.push('world.activeGate is invalid.');
       } else {
+        if(gate.slider!==undefined && (!isSlider(gate)||!validSlide(gate.slider))) errors.push('Invalid sliding puzzle.');
+        if(gate.runeWide!==undefined && (gate.runeWide!==true || (gate.floor??1)<3 || gate.runes===undefined)) errors.push('Invalid rune size.');
+        if(gate.runes!==undefined && (!Number.isInteger(gate.runes) || !((solver(gate.floor??1,boardSize(gate)).distance[gate.runes]??-1)>=0)))
+          errors.push('Invalid rune lock.');
+        if(gate.eventUsed!==undefined && typeof gate.eventUsed!=='boolean') errors.push('Invalid encounter.');
         if (gate.floor !== undefined && (!Number.isInteger(gate.floor) || gate.floor < 1 || gate.floor > FLOOR_COUNT)) errors.push('Invalid dungeon floor.');
         if (gate.opened !== undefined && (!Array.isArray(gate.opened) || gate.opened.some(k => k !== 'cache' && k !== 'vault'))) errors.push('Invalid chest data.');
         lootOk = checkEntries(errors, 'activeGate.loot.gear', gate.loot.gear) && checkEntries(errors, 'activeGate.loot.tomes', gate.loot.tomes);

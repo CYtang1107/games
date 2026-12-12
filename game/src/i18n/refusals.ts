@@ -7,6 +7,9 @@ import { getLang, hasKey, t, type Lang } from './index';
  * become the key's {placeholders}. Anchored with ^ and $, so a pattern only matches its own message.
  */
 export const REFUSALS: readonly (readonly [RegExp, MsgKey])[] = [
+  [/^Encounter unavailable\.$/, 'refuse.event'],
+  [/^Already at full health\.$/, 'refuse.fullHp'],
+  [/^Not enough health\.$/, 'refuse.lowHp'],
   [/^Chest unavailable\.$/, 'depth.empty'],
   [/^No descent available\.$/, 'depth.stop'],
   [/^No stat points to spend\.$/, 'refuse.noPoints'],

@@ -52,7 +52,10 @@ export interface Skill {
 
 export interface Mastery { level: number; xp: number }
 
+export const PASSIVES=['angler','vitality','guard','stride'] as const;
+export type Passive=typeof PASSIVES[number];
 export interface PlayerState {
+  passives?:Partial<Record<Passive,number>>;
   level: number;
   xp: number;
   statPoints: number;
@@ -89,9 +92,11 @@ export interface Gate {
 }
 
 export const FLOOR_COUNT = 5;
-export interface ActiveGate { floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
+export interface ActiveGate { slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
 export interface GameState {
+  souls?: number[];
+  equippedSoul?: number;
   jobs?: { day:number; counts:number[] };
   version: number;
   rngState: number;
@@ -103,7 +108,7 @@ export interface GameState {
   hotkeys: (string | null)[];
   inventory: Inventory;
   equipped: Record<GearSlot, string | null>;
-  loot: { pity: number; essence: number; prayed?: boolean };
+  loot: { pity: number; essence: number; prayed?: boolean; epicMisses?:number; legendMisses?:number };
   world: {
     day: number;
     gates: Gate[];

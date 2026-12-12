@@ -1,3 +1,7 @@
+import { FUSIONS, SOUL_CD } from '../core/awakening';
+import type { Skill } from '../core/types';
+import { GEMS } from './stone';
+import { loc } from './awakeningPanel';
 import Phaser from 'phaser';
 import type { DerivedStats } from '../core/GameCore';
 import { sfx } from '../audio/player';
@@ -103,7 +107,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     ];
   }
 
-  private updateLighting(): void {
+  protected updateLighting(): void {
     const dark = this.darkness();
     const t = this.time.now;
     // Torch glow flickers, and shows more as it gets darker.
@@ -212,6 +216,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     }
     const w = this.weapons.update(input, stats, now, { canAct: !this.uiOpen && !guarding && !this.player.dodging(now), paused: this.uiOpen });
     this.player.steer(input, stats, now, this.uiOpen || w.frozen, w.speed*this.movementFactor());
+    if (!this.uiOpen && !guarding && !w.frozen && input.soul) this.castSoul(now,stats);
     if (!this.uiOpen && !guarding && !w.frozen && input.skill !== null) this.castSkill(input.skill, stats, now);
     const dodge = this.player.finishedDodge(now);
     // Only a roll with a monster nearby counts, so rolling in an empty field does not farm Evasion.
@@ -328,7 +333,8 @@ export abstract class ArenaScene extends Phaser.Scene {
     const hotkeys = s.core.state.hotkeys.map((id, slot) => {
       const skill = id ? s.core.state.skills.find((k) => k.id === id) : undefined;
       if (!skill) return { slot, label: `${slot + 1}`, ready: 1, empty: true };
-      const cd = castPlan(skill, 0).cooldownMs;
+      const recipe=FUSIONS.find(r=>skill.source==='unique' && skill.name===r.name);
+      const cd = Math.max(castPlan(skill, 0).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0);
       return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false };
     });
     const boss = this.bossForHud();
@@ -456,7 +462,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       if(this.specialAttack(m,delta,now,stats))continue;
       const d = dist(m, this.player);
       const reach = MONSTER_REACH * m.size;
-      const { strikes } = stepBrain(m.brain, d, delta, reach);
+      const { strikes } = stepBrain(m.brain, d, delta, reach, m.def.boss ? Infinity : MONSTER_AGGRO);
       if (m.brain.state === 'chase') this.physics.moveToObject(m, this.player, MONSTER_SPEED * m.speedFactor(now));
       else m.setVelocity(0, 0);
       if(m.brain.state==='telegraph'){
@@ -472,6 +478,51 @@ export abstract class ArenaScene extends Phaser.Scene {
 
   // ---- skills ----
 
+  private castSoul(now:number,stats:DerivedStats):void {
+    const s=session(), n=s.core.state.equippedSoul;
+    if(!n || !s.cooldowns.ready('soul',now))return;
+    const p=this.player, c=GEMS[n-1]!, radius=[0,30,105,84,120,134][n]!;
+    const targets=this.liveMonsters().filter(m=>dist(p,m)<=radius).sort((a,b)=>dist(a,p)-dist(b,p));
+    if(n!==1 && n!==5 && !targets.length){
+      s.note(loc('Move closer to an enemy.','请靠近敌人。','敵に近づいてください。'));
+      return;
+    }
+    s.cooldowns.start('soul',now,SOUL_CD);
+    if(n===1 || n===5)p.grantInvuln(now,n===1?4000:2000);
+    if(n===1 || n===5){
+      const shield=this.add.graphics().setDepth(5);
+      shield.lineStyle(1,c,.9).strokeCircle(0,0,16).fillStyle(c,.18).fillCircle(0,0,16);
+      const end=now+(n===1?4000:2000);
+      const follow=()=>{
+        shield.setPosition(p.x,p.y);
+        if(session().time>=end){this.events.off('update',follow);shield.destroy();}
+      };
+      follow();this.events.on('update',follow);
+    }
+    const affected=n===4?targets.slice(0,3):targets;
+    if(n!==1)for(const m of affected){
+      this.fx.burst(m.x,m.y,c);
+      if(n===4)this.flashShape(g=>g.lineStyle(2,c).lineBetween(p.x,p.y,m.x,m.y));
+      this.hitMonster(m,Math.round(stats.attack*[0,0,2,4,3,6][n]!),
+        n===2?{slow:{ms:5000,factor:.25}}:{},stats);
+    }
+    if(n===4){
+      const heal=Math.min(stats.maxHp-p.hp,Math.ceil(stats.maxHp*.08*affected.length));
+      if(heal>0){p.hp+=heal;this.fx.heal(p.x,p.y,heal);}
+    }
+    const sigil=this.add.graphics().setPosition(p.x,p.y).setDepth(5);
+    sigil.lineStyle(2,c,.85).strokeCircle(0,0,radius).lineStyle(1,c).strokeCircle(0,0,radius*.88);
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6,b=a+.12;
+      sigil.fillStyle(c,.75).fillTriangle(radius*Math.cos(a),radius*Math.sin(a),
+        .79*radius*Math.cos(b),.79*radius*Math.sin(b),.79*radius*Math.cos(a-.12),.79*radius*Math.sin(a-.12));
+    }
+    sigil.setScale(.15);
+    this.tweens.add({targets:sigil,scale:1,alpha:0,duration:520,onComplete:()=>sigil.destroy()});
+    this.fx.burst(p.x,p.y,c);
+    sfx(n===1?'attune':'skillCircle');
+  }
+
   private castSkill(slot: number, stats: DerivedStats, now: number): void {
     const s = session();
     const id = s.core.state.hotkeys[slot];
@@ -482,9 +533,22 @@ export abstract class ArenaScene extends Phaser.Scene {
     const skill = s.core.state.skills.find((k) => k.id === id);
     if (!skill || !s.cooldowns.ready(id, now)) return;
     const plan = castPlan(skill, stats.attack);
-    s.cooldowns.start(id, now, plan.cooldownMs);
-    // A cast that hits nothing does not level the skill; the cooldown still runs.
-    const used = (hit: number) => { if (hit > 0) s.send({ type: 'SkillUsed', skillId: id }); };
+    const fusion=FUSIONS.find(r=>r.name===skill.name && skill.source==='unique');
+    const second=fusion?castPlan({...skill,action:fusion.extra},stats.attack):null;
+    s.cooldowns.start(id,now,second?Math.max(plan.cooldownMs,second.cooldownMs):plan.cooldownMs);
+    let counted=false;
+    const used=(hit:number)=>{
+      if(hit>0 && !counted){s.send({type:'SkillUsed',skillId:id}); counted=true;}
+    };
+    this.applyCast(skill,plan,stats,now,used);
+    if(second){
+      this.fx.burst(this.player.x,this.player.y,ELEMENT_COLOR[skill.element]??0xffffff);
+      this.applyCast(skill,second,stats,now,plan.durationMs?()=>{}:used);
+    }
+  }
+
+  private applyCast(skill:Skill,plan:CastPlan,stats:DerivedStats,now:number,used:(hit:number)=>void):void {
+    const id=skill.id;
 
     const color = ELEMENT_COLOR[skill.element] ?? 0xffffff;
     const f = this.player.facing;

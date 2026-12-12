@@ -311,6 +311,9 @@ export const zh: Record<MsgKey, string> = {
   'save.leaveGate': '请先离开传送门，再载入存档。',
 
   // Refusals from the rules core
+  'refuse.event': '无法触发此事件。',
+  'refuse.fullHp': '生命值已满。',
+  'refuse.lowHp': '生命值不足。',
   'refuse.noPoints': '没有可分配的属性点。',
   'refuse.combineSame': '只有两本完全相同（词条和阶数一致）的附魔书才能合成。',
   'refuse.pickTwo': '请选择两本不同的附魔书。',

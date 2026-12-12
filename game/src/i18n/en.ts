@@ -309,6 +309,9 @@ export const en = {
   'save.leaveGate': 'Leave the gate before loading a save.',
 
   // Refusals from the rules core (matched by patterns in refusals.ts)
+  'refuse.event': 'Encounter unavailable.',
+  'refuse.fullHp': 'Already at full health.',
+  'refuse.lowHp': 'Not enough health.',
   'refuse.noPoints': 'No stat points to spend.',
   'refuse.combineSame': 'Only two identical tomes (same affix and tier) can be combined.',
   'refuse.pickTwo': 'Pick two different tomes.',

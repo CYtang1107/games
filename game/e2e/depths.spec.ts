@@ -28,13 +28,36 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
       const d=(globalThis as any).ascentGame?.scene.getScene('dungeon');
       return d?.ready && d.floor===i;
     },i);
+    expect(await page.evaluate(()=>{
+      const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+      return !d.boss.visible && !d.liveMonsters().includes(d.boss);
+    })).toBe(true);
     await interact('cache');
+    await interact('vault');
+    await page.waitForFunction(()=> (globalThis as any).ascentGame.scene.getScene('dungeon').introducingBoss);
+    if(i===1){
+      await page.waitForTimeout(450);
+      await page.screenshot({path:test.info().outputPath('entrance.png')});
+      await page.reload();
+    }
+    await page.waitForFunction(()=>{
+      const d=(globalThis as any).ascentGame?.scene.getScene('dungeon');
+      return d?.ready && d.barrier && !d.introducingBoss && d.boss?.visible;
+    });
+    expect(await page.evaluate(()=>{
+      const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+      return d.arena.doors.length>0 && d.arena.doors.every(({x,y}:any)=>d.grid.tiles[y][x]==='rock' && d.layer.getTileAt(x,y).collides);
+    })).toBe(true);
     await interact('vault');
     expect((await active()).opened).toEqual(['cache']);
     await page.evaluate(async url=>{
       const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
       d.hitMonster(d.boss,99999,{},(await import(url)).session().core.derivedStats());
     },url);
+    expect(await page.evaluate(()=>{
+      const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+      return !d.barrier && d.arena.doors.every(({x,y}:any)=>d.grid.tiles[y][x]==='cave' && !d.layer.getTileAt(x,y).collides);
+    })).toBe(true);
     // Boss XP may earn one or more picks. Finish each before opening the vault.
     const pending = () => page.evaluate(async url =>
       (await import(url)).session().core.state.player.pendingSkills ?? 0, url);

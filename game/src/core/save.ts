@@ -49,6 +49,8 @@ export const MIGRATIONS: Record<number, Migration> = {
     bossRecord: {},
     ...(s.equipped && typeof s.equipped === 'object' ? { equipped: { ...s.equipped, helm: null, charm: null } } : {}),
   }),
+  // Version 7 added achievements (id to unlock time).
+  6: (s) => ({ ...s, achievements: {} }),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -221,6 +223,9 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     if (!isObj(record) || Object.values(record as Record<string, unknown>).some((e) => !isObj(e)
       || !Number.isInteger((e as { kills: unknown }).kills) || (e as { kills: number }).kills < 1
       || ((e as { bestMs: unknown }).bestMs !== null && !isCount((e as { bestMs: unknown }).bestMs)))) errors.push('Invalid boss record.');
+    const got: unknown = s.achievements;
+    if (got !== undefined && (!isObj(got) || Array.isArray(got) || Object.values(got as Record<string, unknown>)
+      .some((t) => !isNum(t) || (t as number) <= 0))) errors.push('Invalid achievements.');
     const ranks=s.player.passives;
     if(ranks!==undefined && (!isObj(ranks)||Array.isArray(ranks)||Object.entries(ranks).some(([key,v])=>
       !PASSIVES.some(id=>id===key)||!Number.isInteger(v)||v<1||v>5)))errors.push('Invalid passive skills.');

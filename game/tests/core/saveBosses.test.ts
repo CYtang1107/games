@@ -15,7 +15,7 @@ const version5 = (): any => {
 
 describe('save version 6: boss record and set slots', () => {
   it('is the current version and new games start with an empty record and empty helm and charm', () => {
-    expect(SAVE_VERSION).toBe(6);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(6);
     const s = newGameState(1);
     expect(s.bossRecord).toEqual({});
     expect(s.equipped).toEqual({ weapon: null, armor: null, tool: null, helm: null, charm: null });
@@ -33,7 +33,7 @@ describe('save version 6: boss record and set slots', () => {
     const r = importSave(JSON.stringify(version5()));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.value.version).toBe(6);
+    expect(r.value.version).toBe(SAVE_VERSION);
     expect(r.value.bossRecord).toEqual({});
   });
 

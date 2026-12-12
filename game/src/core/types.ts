@@ -108,6 +108,8 @@ export interface ActiveGate { slider?: string; runes?: number; runeWide?: boolea
 export interface GameState {
   /** Kills and fastest kill time per boss id (see core/bosses.ts). */
   bossRecord: Record<string, { kills: number; bestMs: number | null }>;
+  /** Unlocked achievements: id to unlock time in epoch ms (see core/achievements.ts). */
+  achievements?: Record<string, number>;
   souls?: number[];
   equippedSoul?: number;
   jobs?: { day:number; counts:number[] };

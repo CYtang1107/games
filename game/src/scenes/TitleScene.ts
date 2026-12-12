@@ -240,7 +240,7 @@ export class TitleScene extends Phaser.Scene {
           this.press();
         });
       }
-      if (item.aside) add(this.add.text(CX + txt.width / 2 + 10, top + i * 18 + 2, item.aside, font(8, '#8fa3b8')));
+      if (item.aside) add(this.add.text(CX + txt.width / 2 + 10, top + i * 18 + 2, item.aside, font(9, '#8fa3b8')));
     });
   }
 
@@ -256,7 +256,7 @@ export class TitleScene extends Phaser.Scene {
     // The name is shown as plain text only, and never stored.
     const name = this.account.name.trim().slice(0, 32);
     add(this.add.text(CX, 110, name ? t('title.signedIn', { name }) : t('title.signedInNoName'), font(10, '#7de5da')).setOrigin(0.5));
-    add(this.add.text(CX, 125, t('title.cloudOn'), font(8, '#a3b7cb')).setOrigin(0.5));
+    add(this.add.text(CX, 125, t('title.cloudOn'), font(9, '#a3b7cb')).setOrigin(0.5));
   }
 
   /** Two save cards side by side: the cloud's and this browser's. */
@@ -287,9 +287,9 @@ export class TitleScene extends Phaser.Scene {
         this.press();
       });
       add(this.add.text(x, 136, chosen ? `> ${label} <` : label, font(10, chosen ? '#ffffff' : '#ffe08a')).setOrigin(0.5, 0));
-      add(this.add.text(x, 156, this.summary(b), font(8)).setOrigin(0.5, 0));
+      add(this.add.text(x, 156, this.summary(b), font(9)).setOrigin(0.5, 0));
       if (b.savedAt > 0) {
-        add(this.add.text(x, 170, t('title.savedAgo', { when: relTime(Date.now() - b.savedAt) }), font(8, '#8fa3b8')).setOrigin(0.5, 0));
+        add(this.add.text(x, 170, t('title.savedAgo', { when: relTime(Date.now() - b.savedAt) }), font(9, '#8fa3b8')).setOrigin(0.5, 0));
       }
     });
     add(this.add.text(CX, 206, t('title.pickWarn'), font(9, '#ff9f80')).setOrigin(0.5, 0));

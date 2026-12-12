@@ -22,12 +22,18 @@ async function stubPad(page: Page): Promise<void> {
   });
 }
 
-/** Hold pad button `i` (standard mapping) for 150 ms. */
+/**
+ * Hold pad button `i` (standard mapping) for 120 ms, timed inside the page: a slow round trip must not
+ * stretch the press past the 300 ms menu repeat.
+ */
 async function padPress(page: Page, i: number): Promise<void> {
-  await page.evaluate((i) => { const b = (window as any).__pad.buttons[i]; b.pressed = true; b.value = 1; }, i);
-  await page.waitForTimeout(150);
-  await page.evaluate((i) => { const b = (window as any).__pad.buttons[i]; b.pressed = false; b.value = 0; }, i);
-  await page.waitForTimeout(80);
+  await page.evaluate((i) => new Promise<void>((done) => {
+    const b = (window as any).__pad.buttons[i];
+    b.pressed = true;
+    b.value = 1;
+    setTimeout(() => { b.pressed = false; b.value = 0; done(); }, 120);
+  }), i);
+  await page.waitForTimeout(100);
 }
 
 const playerPos = (page: Page) =>

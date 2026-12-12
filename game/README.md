@@ -91,6 +91,20 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - The System panel's skill list shows each signature skill's weapon icon; hover or tap a skill to see what it does (and why it was earned, for an AI-named skill).
 - Code: `src/game/skillCast.ts` (cast plans, pure), `src/scenes/weaponSkills.ts` (the moves on screen), `src/game/aiSkills.ts` (summary, prompt, checks, the namer), `src/platform/claude.ts` (`connectAi`, the only code that touches `window.claude`), `GameCore.nameSkill`.
 
+## Bosses
+
+- **Rank-gate bosses.** B1 of every gate is the gate's own rank boss, with its own name, look and attack pattern; B2 to B5 keep the depth bosses. The entrance banner shows the boss and its rank.
+  - Slime King (E): jump slams on you; at half HP it splits off 3 slimelings (20% of its HP each) that must also die.
+  - Stone Warden (D): falling rocks, then a charge along a line.
+  - Lantern Wraith (C), Bell Colossus (B), Hive Sovereign (A) and Eclipse Monarch (S): sweeping beams, alternating rings, eggs that hatch drones, and a cross and X of beams. They are reached once the rank cap (BALANCE.maxRank, now D) goes up.
+  - A trial boss has 25% more HP and follows each phase-two attack with one more.
+- **The finish.** The killing blow slows the game to 30% for 0.4 s with a gold burst.
+- **Ancient Golden Dragon (B5).** At 25% HP it takes off: fire covers the arena except 2 or 3 safe circles that move each wave. Then it lands stunned for 2 s. This repeats until it dies.
+- **Trophies.** The first kill of each boss gives gear of at least Rare and its trophy; repeat kills give a trophy 35% of the time (Luck does not change this). Depth bosses still give their souls.
+- **Boss sets.** At the anvil's Boss sets tab, 3 trophies plus tier materials craft each of 4 pieces: weapon, helm, chest and charm (helm and charm are their own slots). 2 pieces: +10% damage to bosses; 4 pieces: the set's own bonus. A piece's tooltip shows its set and how many pieces you wear.
+- **Boss record.** Status tab > [Bosses]: kills and fastest time per boss (timed from the first hit).
+- Code: `src/game/bossPatterns.ts` (patterns, trial rules, dragon sky), `src/core/bosses.ts` (ids, loot, record), `src/data/bossSets.ts` (trophies, sets, bonuses). Saves are version 6.
+
 ## How it fits together
 
 - `src/data/` — tables: affixes, gear, recipes, fish, ores, monsters, tag rules, skill parts,

@@ -154,3 +154,16 @@ export function unlockAchievements(s: GameState, facts: ReadonlySet<string>, now
   return fresh;
 }
 
+
+export interface AchievementView { id: string; name: string; desc: string; icon: string; at: number | null }
+
+const SECRET: AchievementText = { en: 'Hidden achievement', zh: '隐藏成就', ja: '隠し実績' };
+
+/** Every achievement as the list shows it: a hidden one stays "???" until it is unlocked. */
+export function achievementView(s: Readonly<GameState>, lang: keyof AchievementText): AchievementView[] {
+  return ACHIEVEMENTS.map((a) => {
+    const at = s.achievements?.[a.id] ?? null;
+    if (a.hidden && at === null) return { id: a.id, name: '???', desc: SECRET[lang], icon: 'unknown', at };
+    return { id: a.id, name: a.name, desc: a.desc[lang], icon: a.icon, at };
+  });
+}

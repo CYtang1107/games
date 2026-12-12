@@ -38,6 +38,7 @@ import type { Skill } from '../core/types';
 import type { RecipeDef } from '../data/recipes';
 import { BOSS_SETS } from '../data/bossSets';
 import { AchievementToast } from './achievementToast';
+import { drawAchievementsTab } from './achievementsTab';
 import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
 import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
 import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
@@ -83,7 +84,7 @@ function keyLines(): readonly [string, MsgKey][] {
 
 type Panel ='runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
-export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive';
+export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive' | 'achievements';
 
 export class UIScene extends Phaser.Scene {
   private bars!: Phaser.GameObjects.Graphics;
@@ -106,6 +107,8 @@ export class UIScene extends Phaser.Scene {
   private choiceReady = 0;
   private panel: Panel = 'none';
   private toast!: AchievementToast;
+  /** The Achievements tab's selected entry, kept between redraws. */
+  private achState: { selected: string | null } = { selected: null };
   private market: MarketState = { index: 0 };
   private smith: SmithState = {};
   private recipeIndex = 0;
@@ -363,8 +366,8 @@ export class UIScene extends Phaser.Scene {
       if (n.type !== 'xp') this.panelDirty = true;
     }
     this.toast.push(s.takeUnlocks());
-    // Never over the map or the death screen: the toast waits until they close.
-    this.toast.update(this.game.loop.delta, this.panel === 'map' || this.panel === 'death');
+    // Never over the map, the death screen, another panel or a boss entrance: the toast waits until they close.
+    this.toast.update(this.game.loop.delta, open || !!play.introducingBoss);
     this.log = this.log.filter((l) => time - l.at < LOG_LIFE_MS).slice(-LOG_LINES);
     // Over a panel only the newest line from that panel shows, on one line in the strip below the frame,
     // so refusals stay readable without covering the panel. Older lines wait for the panel to close.
@@ -791,7 +794,7 @@ export class UIScene extends Phaser.Scene {
 
   private drawSystem(): void {
     const title = this.text(28, 26, t('sys.title'), '#7de5da');
-    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')]];
+    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')],['achievements',loc('Achievements','成就','実績')]];
     let tx = 28 + title.width + 18;
     for (const [id, label] of tabs) {
       const tab = this.button(tx, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id));
@@ -800,6 +803,7 @@ export class UIScene extends Phaser.Scene {
       tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
     }
     if (this.systemTab === 'gear') new GearTab(this.panelKit(), session(), this.gearState).draw();
+    else if (this.systemTab === 'achievements') drawAchievementsTab(this.panelKit(), this.achState);
     else if(this.systemTab==='fusion' || this.systemTab==='souls')awakeningPanel(this.panelKit(),this.systemTab==='fusion');
     else if(this.systemTab==='passive'){
       this.text(34,48,loc('Always active • No hotkey required','自动生效 • 无需快捷键','常時発動 • キー設定不要'),'#8fe3ce');

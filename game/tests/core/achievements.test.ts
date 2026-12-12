@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GameCore } from '../../src/core/GameCore';
-import { ACHIEVEMENTS, achievementById, unlockAchievements } from '../../src/core/achievements';
+import { ACHIEVEMENTS, achievementById, achievementView, unlockAchievements } from '../../src/core/achievements';
 import { importSave, MIGRATIONS, migrate, validateState } from '../../src/core/save';
 import { newGameState, SAVE_VERSION } from '../../src/core/state';
 import type { GameState } from '../../src/core/types';
@@ -179,5 +179,19 @@ describe('GameCore and achievements', () => {
     expect(core.takeAchievements()).toEqual([]);
     expect(Object.keys(core.state.achievements!).sort()).toEqual(['centurion', 'first_blood', 'rank_D']);
     expect(GameCore.newGame(9).recognised).toBe(0);
+  });
+});
+
+describe('the list as the tab shows it', () => {
+  it('counts unlocks and keeps secrets until they are earned', () => {
+    const s = fresh();
+    s.achievements = { first_blood: 1765584000000, hoarder: 1765584000000 };
+    const view = achievementView(s, 'zh');
+    expect(view.length).toBe(ACHIEVEMENTS.length);
+    expect(view.filter((v) => v.at !== null).map((v) => v.id)).toEqual(['first_blood', 'hoarder']);
+    const shave = view.find((v) => v.id === 'close_shave')!;
+    expect(shave).toMatchObject({ name: '???', desc: '隐藏成就', icon: 'unknown', at: null });
+    expect(view.find((v) => v.id === 'hoarder')).toMatchObject({ name: "Dragon's Hoard", icon: 'silver' });
+    expect(view.find((v) => v.id === 'centurion')!.desc).toBe('击败 100 只怪物。');
   });
 });

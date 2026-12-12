@@ -39,7 +39,7 @@ export class AchievementToast {
     this.queue.push(...ids);
   }
 
-  /** Call every frame. `hidden` while the map or death screen is up: the toast waits. */
+  /** Call every frame. `hidden` while a panel (the map, the death screen) or a boss entrance is up: the toast waits. */
   update(dtMs: number, hidden: boolean): void {
     this.queue.step(dtMs, hidden);
     const id = this.queue.current;

@@ -864,7 +864,7 @@ export class UIScene extends Phaser.Scene {
   private drawAnvil(): void {
     const st = session().core.state;
     this.text(28, 28, t('anvil.header', { level: st.player.masteries.smithing.level, essence: st.loot.essence }), '#7de5da');
-    const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['sets', t('anvil.tabSets')], ['tomes', t('anvil.tabTomes')], ['equipment', t('shop.equipment')], ['shop', t('shop.tomes')], ['upgrade',t('v.upgrade')]];
+    const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['tomes', t('anvil.tabTomes')], ['equipment', t('shop.equipment')], ['shop', t('shop.tomes')], ['upgrade',t('v.upgrade')], ['sets', t('anvil.tabSets')]];
     let tx = 28;
     for (const [id, label] of tabs) {
       const tab = this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => {

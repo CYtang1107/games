@@ -361,9 +361,10 @@ export class DungeonScene extends ArenaScene {
 
   private normalSpeed():void {
     window.clearTimeout(this.slowTimer);
-    this.time.timeScale=1;
-    this.tweens.timeScale=1;
-    this.physics.world.timeScale=1;
+    // On shutdown the plugins may already be gone.
+    if(this.time)this.time.timeScale=1;
+    if(this.tweens)this.tweens.timeScale=1;
+    if(this.physics?.world)this.physics.world.timeScale=1;
   }
 
   private clearSpecial():void {

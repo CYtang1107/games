@@ -127,6 +127,15 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
 - Unlocks are kept in the save (version 7, `achievements`: id to unlock time) and sync to the cloud with it. An older save unlocks what it already proves quietly on load and shows one line, "N achievements recognised".
 
+## Ascension Tower
+
+The gold door beside the house opens an endless climb. Each floor is a generated dungeon at your rank; monster HP and damage grow with the floor (core/tower.ts).
+- Floors without a boss clear when the last monster falls; every 5th floor is a boss floor and the depth bosses rotate (F5 rank boss, F10 B2 warden ... F25 dragon, F30 again).
+- A cleared floor unlocks the vault chest, adds Essence to the run and opens the violet portal up.
+- Banking rule: there is no way out at the entrance. After each boss floor a gold portal leaves and banks the run's loot and Essence. Falling loses everything since entry.
+- From floor 2 each floor rolls one modifier, from floor 10 two: Swift, Haste, Brittle, Fog, Leech, Elite, Drought. They show in the System log and on the HUD line.
+- The best floor is saved as towerBest (save v8) and shown in Status > Bosses. Achievements for floors 10, 25 and 50.
+
 ## How it fits together
 
 - `src/data/` — tables: affixes, gear, recipes, fish, ores, monsters, tag rules, skill parts,

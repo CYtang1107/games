@@ -34,6 +34,7 @@ export function materialSource(id: string): string {
   if (DATA.ores.some((o) => o.id === id)) return t('mat.fromMining');
   if (DATA.fish.some((f) => f.id === id)) return t('mat.fromFishing');
   if (DATA.supplies.some((x) => x.id === id)) return t('mat.fromAnvil');
+  if (DATA.trophies.some((x) => x.id === id)) return t('mat.fromBoss');
   return '';
 }
 

@@ -40,6 +40,8 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   private slowUntil = 0;
   private slowFactor = 1;
   private readonly baseTint: number | null;
+  /** The monster's own colour (null: none), for pictures of it. */
+  get restingTint(): number | null { return this.baseTint; }
   private look!: Look;
 
   constructor(

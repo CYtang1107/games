@@ -408,7 +408,22 @@ export const en = {
   'sys.ai': 'AI skill names: {state}',
   'sys.aiOn': 'on',
   'sys.aiOff': 'off',
-  'sys.skillWhy': 'Why: {why}',
+  'sys.skillWhy': 'Why: {why}',
+  'v.phase3': 'Phase III',
+  'boss.adds': 'The boss fell. Defeat its brood to break the seal!',
+  'mat.fromBoss': 'Boss trophy: craft boss sets at the anvil',
+  'set.title': '{name} set ({n}/4 worn)',
+  'set.two': '2 pieces: +10% damage to bosses',
+  'set.four': '4 pieces: {bonus}',
+  'set.guard': 'guarding takes {v}% less damage',
+  'anvil.tabSets': 'Boss sets',
+  'anvil.noSets': 'Defeat a boss to learn its set.',
+  'anvil.setNeed': 'Needs 3 trophies per piece',
+  'sys.bosses': 'Bosses',
+  'sys.bossRow': '{name}  x{kills}  best {time}',
+  'sys.noBosses': 'None defeated yet.',
+  'slot.short.helm': 'Helm',
+  'slot.short.charm': 'Charm',
 } as const;
 
 export type MsgKey = keyof typeof en;

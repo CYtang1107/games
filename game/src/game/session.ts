@@ -14,6 +14,7 @@ export const GATE_RUN_KEY = 'ascent.gateRun';
 
 /** What has happened inside one gate so far, so a reload does not reset the dungeon. */
 export interface GateRun {
+  sealed?: boolean;
   floor?: number;
   gateId: string;
   /** Spawn ids of monsters already killed. */
@@ -172,7 +173,7 @@ export class Session {
       const hp = typeof r.hp === 'number' && Number.isFinite(r.hp) ? r.hp : null;
       // Runs saved before rooms were tracked have no list: nothing explored yet.
       const visited = Array.isArray(r.visited) && r.visited.every((v) => Number.isInteger(v)) ? (r.visited as number[]) : [];
-      return { gateId, killed: r.killed, mined: r.mined, hp, visited, ...(r.floor ? { floor: r.floor } : {}) };
+      return { gateId, killed: r.killed, mined: r.mined, hp, visited, ...(r.sealed === true ? {sealed:true} : {}), ...(r.floor ? { floor: r.floor } : {}) };
     } catch {
       return null;
     }

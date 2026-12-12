@@ -49,6 +49,9 @@ describe('the Luck stat', () => {
     core.state.loot.essence = 3 * 6000;
     let legendary = 0;
     for (let i = 0; i < 6000; i++) {
+      // Clear the pity counters so only the shown odds decide the roll.
+      core.state.loot.epicMisses = 0;
+      core.state.loot.legendMisses = 0;
       const r = core.pray();
       if (r.ok && r.value.rarity === 'legendary') legendary++;
     }
@@ -79,6 +82,9 @@ describe('the Lucky Draw floor', () => {
     core.state.loot.essence = 3 * 6000;
     let common = 0;
     for (let i = 0; i < 6000; i++) {
+      // Clear the pity counters so only the shown odds decide the roll.
+      core.state.loot.epicMisses = 0;
+      core.state.loot.legendMisses = 0;
       const r = core.pray();
       if (r.ok && r.value.rarity === 'common') common++;
     }

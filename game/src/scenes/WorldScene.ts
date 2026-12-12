@@ -4,7 +4,6 @@ import { sfx } from '../audio/player';
 import type { Gate } from '../core/types';
 import { Monster } from '../entities/Monster';
 import { dayFraction, nightDarkness } from '../game/daylight';
-import { Fishing } from '../game/fishing';
 import { Mining, OreField } from '../game/mining';
 import { session, type MapMarker } from '../game/runtime';
 import { MONSTER_RESPAWN_MS, TILE } from '../game/tuning';
@@ -25,12 +24,10 @@ type GateOutcome = 'GateLeft' | 'GateCleared' | 'GateFailed';
 
 export class WorldScene extends ArenaScene {
   map!: WorldMap;
-  private fishing = new Fishing();
   private mining = new Mining();
   /** The last quarter of the mining bar that made a tick sound. */
   private mineQuarter = 0;
   private ores = new OreField();
-  private bobber?: Phaser.GameObjects.Image;
   private mineBar!: Phaser.GameObjects.Graphics;
   private depleted = new Map<string, Phaser.GameObjects.Image>();
   private gateSprites = new Map<string, Phaser.GameObjects.Container>();
@@ -173,10 +170,8 @@ export class WorldScene extends ArenaScene {
 
   create(): void {
     this.map = parseMap(HOME_MAP);
-    this.fishing = new Fishing();
     this.mining = new Mining();
     this.ores = new OreField();
-    this.bobber = undefined;
     this.depleted = new Map();
     this.gateSprites = new Map();
     this.gateMotes = new Map();
@@ -236,9 +231,6 @@ export class WorldScene extends ArenaScene {
   }
 
   private stopActivities(): void {
-    this.fishing.cancel();
-    this.bobber?.destroy();
-    this.bobber = undefined;
     this.mining.release();
     this.mineQuarter = 0;
   }
@@ -295,34 +287,6 @@ export class WorldScene extends ArenaScene {
     this.refreshGates();
     this.refreshShrines();
 
-    // Fishing continues until caught, missed or the player moves.
-    if (this.fishing.phase !== 'idle') {
-      const moving = input.moveX !== 0 || input.moveY !== 0;
-      if (moving || this.uiOpen || this.player.dodging(now)) {
-        this.stopActivities();
-        return;
-      }
-      const out = input.interact ? this.fishing.reel(now) : this.fishing.update(now);
-      if (out.kind === 'bite' && this.bobber) {
-        this.bobber.setY(this.bobber.y + 2);
-        sfx('bite');
-        this.fx.splash(this.bobber.x, this.bobber.y, 4);
-      }
-      if (out.kind === 'caught') {
-        s.send({ type: 'FishCaught', waitMs: out.waitMs });
-        sfx('catch');
-      }
-      if (out.kind === 'missed') {
-        sfx('escape');
-        s.send({ type: 'BiteMissed' });
-        s.note(tr('note.gotAway'));
-      }
-      if (out.kind === 'caught' && this.bobber) this.fx.splash(this.bobber.x, this.bobber.y, 12);
-      if (out.kind === 'caught' || out.kind === 'missed') this.bobber?.destroy();
-      this.prompt = tr(this.fishing.phase === 'bite' ? 'prompt.bite' : 'prompt.waiting');
-      return;
-    }
-
     if (this.uiOpen) return;
     for(const sign of this.signs){
       const title=tr(`v.${sign.kind}`);
@@ -357,9 +321,13 @@ export class WorldScene extends ArenaScene {
     if (kind === 'water') {
       this.prompt = tr('prompt.fish');
       if (input.interact) {
-        this.fishing.cast(now);
-        sfx('fishCast');
-        this.bobber = this.add.image((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, 'bobber').setDepth(3);
+        this.stopActivities();
+        this.player.setVelocity(0,0);
+        this.uiOpen=true;
+        this.scene.pause('ui');
+        this.scene.setVisible(false,'ui');
+        this.scene.launch('fishing');
+        this.pauseForChoice(true);
       }
     } else if (kind === 'ore') {
       const node = this.map.oreNodes.find((o) => o.x === t.x && o.y === t.y);

@@ -1,6 +1,7 @@
 /** Touch-control state, written by UIScene's on-screen controls and read by Controls. */
 export const touch = {
   active: false,
+  soulPressed: false,
   moveX: 0,
   moveY: 0,
   interactHeld: false,

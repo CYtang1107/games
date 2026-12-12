@@ -9,6 +9,7 @@ export interface InputSnapshot {
   /** The attack input is still down (for charged attacks). */
   attackHeld: boolean;
   dodge: boolean;
+  soul: boolean;
   interact: boolean;
   interactHeld: boolean;
   /** Held: right mouse button, Q or the GRD pad. */
@@ -16,7 +17,7 @@ export interface InputSnapshot {
   skill: number | null;
 }
 
-type KeyName = 'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'SPACE' | 'J' | 'SHIFT' | 'K' | 'E' | 'Q' | 'ONE' | 'TWO' | 'THREE' | 'FOUR';
+type KeyName = 'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'SPACE' | 'J' | 'SHIFT' | 'K' | 'E' | 'Q' | 'ONE' | 'TWO' | 'THREE' | 'FOUR' | 'R';
 
 /** Keyboard plus touch, read once per frame. Pressed flags are true on one frame only. */
 export class Controls {
@@ -27,7 +28,7 @@ export class Controls {
   private readonly mouse: Phaser.Input.Pointer | undefined;
 
   constructor(scene: Phaser.Scene) {
-    this.keys = scene.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,J,SHIFT,K,E,Q,ONE,TWO,THREE,FOUR') as Record<KeyName, Phaser.Input.Keyboard.Key>;
+    this.keys = scene.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,J,SHIFT,K,E,Q,ONE,TWO,THREE,FOUR,R') as Record<KeyName, Phaser.Input.Keyboard.Key>;
 
     // A left click on the world attacks. Clicks on HUD controls never get here (the UI scene takes them),
     // and touch taps do not count: touch has the ATK pad.
@@ -60,6 +61,7 @@ export class Controls {
       moveY,
       attack: just(k.SPACE) || just(k.J) || touch.attackPressed || this.clicked,
       attackHeld: k.SPACE.isDown || k.J.isDown || touch.attackHeld || this.worldPress,
+      soul: just(k.R) || touch.soulPressed,
       dodge: just(k.SHIFT) || just(k.K) || touch.dodgePressed,
       interact: just(k.E) || touch.interactPressed,
       interactHeld: k.E.isDown || touch.interactHeld,
@@ -67,6 +69,7 @@ export class Controls {
       skill: keyed !== -1 ? keyed : touch.skillPressed,
     };
     this.clicked = false;
+    touch.soulPressed = false;
     touch.attackPressed = false;
     touch.dodgePressed = false;
     touch.interactPressed = false;

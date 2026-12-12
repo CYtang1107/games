@@ -1,5 +1,6 @@
 import { drawReveal, type Reveal } from './drawReveal';
-import { RARITIES, type Gear } from '../core/types';
+import { loc } from './awakeningPanel';
+import { rarityIndex, RARITIES, type Gear } from '../core/types';
 import { equipmentPrice, PRAYER_COST } from '../core/items/anvil';
 import { freeSlots } from '../core/items/gear';
 import { BALANCE } from '../data/balance';
@@ -11,7 +12,7 @@ import type { PanelKit } from './gearTab';
 import { gearIcon, tomeIcon, RARITY_COLOR, type Icon } from './itemIcons';
 
 export type MarketTab = 'equipment' | 'shop' | 'prayer';
-export interface MarketState { index: number; reward?: Gear; reveal?: Reveal }
+export interface MarketState { index: number; reward?: Gear; batch?:string[]; reveal?: Reveal }
 const gold = '#ffcf81';
 const mint = '#7fe5ce';
 const pale = '#c0d4e7';
@@ -93,7 +94,7 @@ export function drawMarket(kit: PanelKit, tab: MarketTab, state: MarketState): v
     box(78,122,112,3,0xb88369);
     box(70,125,128,3,0x754b56);
     center(134,62,t('shop.altar'),gold,10);
-    center(134,131,t('shop.odds'),mint);
+    center(134,131,loc('Base odds','基础概率','基本確率'),mint);
     // The player's own chances: Luck and the LUK stat raise them.
     const odds = s.core.drawOdds();
     RARITIES.forEach((item,i)=>{
@@ -109,11 +110,35 @@ export function drawMarket(kit: PanelKit, tab: MarketTab, state: MarketState): v
       drawReveal(kit,state.reward,state.reveal,base.name);
       return;
     }
+    if(state.batch){
+      layer.add(scene.add.rectangle(134,122,206,121,0x231f38));
+      center(134,69,loc('Ten draws • Select gear','十连抽 • 点击查看装备','10連 • 装備を選択'),gold);
+      state.batch.forEach((id,i)=>{
+        const item=world.inventory.gear.find(a=>a.id===id);
+        const x=56+i%5*39,y=105+Math.floor(i/5)*39;
+        const slot=scene.add.rectangle(x,y,35,35,0x152036).setStrokeStyle(state.reward?.id===id?3:1,item?RARITY_COLOR[item.rarity]:0x586273);
+        layer.add(slot);
+        if(!item)return;
+        image(x,y,gearIcon(item.baseId),1.65);
+        slot.setInteractive({useHandCursor:true}).on('pointerdown',()=>{state.reward=item;redraw();});
+      });
+      center(134,166,loc('All items added to bag','装备已全部放入背包','全てバッグに追加'),mint);
+    }
+    const cost10=PRAYER_COST*(world.loot.prayed?10:9);
+    action(134,225,loc('Draw ×10','十连抽','10連')+'  /  '+t('shop.ess',{n:cost10}),()=>{
+      if(state.reveal || world.loot.essence<cost10)return;
+      const r=s.run(s.core.prayTen());
+      if(!r.ok)return;
+      state.batch=r.value.map(a=>a.id);
+      state.reward=r.value.reduce((a,b)=>rarityIndex(a.rarity)>=rarityIndex(b.rarity)?a:b);
+      state.reveal={start:scene.time.now,sounded:false};
+      sfx('enchant');s.save();redraw();
+    },world.loot.essence>=cost10);
     const cost = world.loot.prayed ? PRAYER_COST : 0;
     action(134,195,t(state.reward ? 'shop.again' : 'shop.pray')+'  /  '+(cost ? t('shop.ess',{n:cost}) : t('shop.free')),()=>{
       if (state.reveal) return;
       const result = s.run(s.core.pray());
-      if (result.ok) { state.reward = result.value; state.reveal = { start:scene.time.now, sounded:false }; sfx('enchant'); s.save(); }
+      if (result.ok) { state.batch=undefined; state.reward = result.value; state.reveal = { start:scene.time.now, sounded:false }; sfx('enchant'); s.save(); }
       redraw();
     },world.loot.essence>=cost);
     if (!state.reward) {

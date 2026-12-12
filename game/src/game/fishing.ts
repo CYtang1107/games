@@ -16,7 +16,7 @@ export class Fishing {
   private castAt = 0;
   private biteAt = 0;
 
-  constructor(private readonly roll: () => number = Math.random) {}
+  constructor(private readonly roll: () => number = Math.random, private readonly windowMs=BITE_WINDOW_MS) {}
 
   cast(now: number): void {
     this.phase = 'waiting';
@@ -30,7 +30,7 @@ export class Fishing {
       this.phase = 'bite';
       return { kind: 'bite' };
     }
-    if (this.phase === 'bite' && now > this.biteAt + BITE_WINDOW_MS) {
+    if (this.phase === 'bite' && now > this.biteAt + this.windowMs) {
       this.phase = 'idle';
       return { kind: 'missed' };
     }

@@ -342,6 +342,9 @@ export const ja: Record<MsgKey, string> = {
   'save.leaveGate': 'セーブを読み込む前に、ゲートから出る。',
 
   // Refusals from the rules core
+  'refuse.event': 'このイベントは利用できません。',
+  'refuse.fullHp': 'HPはすでに満タンです。',
+  'refuse.lowHp': 'HPが足りません。',
   'refuse.noPoints': '使えるステータスポイントがない。',
   'refuse.combineSame': '合成できるのは、効果とティアが同じ魔導書2つだけ。',
   'refuse.pickTwo': '異なる魔導書を2つ選ぶ。',

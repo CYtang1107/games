@@ -1,3 +1,6 @@
+import { drawRuneLock } from './runePanel';
+import { awakeningPanel,loc } from './awakeningPanel';
+import { GEMS } from './stone';
 import { castPlan } from '../game/skillCast';
 import { drawTown, type SmithState } from './town';
 import { FLOOR_COUNT } from '../core/types';
@@ -10,10 +13,11 @@ import { readAudio, stepVolume, writeAudio, type AudioSettings } from '../audio/
 import { freeSlots } from '../core/items/gear';
 import { xpToNext } from '../core/progression';
 import { exportSave, importSave } from '../core/save';
-import { STATS, type StatId } from '../core/types';
+import { trait } from './passive';
+import { PASSIVES, STATS, type StatId } from '../core/types';
 import { BALANCE } from '../data/balance';
 import { clockText, dayFraction, isNight } from '../game/daylight';
-import { activityName, gearTypeWord, materialName, noticeText, tomeLabel } from '../game/noticeText';
+import { activityName, rarityWord, gearTypeWord, materialName, noticeText, tomeLabel } from '../game/noticeText';
 import { playScene, session, type DeathInfo, type MapMarker, type PlayScene } from '../game/runtime';
 import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
@@ -53,13 +57,14 @@ const KEY_LINES: readonly [string, MsgKey][] = [
   ['1-4', 'keys.skills'], ['Tab', 'keys.system'], ['M', 'keys.map'], ['Wheel', 'keys.zoom'], ['N', 'keys.mute'], ['H', 'keys.hide'],
 ];
 
-type Panel ='choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
+type Panel ='runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
 type AnvilTab = 'craft' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
-export type SystemTab = 'status' | 'gear';
+export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive';
 
 export class UIScene extends Phaser.Scene {
   private bars!: Phaser.GameObjects.Graphics;
   private status!: Phaser.GameObjects.Text;
+  private soulText!: Phaser.GameObjects.Text;
   private bossText!: Phaser.GameObjects.Text;
   private promptText!: Phaser.GameObjects.Text;
   private logText!: Phaser.GameObjects.Text;
@@ -70,6 +75,7 @@ export class UIScene extends Phaser.Scene {
   /** System lines; `inPanel` marks lines that arrived while a panel was open. */
   private log: { text: string; at: number; inPanel?: boolean }[] = [];
   private logTick = 0;
+  private runeHint=false;
   private skillPage = 0;
   private choiceReady = 0;
   private panel: Panel = 'none';
@@ -137,6 +143,9 @@ export class UIScene extends Phaser.Scene {
         .on('pointerdown', () => { if (this.panel === 'none') touch.skillPressed = i; });
       return t;
     });
+    this.soulText=this.add.text(hkX(0)-43,HK_Y+2,'',font()).setDepth(1);
+    this.add.zone(hkX(0)-46,HK_Y-3,42,20).setOrigin(0).setInteractive({useHandCursor:true})
+      .on('pointerdown',()=>{if(this.panel==='none' && session().core.state.equippedSoul)touch.soulPressed=true;});
     const ax = hkX(3) + HK_W + 6;
     this.arrowIcon = this.add.image(ax, HK_Y + HK_H / 2, 'icon_arrow').setOrigin(0, 0.5).setVisible(false);
     this.arrowText = this.add.text(ax + 17, HK_Y + 2, '', font()).setVisible(false);
@@ -179,6 +188,7 @@ export class UIScene extends Phaser.Scene {
     kb.addKey('ESC').on('down', () => { if (this.panel !== 'none') this.toggle(this.panel); });
     // Zoom the world (not the HUD): + / - (with or without the numpad) or the mouse wheel, only during play.
     const zoomBy = (dir: 1 | -1) => {
+      if (playScene()?.introducingBoss) return;
       if (this.panel !== 'none') return;
       const s = session();
       const next = stepZoom(readZoom(s.saveStore), dir);
@@ -191,6 +201,9 @@ export class UIScene extends Phaser.Scene {
     const openTown = (which:'merchant'|'board') => this.toggle(which);
     this.game.events.on('openTown',openTown);
     this.events.once('shutdown',()=>this.game.events.off('openTown',openTown));
+    const openRunes=()=>{if(this.panel==='none')this.toggle('runes');};
+    this.game.events.on('openRunes',openRunes);
+    this.events.once('shutdown',()=>this.game.events.off('openRunes',openRunes));
     const openDraw = () => this.toggle('draw');
     const openAnvil = () => this.toggle('anvil');
     const onDied = (info: DeathInfo) => this.openDeath(info);
@@ -245,7 +258,7 @@ export class UIScene extends Phaser.Scene {
       if (this.panel !== 'none' && this.panel !== 'death') this.toggle(this.panel);
     }
     const s = session();
-    if (this.panel === 'none' && !play.dead && s.core.state.player.pendingSkills) {
+    if (this.panel === 'none' && !play.introducingBoss && !play.dead && s.core.state.player.pendingSkills) {
       s.save();
       play.pauseForChoice(true);
       this.choiceReady = time + 300;
@@ -264,7 +277,7 @@ export class UIScene extends Phaser.Scene {
     this.logTick = time;
     for (const n of s.drain()) {
       const snd = noticeSound(n);
-      const drawNotice = n.type === 'gearGained' && this.market.reveal && n.gear.id === this.market.reward?.id;
+      const drawNotice = n.type === 'gearGained' && this.market.reveal && (n.gear.id === this.market.reward?.id || this.market.batch?.includes(n.gear.id));
       if (snd && !drawNotice) sfx(snd);
       const line = noticeText(n);
       if (line) this.log.push({ text: t('log.system', { line }), at: time, inPanel: open });
@@ -280,7 +293,7 @@ export class UIScene extends Phaser.Scene {
     this.logText.setWordWrapWidth(open ? VIEW_W - 16 : 300, true).setMaxLines(open ? 1 : 0);
     this.logText.setText(shown.map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(!(this.panel === 'draw' && this.market.reveal) && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -312,19 +325,26 @@ export class UIScene extends Phaser.Scene {
       // A gold dot: the equipped weapon matches this signature move (+30% power).
       if (h.match) this.bars.fillStyle(0xffd75a).fillRect(hkX(i) + HK_W - 4, HK_Y + 1, 3, 3);
     });
+    const soul=st.equippedSoul;
+    this.soulText.setVisible(!!soul && !open);
+    if(soul){
+      const secs=Math.ceil(s.cooldowns.remaining('soul',s.time)/1000), col=GEMS[soul-1]!;
+      this.bars.fillStyle(0x132136).fillRect(hkX(0)-46,HK_Y,40,14).lineStyle(1,col).strokeRect(hkX(0)-46,HK_Y,40,14);
+      this.soulText.setText('R '+(secs?secs+'s':'B'+soul)).setColor(secs?'#b1bdca':'#'+col.toString(16));
+    }
     const showArrows = hud.arrows !== null;
     this.arrowIcon.setVisible(showArrows);
     this.arrowText.setVisible(showArrows);
     if (showArrows) this.arrowText.setText(String(hud.arrows)).setColor(hud.arrows === 0 ? '#ff8080' : '#e8f5e0');
 
     this.updateMap(play, time);
-    this.keysText.setVisible(!touch.active && !this.keysHidden && this.panel === 'none');
+    this.keysText.setVisible(!play.introducingBoss && !touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
     const floorKeys = ['depth.b1','depth.b2','depth.b3','depth.b4','depth.b5'] as const;
     this.clock.setText(st.world.activeGate ? t(floorKeys[(st.world.activeGate.floor ?? 1)-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
-      .setVisible(this.panel === 'none');
+      .setVisible(!play.introducingBoss && this.panel === 'none');
     setMusic(pickTrack({ inGate: !!st.world.activeGate, bossNear: !!hud.boss, night: isNight(f), dead: this.panel === 'death' || play.dead === true }));
-    this.promptText.setText(open ? '' : hud.prompt);
+    this.promptText.setText(open || play.introducingBoss ? '' : hud.prompt);
     if (this.panelDirty && open) this.drawPanel();
     this.panelDirty = false;
     if (touch.systemPressed) {
@@ -356,7 +376,7 @@ export class UIScene extends Phaser.Scene {
       if (this.panel === 'map') this.drawPanel();
     }
     // Panels cover the middle of the screen; the minimap hides under them instead of poking over a corner.
-    const shown = this.panel === 'none';
+    const shown = !play.introducingBoss && this.panel === 'none';
     this.minimapBox.setVisible(shown);
     this.minimap.setVisible(shown);
     this.mapMarks.clear();
@@ -403,10 +423,15 @@ export class UIScene extends Phaser.Scene {
   }
 
   private toggle(p: Panel): void {
-    if (this.panel === 'death' || this.panel === 'choice') return;
+    if (playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
+    if(this.panel==='runes' && p!=='runes')return;
+    if(p==='runes'){
+      this.runeHint=false;
+      playScene()?.pauseForChoice(this.panel!=='runes');
+    }
     this.panel = this.panel === p ? 'none' : p;
     if (p === 'system') this.skillPage = 0;
-    this.smith.confirm=undefined;
+    this.smith.confirm=undefined;this.smith.sell=undefined;
     if (this.panel !== 'anvil') this.selectedTome = null;
     this.gearState.selected = null;
     // Pads would cover panel buttons (the panel's own [ Close ] closes it).
@@ -448,11 +473,13 @@ export class UIScene extends Phaser.Scene {
       frame.fillRect(x, y, x === 20 ? 10 : -10, 1).fillRect(x, y, 1, y === 20 ? 10 : -10);
     }
     this.panelLayer.add(frame);
-    if (this.panel === 'system') this.drawSystem();
+    if(this.panel==='runes')drawRuneLock(this.panelKit(),this.runeHint,v=>{this.runeHint=v;this.drawPanel();});
+    else if (this.panel === 'system') this.drawSystem();
     else if (this.panel === 'map') this.drawMapPanel();
     else if (this.panel === 'draw') {
       this.text(28,26,t('shop.pray')+'    '+t('shop.ess',{n:session().core.state.loot.essence}),'#ffda8b',10);
-      this.text(28,43,t('shop.offer'),'#7de5da');
+      const loot=session().core.state.loot;
+      this.text(28,43,loc('Guaranteed within','保底剩余','確定まで')+'    '+rarityWord('epic')+'+  '+(10-(loot.epicMisses??0))+' / 10    '+rarityWord('legendary')+'  '+(50-(loot.legendMisses??0))+' / 50','#ffda8b');
       drawMarket(this.panelKit(),'prayer',this.market);
     } else if (this.panel==='merchant' || this.panel==='board') drawTown(this.panelKit(),this.panel,this.smith);
     else this.drawAnvil();
@@ -465,7 +492,13 @@ export class UIScene extends Phaser.Scene {
   private pickSkill(index: number): void {
     if (this.panel !== 'choice' || this.time.now < this.choiceReady) return;
     const s = session();
+    const selected=s.core.skillOffers()[index];
     if (!s.run(s.core.chooseSkill(index)).ok) return;
+    if(selected?.action==='Passive'){
+      const [name,bonus]=trait(selected.name,selected.level);
+      s.note(name+' Lv '+selected.level+' • '+bonus);
+      sfx('skillNew');
+    }
     s.save();
     if (s.core.state.player.pendingSkills) {
       this.choiceReady = this.time.now + 350;
@@ -496,7 +529,7 @@ export class UIScene extends Phaser.Scene {
     const attack = core.derivedStats().attack;
     core.skillOffers().forEach((sk,i) => {
       const x = 94 + i*146;
-      const col = {Stone:0xffbf75,Frost:0x96eaff,Tide:0x62e8bb,Shadow:0xc9a0ff,none:0xffffff}[sk.element];
+      const col = sk.action==='Passive'?0xffce7a:{Stone:0xffbf75,Frost:0x96eaff,Tide:0x62e8bb,Shadow:0xc9a0ff,none:0xffffff}[sk.element];
       const ink = '#' + col.toString(16);
       const card = this.add.rectangle(x,136,138,164,0x14253c).setStrokeStyle(1,col)
         .setInteractive({useHandCursor:true})
@@ -508,6 +541,18 @@ export class UIScene extends Phaser.Scene {
       this.panelLayer.add(g);
       g.fillStyle(col,0.13).fillCircle(x,79,19).lineStyle(1,col).strokeCircle(x,79,16);
       g.lineStyle(2,col);
+      if(sk.action==='Passive'){
+        g.strokeTriangle(x,67,x-10,84,x+10,84).fillStyle(col).fillCircle(x,78,3);
+        const [name,effect]=trait(sk.name,sk.level);
+        label(x,108,name!,ink);
+        label(x,124,local('PASSIVE','被动技能','パッシブ'),'#95e8cd');
+        label(x,138,local('Always active','自动生效','常時発動'),'#ecf4ff');
+        label(x,155,effect!,ink);
+        label(x,173,'Lv '+sk.level+' / 5','#aee7c6');
+        g.fillStyle(col,.18).fillRect(x-61,188,122,22);
+        label(x,199,sk.level===1?local('Learn','学习','習得'):local('Upgrade','升级','強化'),ink,110,10);
+        return;
+      }
       switch (sk.action) {
         case 'Strike': g.lineBetween(x-8,87,x+8,71).lineBetween(x-8,79,x,87); break;
         case 'Dash': for(const dx of [-7,0]) g.lineBetween(x+dx,72,x+dx+7,79).lineBetween(x+dx+7,79,x+dx,86); break;
@@ -617,7 +662,7 @@ export class UIScene extends Phaser.Scene {
 
   private drawSystem(): void {
     const title = this.text(28, 26, t('sys.title'), '#7de5da');
-    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')]];
+    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')]];
     let tx = 28 + title.width + 18;
     for (const [id, label] of tabs) {
       const tab = this.button(tx, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id));
@@ -626,6 +671,19 @@ export class UIScene extends Phaser.Scene {
       tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
     }
     if (this.systemTab === 'gear') new GearTab(this.panelKit(), session(), this.gearState).draw();
+    else if(this.systemTab==='fusion' || this.systemTab==='souls')awakeningPanel(this.panelKit(),this.systemTab==='fusion');
+    else if(this.systemTab==='passive'){
+      this.text(34,48,loc('Always active • No hotkey required','自动生效 • 无需快捷键','常時発動 • キー設定不要'),'#8fe3ce');
+      PASSIVES.forEach((id,i)=>{
+        const rank=session().core.state.player.passives?.[id]??0;
+        const [name,effect]=trait(id,rank||1);
+        const y=68+i*36;
+        this.panelLayer.add(this.add.rectangle(31,y,418,30,0x203350).setOrigin(0));
+        this.text(42,y+9,name!,rank?'#ffce82':'#abc0d7',10);
+        this.text(156,y+9,(rank?'':loc('Next ','下级 ','次 '))+effect,'#c9ebff');
+        for(let j=0;j<5;j++)this.panelLayer.add(this.add.rectangle(356+j*18,y+15,12,7,j<rank?0xf6c674:0x10182d));
+      });
+    }
     else this.drawStatus();
   }
 

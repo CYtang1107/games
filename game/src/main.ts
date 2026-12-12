@@ -1,3 +1,4 @@
+import { FishingScene } from './scenes/FishingScene';
 import Phaser from 'phaser';
 import { VIEW_H, VIEW_W } from './game/tuning';
 import { BootScene } from './scenes/BootScene';
@@ -16,7 +17,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade', arcade: { debug: false } },
   input: { activePointers: 3 },
-  scene: [BootScene, TitleScene, WorldScene, DungeonScene, UIScene],
+  scene: [BootScene, TitleScene, WorldScene, DungeonScene, UIScene, FishingScene],
 });
 
 // Dev builds only: lets play-tests inspect the running game from the browser console.

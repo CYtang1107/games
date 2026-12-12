@@ -55,6 +55,7 @@ export interface PlayScene {
   /** True from the moment HP hits 0 until the player respawns. */
   readonly dead?: boolean;
   uiOpen: boolean;
+  readonly introducingBoss?: boolean;
   pauseForChoice(paused: boolean): void;
   hud(): HudState;
   mapView(): MapView;

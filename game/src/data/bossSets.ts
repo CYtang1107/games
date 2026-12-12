@@ -33,7 +33,6 @@ export const BOSS_SETS: BossSet[] = [
   { id: 'bell_colossus', name: 'Bellforged', trophyName: 'Bell Shard', tier: 2, weapon: 'axe', four: { effect: 'maxHp', amount: 40 }, color: [0xb87333, 0xf0c090] },
   { id: 'hive_sovereign', name: 'Hiveguard', trophyName: 'Hive Crown', tier: 3, weapon: 'bow', four: { effect: 'attackSpeed', amount: 0.15 }, color: [0xd0a020, 0xfff080] },
   { id: 'eclipse_monarch', name: 'Eclipse', trophyName: 'Eclipse Eye', tier: 3, weapon: 'sword', four: { effect: 'allStats', amount: 3 }, color: [0x6a4cc0, 0xc8b0ff] },
-  { id: 'jade_guardian', name: 'Jade', trophyName: 'Jade Sigil', tier: 1, weapon: 'sword', four: { effect: 'defense', amount: 6 }, color: [0x20a080, 0x90f0d0] },
   { id: 'frost_queen', name: 'Frostbound', trophyName: 'Frost Tiara', tier: 2, weapon: 'spear', four: { effect: 'slowOnHit', amount: 0.25 }, color: [0x4a8ae0, 0xc0eaff] },
   { id: 'infernal_blacksmith', name: 'Forgefire', trophyName: 'Forge Ember', tier: 2, weapon: 'hammer', four: { effect: 'chainHit', amount: 1 }, color: [0xd8502a, 0xffb070] },
   { id: 'shadow_reaper', name: 'Reaper', trophyName: 'Reaper Shard', tier: 3, weapon: 'dagger', four: { effect: 'moveSpeed', amount: 0.1 }, color: [0x7a3aa8, 0xd090ff] },

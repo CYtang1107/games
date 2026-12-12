@@ -6,8 +6,11 @@ import type { Rarity } from './types';
 /** The depth bosses of B1 to B5, by floor. B1 now shows the gate's own rank boss instead. */
 export const DEPTH_BOSS_IDS = ['jade_guardian', 'frost_queen', 'infernal_blacksmith', 'shadow_reaper', 'golden_dragon'] as const;
 
-/** Every boss with a record, trophy and set: the rank bosses, then the depth bosses. */
-export const BOSS_IDS: readonly string[] = [...MONSTERS.filter((m) => m.boss).map((m) => m.id), ...DEPTH_BOSS_IDS];
+/**
+ * Every boss with a record, trophy and set: the rank bosses, then the depth bosses of B2 to B5.
+ * B1 always shows the gate's rank boss now, so the Jade Guardian is not met any more.
+ */
+export const BOSS_IDS: readonly string[] = [...MONSTERS.filter((m) => m.boss).map((m) => m.id), ...DEPTH_BOSS_IDS.slice(1)];
 
 /** Which boss a kill of `monsterId` on `floor` was. */
 export function bossIdFor(monsterId: string, floor: number | undefined): string {

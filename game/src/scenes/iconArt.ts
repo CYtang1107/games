@@ -500,7 +500,6 @@ const EMBLEMS: Record<string, string[]> = {
   bell_colossus: ['..x..', '.xxx.', '.xxx.', 'xxxxx', '..x..'],
   hive_sovereign: ['.x.x.', 'x.x.x', '.x.x.', 'x.x.x', '.x.x.'],
   eclipse_monarch: ['.xxx.', 'xx..x', 'x...x', 'xx..x', '.xxx.'],
-  jade_guardian: ['x...x', '.x.x.', '..x..', '.x.x.', 'x...x'],
   frost_queen: ['x.x.x', '.x.x.', 'xxxxx', '.x.x.', 'x.x.x'],
   infernal_blacksmith: ['..x..', '.xx..', '.xxx.', 'xxxxx', '.xxx.'],
   shadow_reaper: ['xxxx.', '...xx', '...x.', '..x..', '.x...'],

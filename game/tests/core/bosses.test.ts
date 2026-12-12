@@ -15,7 +15,7 @@ describe('boss ids', () => {
 
   it('lists every rank boss and every depth boss once, each with a name', () => {
     const rank = MONSTERS.filter((m) => m.boss).map((m) => m.id);
-    expect(BOSS_IDS).toEqual([...rank, ...DEPTH_BOSS_IDS]);
+    expect(BOSS_IDS).toEqual([...rank, ...DEPTH_BOSS_IDS.slice(1)]);
     expect(bossName('slime_king')).toBe('Slime King');
     expect(bossName('golden_dragon')).toBe('Ancient Golden Dragon');
     expect(trophyId('slime_king')).toBe('trophy_slime_king');

@@ -19,7 +19,8 @@ import { pickAffixForRarity, rollTomeRarity } from './loot/tomes';
 import { fail, ok, type Notice, type Result } from './notices';
 import { canAttemptTrial, grantXp, promote, spendStatPoint } from './progression';
 import { Rng } from './rng';
-import { generateSkill, skillName } from './skills/generator';
+import { generateSkill, recipeName, skillName } from './skills/generator';
+import { tallyKey } from './tally';
 import { levelForUses } from './skills/stats';
 import { trackUnique } from './skills/unique';
 import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from './state';
@@ -176,10 +177,10 @@ export class GameCore {
         const primary = action === 'Aura' || action === 'Trap' ? 'Lingering'
           : action === 'Strike' ? 'Quick' : action === 'Burst' ? 'Chain' : 'Piercing';
         const modifier = ([primary, 'Quick', 'Chain', 'Piercing'] as const).find(m =>
-          !skills.some(sk => sk.name === skillName({action, element, modifier:m}) && sk.level >= BALANCE.maxSkillLevel));
+          !skills.some(sk => recipeName(sk) === skillName({action, element, modifier:m}) && sk.level >= BALANCE.maxSkillLevel));
         if (!modifier) continue;
         const name = skillName({action, element, modifier});
-        const owned = skills.find(sk => sk.name === name);
+        const owned = skills.find(sk => recipeName(sk) === name);
         if (owned) {
           if (owned.level < BALANCE.maxSkillLevel) {
             const uses = owned.uses + BALANCE.skillUsesPerLevel;
@@ -508,6 +509,11 @@ export class GameCore {
   /** Behaviour tags and unique-skill triggers for any event, including internal ones. */
   private track(e: TrackedEvent, ctx: UniqueContext): Notice[] {
     const notices: Notice[] = [];
+    const key = tallyKey(e);
+    if (key) {
+      const tally = (this.s.tally ??= {});
+      tally[key] = (tally[key] ?? 0) + 1;
+    }
     for (const tag of applyTags(this.s.behaviour, tagGains(e))) notices.push(this.growSkill(tag));
     const { unlocked, hints } = trackUnique(this.s.unique, this.data.uniqueSkills, e, ctx);
     notices.push(...hints);
@@ -522,7 +528,7 @@ export class GameCore {
   private growSkill(tag: TagId): Notice {
     const out = generateSkill(tag, this.s.behaviour.tags, this.s.skills, this.data.skillParts, this.rng);
     if (out.kind === 'new') return this.addSkill({ name: out.name, source: 'generated', ...out.recipe });
-    const skill = this.s.skills.find((s) => s.name === out.name)!;
+    const skill = this.s.skills.find((s) => recipeName(s) === out.name)!;
     skill.uses += BALANCE.skillUsesPerLevel;
     skill.level = levelForUses(skill.uses);
     return { type: 'skillEmpowered', skill: { ...skill } };

@@ -491,13 +491,7 @@ export class UIScene extends Phaser.Scene {
         case 'Burst': for(let j=0;j<8;j++) g.lineBetween(x,79,x+10*Math.cos(j*Math.PI/4),79+10*Math.sin(j*Math.PI/4)); break;
       }
       const plan = castPlan(sk,attack);
-      const description = {
-        Strike: local('Quick frontal hit','快速向前斩击','前方に素早く斬撃'),
-        Dash: local('Dash through foes','突进穿过敌人','敵を貫く突進'),
-        Aura: local('Damage / second','每秒范围伤害','毎秒範囲ダメージ'),
-        Trap: local('Set a trap ahead','向前布置陷阱','前方に罠を設置'),
-        Burst: local('Blast nearby foes','攻击周围敌人','周囲を攻撃')
-      }[sk.action];
+      const description = t(`move.${sk.action}` as MsgKey);
       const effect = {Stone:local('Power +25%','威力 +25%','威力 +25%'),Frost:local('Slow 2s','减速 2秒','減速 2秒'),
         Tide:local('Knockback','击退','ノックバック'),Shadow:local('Ambush ×1.5','偷袭 ×1.5','奇襲 ×1.5'),none:''}[sk.element];
       label(x,108,sk.name,ink);

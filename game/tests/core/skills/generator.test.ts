@@ -9,9 +9,11 @@ function tags(values: Partial<Record<TagId, number>>): Record<TagId, number> {
   return { ...newGameState(1).behaviour.tags, ...values };
 }
 
-const owned = (name: string): Skill => ({
-  id: 'x', name, source: 'generated', action: 'Strike', element: 'none', modifier: null, uses: 0, level: 1,
-});
+/** A generated skill with the recipe its built-in name spells ("Piercing Tide Strike"): the recipe is its identity. */
+const owned = (name: string): Skill => {
+  const [modifier, element, action] = name.split(' ') as [Skill['modifier'], Skill['element'], Skill['action']];
+  return { id: 'x', name, source: 'generated', action, element, modifier, uses: 0, level: 1 };
+};
 
 describe('rankTags', () => {
   it('sorts by points and breaks ties by tag order', () => {

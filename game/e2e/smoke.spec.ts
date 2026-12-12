@@ -42,6 +42,15 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   const clock = await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('ui').clock.text as string);
   expect(clock).toMatch(/^Day \d+ \u00b7 \d\d:\d\d$/);
 
+  // Languages: one switch makes the HUD Chinese, two more bring English back.
+  const ui = () => page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('ui').status.text as string);
+  await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('ui').cycleLang());
+  await expect.poll(ui).toContain('等级');
+  expect(await page.evaluate(() => document.documentElement.lang)).toBe('zh-CN');
+  await page.evaluate(() => { const u = (globalThis as any).ascentGame.scene.getScene('ui'); u.cycleLang(); u.cycleLang(); });
+  await expect.poll(ui).toContain('Lv ');
+  expect(await page.evaluate(() => localStorage.getItem('ascent.lang'))).toBe('en');
+
   // Holding Q raises the guard; letting go lowers it.
   await page.keyboard.down('q');
   await expect.poll(() => inWorld(page, 'w.player.guardSince !== null')).toBe(true);

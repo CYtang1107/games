@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
-  use: { baseURL: 'http://localhost:5199', channel: 'msedge', viewport: { width: 960, height: 540 } },
+  use: { baseURL: 'http://localhost:5199', channel: 'msedge', locale: 'en-US', viewport: { width: 960, height: 540 } },
   webServer: {
     command: 'npx vite --port 5199 --strictPort --bypass-lock',
     url: 'http://localhost:5199',

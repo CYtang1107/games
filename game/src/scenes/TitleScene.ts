@@ -266,6 +266,7 @@ export class TitleScene extends Phaser.Scene {
       }
       if (item.aside) add(this.add.text(CX + txt.width / 2 + 10, top + i * 18 + 2, item.aside, font(9, '#8fa3b8')));
     });
+    if (this.padShown) add(this.add.text(CX, VIEW_H - 14, t('title.padOn'), font(8, '#8fa3b8')).setOrigin(0.5));
   }
 
   private accountLines(add: <T extends Phaser.GameObjects.GameObject>(o: T) => T): void {

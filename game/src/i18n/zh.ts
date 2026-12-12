@@ -467,4 +467,7 @@ export const zh: Record<MsgKey, string> = {
   'opt.reset': '[ 恢复默认 ]',
   'opt.resetDone': '按键已恢复默认。',
   'opt.mouseNote': '鼠标：左键攻击，右键格挡。手柄按键固定。',
+  'keys.aim': '瞄准',
+  'keys.soul': '灵魂技能',
+  'title.padOn': '已检测到手柄：十字键或摇杆移动，A 确认。',
 };

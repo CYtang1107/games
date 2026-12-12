@@ -49,6 +49,9 @@ test('a game pad moves the hero, opens the System panel and presses panel button
   const after = await playerPos(page);
   expect(after.x).toBeGreaterThan(before.x + 10);
 
+  // The keys help switched to pad glyphs.
+  await expect.poll(() => ui(page, 'u.keysText.list[1].text')).toContain('LS/D-pad');
+  await page.screenshot({ path: test.info().outputPath('keys-pad.png') });
   // The pad was noticed.
   await expect.poll(() => ui(page, 'u.log.map(l => l.text).join("|")')).toContain('Controller detected');
 
@@ -86,6 +89,16 @@ test('Settings opens from the System panel and fullscreen toggles (or at least i
   await ui(page, 'u.openSettings()');
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.isActive('settings'));
   await page.screenshot({ path: test.info().outputPath('settings-en.png') });
+  // The language row cycles English -> Chinese -> Japanese -> English.
+  const lang = () => page.evaluate(() => localStorage.getItem('ascent.lang'));
+  await page.mouse.click(2 * 240, 2 * 154);
+  await expect.poll(lang).toBe('zh');
+  await page.screenshot({ path: test.info().outputPath('settings-zh.png') });
+  await page.mouse.click(2 * 240, 2 * 154);
+  await expect.poll(lang).toBe('ja');
+  await page.screenshot({ path: test.info().outputPath('settings-ja.png') });
+  await page.mouse.click(2 * 240, 2 * 154);
+  await expect.poll(lang).toBe('en');
 
   // The fullscreen row's button (canvas 480x270 drawn at 2x).
   await page.mouse.click(2 * 236, 2 * 52);

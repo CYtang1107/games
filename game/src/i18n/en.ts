@@ -466,6 +466,9 @@ export const en = {
   'opt.reset': '[ Reset to defaults ]',
   'opt.resetDone': 'Keys reset to defaults.',
   'opt.mouseNote': 'Mouse: left button attacks, right button guards. Pad buttons are fixed (see README).',
+  'keys.aim': 'aim',
+  'keys.soul': 'soul skill',
+  'title.padOn': 'Controller detected: d-pad or stick moves, A chooses.',
 } as const;
 
 export type MsgKey = keyof typeof en;

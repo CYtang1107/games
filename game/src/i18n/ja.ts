@@ -467,4 +467,7 @@ export const ja: Record<MsgKey, string> = {
   'opt.reset': '[ 初期設定に戻す ]',
   'opt.resetDone': 'キーを初期設定に戻しました。',
   'opt.mouseNote': 'マウス：左クリックで攻撃、右クリックでガード。パッドのボタンは固定です。',
+  'keys.aim': '照準',
+  'keys.soul': '魂スキル',
+  'title.padOn': 'コントローラーを検出：十字キー/スティックで移動、A で決定。',
 };

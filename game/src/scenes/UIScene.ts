@@ -61,8 +61,15 @@ const MM_Y = 6;
 
 /** The controls list at the side. Kept in the browser (like zoom), not in the save. */
 const KEYS_HIDDEN_KEY = 'ascent.keysHidden';
-/** The keys help lines, with the keys as bound now. */
-function keyLines(): [string, MsgKey][] {
+/** Pad glyphs (Xbox names; PlayStation buttons sit in the same places). */
+const PAD_LINES: readonly [string, MsgKey][] = [
+  ['LS/D-pad', 'keys.move'], ['A', 'keys.attack'], ['LB/LT', 'keys.guard'], ['B', 'keys.roll'], ['X', 'keys.interact'],
+  ['Y/RB/RT/R3', 'keys.skills'], ['L3', 'keys.soul'], ['RS', 'keys.aim'], ['Start', 'keys.system'], ['Back', 'keys.map'],
+];
+
+/** The keys help lines: pad glyphs when the pad was used last, else the keys as bound now. */
+function keyLines(): readonly [string, MsgKey][] {
+  if (lastInput() === 'pad') return PAD_LINES;
   const b = bindings();
   const main = (a: Action) => keyLabel(b[a][0]);
   const skills = (['skill1', 'skill2', 'skill3', 'skill4'] as const).map(main);
@@ -117,6 +124,8 @@ export class UIScene extends Phaser.Scene {
   private keysText!: Phaser.GameObjects.Container;
   private clock!: Phaser.GameObjects.Text;
   private keysHidden = false;
+  /** The device the keys help was drawn for. */
+  private keysDevice: 'keys' | 'pad' = 'keys';
   private audio: AudioSettings = readAudio({ getItem: () => null });
   /** The page can ask Claude, so the AI names toggle shows. */
   private aiAvailable = false;
@@ -289,6 +298,7 @@ export class UIScene extends Phaser.Scene {
   /** The controls list under the minimap. Rebuilt when the language changes, since its width changes. */
   private buildKeysList(): void {
     this.keysText?.destroy();
+    this.keysDevice = lastInput();
     const lines = keyLines();
     const keyCol = this.add.text(4, 3, lines.map(([k]) => k).join('\n'), { ...font(), color: '#ffe08a' });
     const whatCol = this.add.text(keyCol.width + 10, 3, lines.map(([, what]) => t(what)).join('\n'), { ...font(), color: '#c8d8e0' });
@@ -370,7 +380,7 @@ export class UIScene extends Phaser.Scene {
     this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xf05d70);
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x59dfca);
     const where = st.world.activeGate ? 'B'+(st.world.activeGate.floor ?? 1)+'/'+FLOOR_COUNT : t('hud.day', { day: st.world.day });
-    const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : keyLabel(bindings().system[0]) }) : '';
+    const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : lastInput() === 'pad' ? 'Start' : keyLabel(bindings().system[0]) }) : '';
     this.status.setText(t('hud.status', { level: p.level, rank: p.rank, hp: Math.ceil(hud.hp), maxHp: hud.maxHp, where, points }));
     // The panel's header row sits over this line, so it hides while a panel is open.
     this.status.setVisible(!open);
@@ -404,6 +414,7 @@ export class UIScene extends Phaser.Scene {
     if (showArrows) this.arrowText.setText(String(hud.arrows)).setColor(hud.arrows === 0 ? '#ff8080' : '#e8f5e0');
 
     this.updateMap(play, time);
+    if (this.keysDevice !== lastInput()) this.buildKeysList();
     this.keysText.setVisible(!play.introducingBoss && !touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
     const floorKeys = ['depth.b1','depth.b2','depth.b3','depth.b4','depth.b5'] as const;

@@ -1,3 +1,4 @@
+import { startGame } from './start';
 import { expect,test } from '@playwright/test';
 
 test('fusion, soul hotkey, and encounter survive reload',async({page})=>{
@@ -5,6 +6,7 @@ test('fusion, soul hotkey, and encounter survive reload',async({page})=>{
   page.on('pageerror',e=>errors.push(e.message));
   const url='/src/game/runtime.ts';
   await page.goto('/');
+  await startGame(page);
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
   await page.evaluate(async url=>{
     const s=(await import(url)).session();
@@ -42,6 +44,7 @@ test('fusion, soul hotkey, and encounter survive reload',async({page})=>{
   await page.keyboard.press('e',{delay:100});
   await page.waitForFunction(()=>!(globalThis as any).ascentGame.scene.getScene('dungeon').discovery);
   await page.reload();
+  await startGame(page);
   await dungeon();
   expect(await page.evaluate(async url=>{
     const s=(await import(url)).session();

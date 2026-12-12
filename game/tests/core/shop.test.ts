@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { GameCore } from '../../src/core/GameCore';
 import { newGameState } from '../../src/core/state';
-import { PRAYER_ODDS } from '../../src/core/items/anvil';
 
 it('grants one free prayer, persists it and never spends on refusals', () => {
   const core = new GameCore(newGameState(17));
@@ -15,7 +14,7 @@ it('grants one free prayer, persists it and never spends on refusals', () => {
   expect(next.pray()).toEqual(core.pray());
   expect(next.state.inventory.gear).toHaveLength(2);
   expect(next.state.loot.essence).toBe(0);
-  expect(PRAYER_ODDS.reduce((n, o) => n + o.weight, 0)).toBe(100);
+  expect(Object.values(core.drawOdds()).reduce((n, w) => n + w, 0)).toBeCloseTo(100);
 });
 
 it('charges only for stock and delivers the advertised item', () => {

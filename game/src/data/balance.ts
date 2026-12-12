@@ -16,6 +16,13 @@ export const BALANCE = {
   /** Percentage points moved off Common per Luck point. */
   luckShiftPerPoint: 0.2,
   maxLuckShift: 30,
+  /** Luck counted for each LUK stat point. */
+  luckPerLukPoint: 3,
+  /** Extra Legendary weight (percentage points, taken from Common) per LUK stat point. */
+  luckLegendaryPerPoint: 0.05,
+  maxLuckLegendary: 3,
+  /** Crit chance per LUK stat point. */
+  critPerLuk: 0.005,
   /** Catch weight bonus per Luck point per tier above 1. */
   catchLuckPerPoint: 0.02,
   affixSlots: { common: 1, uncommon: 2, rare: 2, epic: 3, legendary: 4 } as Record<Rarity, number>,

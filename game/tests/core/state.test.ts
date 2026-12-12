@@ -9,7 +9,7 @@ describe('newGameState', () => {
     expect(s.rngState).toBe(42);
     expect(s.player.level).toBe(1);
     expect(s.player.rank).toBe('E');
-    expect(s.player.stats).toEqual({ str: 5, agi: 5, vit: 5, per: 5 });
+    expect(s.player.stats).toEqual({ str: 5, agi: 5, vit: 5, per: 5, luk: 0 });
     expect(s.player.masteries.fishing).toEqual({ level: 1, xp: 0 });
     expect(s.behaviour.tags.stealth).toBe(0);
     expect(s.hotkeys).toEqual([null, null, null, null]);

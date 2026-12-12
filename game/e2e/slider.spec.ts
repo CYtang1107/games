@@ -1,3 +1,4 @@
+import { startGame } from './start';
 import { expect,test } from '@playwright/test';
 import { slideHint,TARGET } from '../src/core/gates/slider';
 
@@ -6,6 +7,7 @@ test('B4 slides, resets, restores and pays out once',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto('/');
+  await startGame(page);
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
   await page.evaluate(async url=>{
     const s=(await import(url)).session();
@@ -15,6 +17,7 @@ test('B4 slides, resets, restores and pays out once',async({page})=>{
   },url);
   const open=async()=>{
     await page.reload();
+  await startGame(page);
     await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('dungeon')?.ready);
     await page.evaluate(()=>{
       const d=(globalThis as any).ascentGame.scene.getScene('dungeon');

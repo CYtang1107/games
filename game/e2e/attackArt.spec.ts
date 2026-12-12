@@ -1,9 +1,11 @@
+import { startGame } from './start';
 import { expect, test } from '@playwright/test';
 
 test('melee trails animate and clean up after each weapon', async ({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto('/');
+  await startGame(page);
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
   for(const kind of ['none','sword','axe','dagger','spear','hammer']) {
     const created = await page.evaluate(kind=>{

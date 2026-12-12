@@ -24,6 +24,14 @@ export function skillName(r: { action: SkillAction; element: SkillElement; modif
   return [r.modifier, r.element === 'none' ? null : r.element, r.action].filter(Boolean).join(' ');
 }
 
+/**
+ * The built-in name of a generated skill's recipe, which stays its identity even after Claude renames it.
+ * Null for unique skills: their recipes never count as owned generated ones.
+ */
+export function recipeName(s: Skill): string | null {
+  return s.source === 'generated' ? skillName(s) : null;
+}
+
 /** Every combination: action from `source`, element from the strongest other tag, modifier from the next. */
 export function candidateSkills(
   source: TagId,
@@ -48,7 +56,7 @@ export function generateSkill(
   rng: Rng,
 ): GenerateOutcome {
   const candidates = candidateSkills(source, tags, parts);
-  const ownedNames = new Set(owned.map((s) => s.name));
+  const ownedNames = new Set(owned.map(recipeName));
   const fresh = candidates.filter((c) => !ownedNames.has(skillName(c)));
   if (fresh.length > 0) {
     const recipe = rng.pick(fresh);

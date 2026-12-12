@@ -1,3 +1,4 @@
+import { startGame } from './start';
 import {expect,test} from '@playwright/test';
 import {solver,goal} from '../src/core/gates/runeLock';
 
@@ -6,6 +7,7 @@ test('rune chest pauses the dungeon, remembers moves and opens once',async({page
   page.on('pageerror',e=>errors.push(e.message));
   const url='/src/game/runtime.ts';
   await page.goto('/');
+  await startGame(page);
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
   await page.evaluate(async url=>{
     const s=(await import(url)).session();
@@ -38,6 +40,7 @@ test('rune chest pauses the dungeon, remembers moves and opens once',async({page
   await page.keyboard.press('Escape');
   await page.waitForFunction(()=>!(globalThis as any).ascentGame.scene.isPaused('dungeon'));
   await page.reload();
+  await startGame(page);
   await open();
   expect(await board()).toBe(partial);
   for(let i=0;i<3;i++)await tap(solver(1).next[await board()]!);

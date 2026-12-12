@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { startGame } from './start';
 
 // Dev builds expose the running Phaser game as globalThis.ascentGame (see src/main.ts),
 // and Vite serves source modules, so the test can read the live session too.
@@ -27,6 +28,7 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   page.on('response', (r) => { if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`); });
 
   await page.goto('/');
+  await startGame(page);
   await page.waitForFunction(() => Boolean((globalThis as any).ascentGame?.scene.getScene('world')?.player));
   await page.locator('canvas').click();
 
@@ -146,6 +148,7 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
 
   // The save is written on entering, so a reload returns to the same gate.
   await page.reload();
+  await startGame(page);
   await page.waitForFunction(() => Boolean((globalThis as any).ascentGame?.scene.isActive('dungeon')), undefined, { timeout: 15_000 });
   const resumed = await page.evaluate(async (url) => {
     const rt = await import(/* @vite-ignore */ url);

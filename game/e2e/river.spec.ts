@@ -1,9 +1,11 @@
+import { startGame } from './start';
 import {expect,test} from '@playwright/test';
 test('river casting and landing, passive, batch sell and ten draws',async({page})=>{
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   const url='/src/game/runtime.ts';
   await page.goto('/');
+  await startGame(page);
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
   const click=async(x:number,y:number)=>{await page.mouse.click(x*2,y*2);await page.waitForTimeout(180);};
   await page.evaluate(()=>{

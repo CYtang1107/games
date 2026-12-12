@@ -84,6 +84,16 @@ function makeWeaponFx(scene: Phaser.Scene): void {
   bake(scene, 'fx_spark', 3, 3, (g) => {
     g.fillStyle(0xffffff).fillRect(1, 0, 1, 3).fillRect(0, 1, 3, 1);
   });
+  // A magic bolt: weapon skills shoot these when the matching weapon is not held.
+  bake(scene, 'fx_bolt', 7, 5, (g) => {
+    g.fillStyle(0xffffff, 0.45).fillRect(0, 1, 7, 3);
+    g.fillStyle(0xffffff).fillRect(3, 0, 3, 5).fillRect(2, 1, 5, 3);
+  });
+  // A spinning thrown axe (Cleaver Throw with an axe in hand).
+  bake(scene, 'fx_axe', 9, 9, (g) => {
+    g.fillStyle(0x8a5a32).fillRect(4, 1, 1, 8);
+    g.fillStyle(0xffffff).fillRect(1, 1, 3, 4).fillRect(0, 2, 1, 2).fillRect(5, 1, 2, 3);
+  });
 }
 
 /** Draw every placeholder texture once. Tile order matches TILE_KINDS. */

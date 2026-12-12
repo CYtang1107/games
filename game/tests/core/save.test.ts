@@ -453,3 +453,69 @@ describe('shrines in saves', () => {
     expect(importSave(JSON.stringify(s)).ok).toBe(true);
   });
 });
+
+describe('weapon tags in saves', () => {
+  it('upgrades a version 3 save with the six weapon tags at zero', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const old = newGameState(1) as any;
+    for (const k of ['sword', 'dagger', 'axe', 'spear', 'hammer', 'bow']) {
+      delete old.behaviour.tags[k];
+      delete old.behaviour.thresholdsHit[k];
+    }
+    old.version = 3;
+    const r = importSave(JSON.stringify(old));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.version).toBe(SAVE_VERSION);
+    expect(r.value.behaviour.tags.bow).toBe(0);
+    expect(r.value.behaviour.thresholdsHit.hammer).toBe(0);
+  });
+
+  it('keeps a play tally and skill descriptions, and rejects bad ones', () => {
+    const s = newGameState(1);
+    s.tally = { kills: 3, 'hits.sword': 12 };
+    s.skills.push({ id: 's900', name: 'Ember Rush', source: 'generated', action: 'Dash Strike', element: 'none', modifier: 'Quick', uses: 0, level: 1, description: 'A rush.', why: 'You swing a lot.' });
+    s.nextId = 1000;
+    expect(importSave(JSON.stringify(s)).ok).toBe(true);
+    expect(importSave(JSON.stringify({ ...s, tally: { kills: -1 } })).ok).toBe(false);
+    expect(importSave(JSON.stringify({ ...s, tally: [1] })).ok).toBe(false);
+    const bad = structuredClone(s);
+    bad.skills[0]!.description = 5 as unknown as string;
+    expect(importSave(JSON.stringify(bad)).ok).toBe(false);
+  });
+});
+
+describe('the Luck stat in saves', () => {
+  it('upgrades a version 4 save with Luck at zero', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const old = newGameState(1) as any;
+    delete old.player.stats.luk;
+    old.player.stats.per = 9;
+    old.version = 4;
+    const r = importSave(JSON.stringify(old));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.version).toBe(SAVE_VERSION);
+    expect(r.value.player.stats).toEqual({ str: 5, agi: 5, vit: 5, per: 9, luk: 0 });
+  });
+
+  it('upgrades a version 1 save all the way, Luck included', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const old = newGameState(1) as any;
+    delete old.player.stats.luk;
+    delete old.world.shrines;
+    old.version = 1;
+    const r = importSave(JSON.stringify(old));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.player.stats.luk).toBe(0);
+  });
+
+  it('rejects a current save with Luck missing or invalid', () => {
+    for (const luk of [undefined, 'x', NaN]) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const s = newGameState(1) as any;
+      s.player.stats.luk = luk;
+      expect(importSave(JSON.stringify(s)).ok).toBe(false);
+    }
+  });
+});

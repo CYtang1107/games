@@ -1,8 +1,7 @@
 import { drawReveal, type Reveal } from './drawReveal';
 import { loc } from './awakeningPanel';
-import {rarityIndex} from '../core/types';
-import type { Gear } from '../core/types';
-import { equipmentPrice, PRAYER_COST, PRAYER_ODDS } from '../core/items/anvil';
+import { rarityIndex, RARITIES, type Gear } from '../core/types';
+import { equipmentPrice, PRAYER_COST } from '../core/items/anvil';
 import { freeSlots } from '../core/items/gear';
 import { BALANCE } from '../data/balance';
 import { sfx } from '../audio/player';
@@ -96,7 +95,10 @@ export function drawMarket(kit: PanelKit, tab: MarketTab, state: MarketState): v
     box(70,125,128,3,0x754b56);
     center(134,62,t('shop.altar'),gold,10);
     center(134,131,loc('Base odds','基础概率','基本確率'),mint);
-    PRAYER_ODDS.forEach(({item,weight},i)=>{
+    // The player's own chances: Luck and the LUK stat raise them.
+    const odds = s.core.drawOdds();
+    RARITIES.forEach((item,i)=>{
+      const weight = odds[item].toFixed(1);
       const x = 39+(i%2)*101, y = 146+Math.floor(i/2)*13;
       text(x,y,rarityWord(item),'#'+RARITY_COLOR[item].toString(16));
       text(x+88,y,weight+'%',gold).setOrigin(1,0);

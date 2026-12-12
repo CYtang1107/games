@@ -25,6 +25,7 @@ import { Controls, type InputSnapshot } from './controls';
 import { Fx } from './fx';
 import { Lighting, type Light } from './lighting';
 import { WeaponAttacks } from './weaponAttacks';
+import { WeaponSkills } from './weaponSkills';
 
 interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
 interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean; color: number }
@@ -61,6 +62,7 @@ export abstract class ArenaScene extends Phaser.Scene {
   /** False until setupArena has run, and after the scene starts leaving. */
   protected ready = false;
   private auras: Aura[] = [];
+  private weaponSkills!: WeaponSkills;
   private traps: Trap[] = [];
   private auraRing!: Phaser.GameObjects.Graphics;
   fx!: Fx;
@@ -167,6 +169,11 @@ export abstract class ArenaScene extends Phaser.Scene {
       hit: (m, amount, o, stats) => this.hitMonster(m, amount, o, stats),
       nearest: (p, range, exclude) => this.nearestTo(p, range, exclude),
     });
+    this.weaponSkills = new WeaponSkills(this, {
+      live: () => this.liveMonsters(),
+      hit: (m, amount, o, stats) => this.hitMonster(m, amount, o, stats),
+      nearest: (p, range, exclude) => this.nearestTo(p, range, exclude),
+    });
     this.lastLevel = session().core.state.player.level;
     this.physics.world.resume(); // in case the scene left during a hit-stop
 
@@ -229,6 +236,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.lastLevel = level;
     this.updateMonsters(delta, now, stats);
     this.updateEffects(now, stats);
+    this.weaponSkills.update(now, this.uiOpen);
     this.updateLighting();
     if (this.player.hp <= 0) this.fallDown();
   }
@@ -330,12 +338,13 @@ export abstract class ArenaScene extends Phaser.Scene {
   hud(): HudState {
     const s = session();
     const now = s.time;
+    const held = s.core.equippedWeaponKind();
     const hotkeys = s.core.state.hotkeys.map((id, slot) => {
       const skill = id ? s.core.state.skills.find((k) => k.id === id) : undefined;
       if (!skill) return { slot, label: `${slot + 1}`, ready: 1, empty: true };
       const recipe=FUSIONS.find(r=>skill.source==='unique' && skill.name===r.name);
-      const cd = Math.max(castPlan(skill, 0).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0);
-      return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false };
+      const cd = Math.max(castPlan(skill, 0, held).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0);
+      return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false, match: castPlan(skill, 0, held).affinity };
     });
     const boss = this.bossForHud();
     return {
@@ -532,7 +541,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     }
     const skill = s.core.state.skills.find((k) => k.id === id);
     if (!skill || !s.cooldowns.ready(id, now)) return;
-    const plan = castPlan(skill, stats.attack);
+    const plan = castPlan(skill, stats.attack, s.core.equippedWeaponKind());
     const fusion=FUSIONS.find(r=>r.name===skill.name && skill.source==='unique');
     const second=fusion?castPlan({...skill,action:fusion.extra},stats.attack):null;
     s.cooldowns.start(id,now,second?Math.max(plan.cooldownMs,second.cooldownMs):plan.cooldownMs);
@@ -606,6 +615,10 @@ export abstract class ArenaScene extends Phaser.Scene {
         sfx('skillTrap');
         break;
       }
+      default:
+        // The twelve signature weapon moves.
+        this.weaponSkills.cast(skill, plan, stats, skill.element === 'none' ? null : color, now);
+        break;
     }
   }
 

@@ -1,6 +1,7 @@
 import type { TrackedEvent } from '../core/events';
 import type { TagId } from '../core/types';
 import { BALANCE } from './balance';
+import { WEAPON_KINDS } from './gear';
 
 /** Tag points earned from one event. Ordinary actions earn a little; skilled ones earn more. */
 export function tagGains(e: TrackedEvent): Partial<Record<TagId, number>> {
@@ -22,6 +23,8 @@ export function tagGains(e: TrackedEvent): Partial<Record<TagId, number>> {
       return e.waitMs >= BALANCE.patientWaitMs ? { water: 1, patience: 2 } : { water: 1 };
     case 'OreMined':
       return { earth: 1 };
+    case 'WeaponHit':
+      return WEAPON_KINDS.includes(e.weapon) ? { [e.weapon]: 1 } : {};
     default:
       return {};
   }

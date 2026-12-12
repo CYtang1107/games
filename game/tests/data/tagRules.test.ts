@@ -31,3 +31,11 @@ describe('tagGains', () => {
     expect(tagGains({ type: 'GateLeft' })).toEqual({});
   });
 });
+
+describe('weapon tags', () => {
+  it('grows the tag of the weapon that hit', () => {
+    for (const weapon of ['sword', 'dagger', 'axe', 'spear', 'hammer', 'bow'] as const) {
+      expect(tagGains({ type: 'WeaponHit', weapon })).toEqual({ [weapon]: 1 });
+    }
+  });
+});

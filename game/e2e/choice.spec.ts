@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { startGame } from './start';
 
 test('level-up freezes play, a card teaches a skill and home heals', async ({page})=>{
   await page.goto('/');
+  await startGame(page);
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
   await page.evaluate(async (url)=>{
     const game = (globalThis as any).ascentGame;
@@ -24,6 +26,7 @@ test('level-up freezes play, a card teaches a skill and home heals', async ({pag
   await expect.poll(async ()=>(await state()).slice(0,2)).toEqual([false,1]);
   await expect.poll(async ()=>(await state())[2]).toBeGreaterThan(50);
   await page.reload();
+  await startGame(page);
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
   expect((await state()).slice(0,2)).toEqual([false,1]);
 });

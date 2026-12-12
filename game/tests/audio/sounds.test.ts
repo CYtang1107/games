@@ -24,3 +24,14 @@ it('has the weapon sounds, each short and not too loud', () => {
     expect(peak(renderVoices(voices, 22050)), id).toBeLessThan(0.95);
   }
 });
+
+it('gives each weapon skill its own short sound', () => {
+  const ids: SfxId[] = ['skDashStrike', 'skBladeStorm', 'skShadowStep', 'skKnives', 'skWhirlwind', 'skCleaver',
+    'skLance', 'skImpale', 'skQuake', 'skLeap', 'skVolley', 'skRain'];
+  for (const id of ids) {
+    const a = renderVoices(SOUNDS[id], 22050);
+    expect(a.length / 22050, id).toBeLessThan(0.7);
+    expect(peak(a), id).toBeLessThan(0.95);
+  }
+  expect(new Set(ids.map((id) => JSON.stringify(SOUNDS[id]))).size).toBe(ids.length);
+});

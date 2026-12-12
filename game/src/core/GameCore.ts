@@ -13,23 +13,25 @@ import { applyTags } from './behaviour';
 import type { ActionEvent, TrackedEvent } from './events';
 import { generateDungeon, type Dungeon } from './gates/dungeon';
 import { rollDailyGates } from './gates/spawner';
-import { equipmentPrice, PRAYER_COST, PRAYER_ODDS, applyTomeToGear, canBuyTome, combineTomePair, salvageValue } from './items/anvil';
+import { equipmentPrice, PRAYER_COST, applyTomeToGear, canBuyTome, combineTomePair, salvageValue } from './items/anvil';
 import { makeGear, rollGear, rollGearAffixes } from './items/gear';
 import { checkRecipe, consumeMaterials } from './items/smithing';
 import { rollCatch } from './loot/catch';
-import { rollRarity } from './loot/rarity';
+import { rarityWeights, rollRarity } from './loot/rarity';
 import { pickAffixForRarity, rollTomeRarity } from './loot/tomes';
 import { fail, ok, type Notice, type Result } from './notices';
 import { canAttemptTrial, grantXp, promote, spendStatPoint } from './progression';
 import { Rng } from './rng';
-import { generateSkill, skillName } from './skills/generator';
+import { generateSkill, recipeName, skillName } from './skills/generator';
+import { tallyKey } from './tally';
+import { namingProblem, type Naming } from './skills/naming';
 import { levelForUses } from './skills/stats';
 import { trackUnique } from './skills/unique';
 import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from './state';
 import { assertValidData } from './validate';
 import {
   PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
-  STATS, type ActivityId, type GameState, type Gear, type GearSlot, type Inventory,
+  STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
   type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
 
@@ -137,15 +139,34 @@ export class GameCore {
     return ok(generateDungeon(seed, gate.rank, this.data.monsters));
   }
 
-  /** PER + the activity's mastery level + gear Luck bonuses. */
-  luck(activity: ActivityId): number {
+  /**
+   * PER + luckPerLukPoint x LUK + the activity's mastery level + gear Luck bonuses.
+   * With no activity (the Lucky Draw) no mastery counts.
+   */
+  luck(activity?: ActivityId): number {
     const p = this.s.player;
     const b = this.gearBonuses();
-    let luck = p.stats.per + p.masteries[activity].level + b.luck + b.allStats;
+    const mastery = activity ? p.masteries[activity].level : 0;
+    let luck = p.stats.per + b.allStats + BALANCE.luckPerLukPoint * this.luk() + mastery + b.luck;
     if (activity === 'fishing') luck += b.fishingLuck;
     if (activity === 'mining') luck += b.miningLuck;
     if (activity==='mining' || activity==='fishing') luck+=bonus(this.equippedItem('tool'));
     return luck;
+  }
+
+  /** Extra Legendary weight from the LUK stat, passed to every rarity roll. */
+  legendaryBonus(): number {
+    return Math.min(this.luk() * BALANCE.luckLegendaryPerPoint, BALANCE.maxLuckLegendary);
+  }
+
+  /** LUK with gear: all-stats affixes raise it like every other stat. */
+  private luk(): number {
+    return (this.s.player.stats.luk ?? 0) + this.gearBonuses().allStats;
+  }
+
+  /** The Lucky Draw's rarity chances in percent for this player. */
+  drawOdds(): Record<Rarity, number> {
+    return rarityWeights(this.luck(), this.legendaryBonus());
   }
 
   /** Sum of affix effects on equipped gear. */
@@ -179,10 +200,10 @@ export class GameCore {
         const primary = action === 'Aura' || action === 'Trap' ? 'Lingering'
           : action === 'Strike' ? 'Quick' : action === 'Burst' ? 'Chain' : 'Piercing';
         const modifier = ([primary, 'Quick', 'Chain', 'Piercing'] as const).find(m =>
-          !skills.some(sk => sk.name === skillName({action, element, modifier:m}) && sk.level >= BALANCE.maxSkillLevel));
+          !skills.some(sk => recipeName(sk) === skillName({action, element, modifier:m}) && sk.level >= BALANCE.maxSkillLevel));
         if (!modifier) continue;
         const name = skillName({action, element, modifier});
-        const owned = skills.find(sk => sk.name === name);
+        const owned = skills.find(sk => recipeName(sk) === name);
         if (owned) {
           if (owned.level < BALANCE.maxSkillLevel) {
             const uses = owned.uses + BALANCE.skillUsesPerLevel;
@@ -221,6 +242,21 @@ export class GameCore {
     }
     const {name, action, element, modifier, source} = offer;
     return ok(undefined, [this.addSkill({name, action, element, modifier, source})]);
+  }
+
+  /**
+   * Give a generated skill the name Claude wrote (once). The skill keeps working the same;
+   * only its name, description and why change.
+   */
+  nameSkill(skillId: string, naming: Naming): Result {
+    const skill = this.s.skills.find((s) => s.id === skillId);
+    if (!skill) return fail('Unknown skill.');
+    if (skill.source !== 'generated' || skill.why !== undefined) return fail('That skill keeps its name.');
+    if (namingProblem(naming, this.s.skills, skillId)) return fail('That skill name is not allowed.');
+    skill.name = naming.name;
+    skill.description = naming.description;
+    skill.why = naming.why;
+    return ok(undefined, [{ type: 'skillNamed', skill: { ...skill } }]);
   }
 
   setHotkey(slot: number, skillId: string | null): Result {
@@ -345,7 +381,7 @@ export class GameCore {
       made = { type: 'materialGained', materialId: material, qty, pending: false };
     } else {
       const base = this.data.gearBases.find((b) => b.id === recipe.gearBaseId)!;
-      const rarity = rollRarity(this.rng, this.luck('smithing'));
+      const rarity = rollRarity(this.rng, this.luck('smithing'), this.legendaryBonus());
       gear = makeGear(newId(this.s, 'g'), base, rarity, rollGearAffixes(base, rarity, this.data.affixes, this.rng));
       this.s.inventory.gear.push(gear);
       made = { type: 'gearGained', gear: copyGear(gear), pending: false };
@@ -509,7 +545,7 @@ export class GameCore {
     const notices: Notice[] = [];
     if (kind === 'vault') {
       const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool'));
-      const rolled = rollRarity(this.rng, luck);
+      const rolled = rollRarity(this.rng, luck, this.legendaryBonus());
       const minimum = floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
       const rarity = rarityIndex(rolled) < rarityIndex(minimum) ? minimum : rolled;
       notices.push(this.gainGear(makeGear(newId(this.s,'g'),base,rarity,rollGearAffixes(base,rarity,this.data.affixes,this.rng))));
@@ -552,7 +588,7 @@ export class GameCore {
     if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
     const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool'));
     const loot=this.s.loot;
-    const roll=this.rng.weighted(PRAYER_ODDS);
+    const roll=rollRarity(this.rng, this.luck(), this.legendaryBonus());
     const rarity=(loot.legendMisses??0)>=49?'legendary':
       (loot.epicMisses??0)>=9 && roll!=='legendary'?'epic':roll;
     loot.epicMisses=rarity==='legendary'||rarity==='epic'?0:(loot.epicMisses??0)+1;
@@ -585,13 +621,14 @@ export class GameCore {
     const agi = p.agi + b.allStats;
     const vit = p.vit + b.allStats;
     const per = p.per + b.allStats;
+    const luk = this.luk();
     return {
       maxHp: 100 + vit * 10 + b.maxHp + 15*(passive?.vitality??0),
       attack: 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0),
       defense: bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0),
       attackSpeed: 1 + b.attackSpeed,
       moveSpeed: 1 + agi * 0.01 + b.moveSpeed + .04*(passive?.stride??0),
-      critChance: 0.05 + per * 0.005 + b.critChance,
+      critChance: 0.05 + per * 0.005 + luk * BALANCE.critPerLuk + b.critChance,
       dodgeCooldownMs: Math.max(400, 1000 - agi * 10),
       lifesteal: b.lifesteal,
       slowOnHit: b.slowOnHit,
@@ -633,6 +670,11 @@ export class GameCore {
   /** Behaviour tags and unique-skill triggers for any event, including internal ones. */
   private track(e: TrackedEvent, ctx: UniqueContext): Notice[] {
     const notices: Notice[] = [];
+    const key = tallyKey(e);
+    if (key) {
+      const tally = (this.s.tally ??= {});
+      tally[key] = (tally[key] ?? 0) + 1;
+    }
     for (const tag of applyTags(this.s.behaviour, tagGains(e))) notices.push(this.growSkill(tag));
     const { unlocked, hints } = trackUnique(this.s.unique, this.data.uniqueSkills, e, ctx);
     notices.push(...hints);
@@ -647,7 +689,7 @@ export class GameCore {
   private growSkill(tag: TagId): Notice {
     const out = generateSkill(tag, this.s.behaviour.tags, this.s.skills, this.data.skillParts, this.rng);
     if (out.kind === 'new') return this.addSkill({ name: out.name, source: 'generated', ...out.recipe });
-    const skill = this.s.skills.find((s) => s.name === out.name)!;
+    const skill = this.s.skills.find((s) => recipeName(s) === out.name)!;
     skill.uses += BALANCE.skillUsesPerLevel;
     skill.level = levelForUses(skill.uses);
     return { type: 'skillEmpowered', skill: { ...skill } };
@@ -677,7 +719,7 @@ export class GameCore {
     }
     const luck = this.luck('combat');
     if (m.boss || this.rng.chance(BALANCE.gearDropChance)) {
-      const gear = rollGear(newId(this.s, 'g'), this.data.gearBases, rankIndex(m.rank) + 1, luck, this.data.affixes, this.rng);
+      const gear = rollGear(newId(this.s, 'g'), this.data.gearBases, rankIndex(m.rank) + 1, luck, this.data.affixes, this.rng, this.legendaryBonus());
       notices.push(this.gainGear(gear));
     }
     if (m.boss || this.rng.chance(BALANCE.tomeChance.kill)) {
@@ -743,7 +785,7 @@ export class GameCore {
   }
 
   private gainTome(luck: number, tier: TomeTier): Notice {
-    const rarity = rollTomeRarity(this.s.loot, luck, this.rng);
+    const rarity = rollTomeRarity(this.s.loot, luck, this.rng, this.legendaryBonus());
     const affix = pickAffixForRarity(this.data.affixes, rarity, this.rng);
     const tome: Tome = { id: newId(this.s, 't'), affixId: affix.id, tier };
     this.target().tomes.push(tome);

@@ -6,7 +6,9 @@ export type SfxId =
   | 'levelUp' | 'rankUp' | 'skillNew' | 'loot' | 'lootRare' | 'craft' | 'enchant' | 'attune'
   | 'gateOpen' | 'portal' | 'death' | 'wake' | 'click' | 'panelOpen' | 'panelClose'
   | 'skillArc' | 'skillCircle' | 'skillLine' | 'skillAura' | 'skillTrap'
-  | 'stab' | 'cleave' | 'whirl' | 'thrust' | 'smash' | 'slam' | 'bowDraw' | 'arrowShot' | 'arrowHit' | 'chargeReady';
+  | 'stab' | 'cleave' | 'whirl' | 'thrust' | 'smash' | 'slam' | 'bowDraw' | 'arrowShot' | 'arrowHit' | 'chargeReady'
+  | 'skDashStrike' | 'skBladeStorm' | 'skShadowStep' | 'skKnives' | 'skWhirlwind' | 'skCleaver'
+  | 'skLance' | 'skImpale' | 'skQuake' | 'skLeap' | 'skVolley' | 'skRain';
 
 /** Notes played one after another: [frequency Hz, start ms, length ms]. */
 const seq = (wave: Voice['wave'], vol: number, notes: [number, number, number][], duty?: number): Voice[] =>
@@ -100,6 +102,19 @@ const RAW: Record<SfxId, Voice[]> = {
   arrowShot: [{ wave: 'noise', from: 4000, to: 2000, ms: 60, vol: 0.16 }, { wave: 'triangle', from: 520, to: 380, ms: 110, vol: 0.2 }],
   arrowHit: [{ wave: 'noise', from: 3000, ms: 30, vol: 0.18 }, { wave: 'square', from: 700, ms: 25, vol: 0.08, duty: 0.25 }],
   chargeReady: seq('square', 0.13, [[1318, 0, 60], [1976, 70, 90]], 0.25),
+  // Weapon skills: each signature move has its own voice.
+  skDashStrike: [{ wave: 'noise', from: 5000, to: 1200, ms: 220, vol: 0.2 }, { wave: 'square', from: 500, to: 1500, ms: 140, vol: 0.1, duty: 0.25 }, { wave: 'noise', from: 2500, at: 170, ms: 90, vol: 0.16 }],
+  skBladeStorm: [...seq('noise', 0.13, [[4200, 0, 50], [3800, 45, 50], [3400, 90, 50], [3000, 135, 50], [2600, 180, 50], [2200, 225, 50]]), { wave: 'square', from: 900, to: 450, ms: 260, vol: 0.07 }],
+  skShadowStep: [{ wave: 'sine', from: 1600, to: 200, ms: 180, vol: 0.16 }, { wave: 'noise', from: 6000, at: 180, ms: 40, vol: 0.18 }, { wave: 'square', from: 1800, to: 1200, at: 185, ms: 60, vol: 0.1, duty: 0.25 }],
+  skKnives: [...seq('noise', 0.12, [[6000, 0, 30], [5500, 25, 30], [6500, 50, 30], [5000, 75, 30]]), { wave: 'triangle', from: 1400, to: 900, ms: 140, vol: 0.12 }],
+  skWhirlwind: [{ wave: 'noise', from: 900, to: 2600, ms: 500, vol: 0.18, curve: 0.8 }, { wave: 'triangle', from: 120, to: 240, ms: 500, vol: 0.14 }],
+  skCleaver: [{ wave: 'noise', from: 1500, to: 3000, ms: 260, vol: 0.16 }, { wave: 'square', from: 220, to: 330, ms: 260, vol: 0.08, duty: 0.5 }],
+  skLance: [{ wave: 'square', from: 250, to: 1400, ms: 200, vol: 0.13, duty: 0.25 }, { wave: 'noise', from: 4500, to: 2500, ms: 180, vol: 0.14 }],
+  skImpale: [{ wave: 'square', from: 400, to: 1100, ms: 90, vol: 0.13, duty: 0.25 }, { wave: 'sine', from: 180, to: 60, at: 90, ms: 240, vol: 0.3 }, { wave: 'noise', from: 1200, at: 90, ms: 90, vol: 0.18 }],
+  skQuake: [{ wave: 'sine', from: 90, to: 35, ms: 520, vol: 0.4, curve: 1.2 }, { wave: 'noise', from: 400, ms: 420, vol: 0.24 }, { wave: 'noise', from: 1500, at: 60, ms: 120, vol: 0.12 }],
+  skLeap: [{ wave: 'triangle', from: 200, to: 600, ms: 220, vol: 0.12 }, { wave: 'sine', from: 140, to: 40, at: 230, ms: 380, vol: 0.4 }, { wave: 'noise', from: 700, at: 230, ms: 260, vol: 0.24 }],
+  skVolley: [...seq('triangle', 0.14, [[560, 0, 80], [520, 40, 80], [600, 80, 80], [500, 120, 80], [640, 160, 80]]), { wave: 'noise', from: 4000, to: 2000, ms: 220, vol: 0.12 }],
+  skRain: [{ wave: 'noise', from: 5000, to: 1500, ms: 400, vol: 0.14 }, ...seq('square', 0.06, [[1500, 80, 30], [1300, 180, 30], [1700, 280, 30], [1200, 380, 30]], 0.25)],
 };
 
 /**

@@ -186,4 +186,11 @@ describe('GameCore review fixes', () => {
     inv.name = 'changed';
     expect(JSON.stringify(notice.gear)).toBe(before);
   });
+
+  it('counts blocks and parries toward the guard tag', () => {
+    const core = new GameCore(newGameState(1));
+    core.handle({ type: 'Block', parry: false });
+    core.handle({ type: 'Block', parry: true });
+    expect(core.state.behaviour.tags.guard).toBe(4);
+  });
 });

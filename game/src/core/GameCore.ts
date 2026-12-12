@@ -20,7 +20,7 @@ import { Rng } from './rng';
 import { generateSkill } from './skills/generator';
 import { levelForUses } from './skills/stats';
 import { trackUnique } from './skills/unique';
-import { emptyInventory, mergeInventory, newGameState, newId } from './state';
+import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from './state';
 import { assertValidData } from './validate';
 import {
   rankIndex,
@@ -175,6 +175,14 @@ export class GameCore {
     const gear = this.s.inventory.gear.find((g) => g.id === gearId);
     if (!gear) return fail('That gear is not in your inventory.');
     this.s.equipped[gear.slot] = gear.id;
+    return ok(undefined);
+  }
+
+  /** Attune to a shrine, so the player can respawn beside it. */
+  attuneShrine(shrineId: string): Result {
+    if (!SHRINE_ID.test(shrineId)) return fail('That is not a shrine.');
+    if (this.s.world.shrines.includes(shrineId)) return fail('You are already attuned to that shrine.');
+    this.s.world.shrines.push(shrineId);
     return ok(undefined);
   }
 

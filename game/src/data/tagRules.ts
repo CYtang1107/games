@@ -14,6 +14,8 @@ export function tagGains(e: TrackedEvent): Partial<Record<TagId, number>> {
     }
     case 'Dodge':
       return { evasion: e.perfect ? 3 : 1 };
+    case 'Block':
+      return { guard: e.parry ? 3 : 1 };
     case 'CriticalHit':
       return { precision: 2 };
     case 'FishCaught':

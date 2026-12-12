@@ -109,4 +109,13 @@ describe('GameCore commands', () => {
     expect(core.allocateStat('nonsense' as any).ok).toBe(false);
     expect(core.state.player.statPoints).toBe(1);
   });
+
+  it('attunes to a shrine once and refuses bad ids', () => {
+    const core = new GameCore(newGameState(1));
+    expect(core.state.world.shrines).toEqual(['home:house']);
+    expect(core.attuneShrine('home:riverside').ok).toBe(true);
+    expect(core.state.world.shrines).toEqual(['home:house', 'home:riverside']);
+    expect(core.attuneShrine('home:riverside')).toEqual({ ok: false, reason: 'You are already attuned to that shrine.' });
+    expect(core.attuneShrine('Riverside')).toEqual({ ok: false, reason: 'That is not a shrine.' });
+  });
 });

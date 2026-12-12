@@ -16,6 +16,7 @@ export const SKILL_PARTS: Record<TagId, TagParts> = {
   patience: { actions: ['Trap', 'Aura'], elements: ['Frost'], modifiers: ['Lingering'] },
   water: { actions: ['Burst', 'Aura'], elements: ['Tide', 'Frost'], modifiers: ['Lingering', 'Chain'] },
   earth: { actions: ['Burst', 'Trap'], elements: ['Stone'], modifiers: ['Piercing'] },
+  guard: { actions: ['Strike', 'Aura'], elements: ['Stone', 'none'], modifiers: ['Quick', 'Lingering'] },
 };
 
 /** Base power and cooldown for each skill action at skill level 1. */

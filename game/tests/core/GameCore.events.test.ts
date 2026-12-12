@@ -121,7 +121,8 @@ describe('GameCore events', () => {
 
   it('is deterministic: same seed and events give the same state', () => {
     const play = () => {
-      const core = GameCore.newGame(42);
+      // Achievement unlock times are wall-clock, so the clock is fixed here.
+      const core = GameCore.newGame(42, undefined, () => 1);
       core.advanceDay(['p1', 'p2']);
       for (let i = 0; i < 50; i++) {
         core.handle(kill({ firstStrike: i % 2 === 0 }));

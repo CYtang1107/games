@@ -72,6 +72,8 @@ export abstract class ArenaScene extends Phaser.Scene {
   dead = false;
   /** The monster that last hurt the player, named on the death screen. */
   protected lastHitBy: string | null = null;
+  /** Game time the player last took damage (for a hitless boss kill). */
+  private hurtAt = Number.NEGATIVE_INFINITY;
   /** The first update after a respawn throws away input pressed on the death screen. */
   private skipInput = false;
   private spawnPoint: Point = { x: 0, y: 0 };
@@ -125,6 +127,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.uiOpen = false;
     this.dead = false;
     this.lastHitBy = null;
+    this.hurtAt = Number.NEGATIVE_INFINITY;
     this.skipInput = false;
     this.spawnPoint = spawn;
     this.auras = [];
@@ -321,6 +324,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.player.setPosition((t.x + 0.5) * TILE, (t.y + 0.5) * TILE);
     this.player.rise(s.time, s.core.derivedStats().maxHp);
     this.lastHitBy = null;
+    this.hurtAt = Number.NEGATIVE_INFINITY;
     this.dead = false;
     sfx('wake');
     this.skipInput = true;
@@ -403,7 +407,8 @@ export abstract class ArenaScene extends Phaser.Scene {
     if (o.slow) m.slow(s.time + o.slow.ms, o.slow.factor);
     if (m.hp <= 0) {
       const lowHp = this.player.hp / stats.maxHp < LOW_HP;
-      s.kill(m.def.id, m.firstHitUnaware === true, lowHp, m.def.boss ? s.time - m.firstDamageAt : undefined);
+      s.kill(m.def.id, m.firstHitUnaware === true, lowHp, m.def.boss ? s.time - m.firstDamageAt : undefined,
+        m.def.boss ? this.hurtAt < m.firstDamageAt! : undefined);
     }
     // Heal from the HP actually removed, so overkill on a weak monster does not over-heal.
     if (stats.lifesteal > 0) this.player.hp = Math.min(stats.maxHp, this.player.hp + Math.round(Math.min(dealt, hpBefore) * stats.lifesteal));
@@ -454,6 +459,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     const cut = g.blocked ? Math.ceil(g.taken * (1 - stats.guardReduction)) : g.taken;
     const taken = cut > 0 ? this.player.struck(now, cut) : 0;
     if (taken > 0) {
+      this.hurtAt = session().time;
       this.lastHitBy = m.def.name;
       session().send({ type: 'DamageTaken', amount: taken });
       sfx('hurt');
@@ -500,6 +506,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       return;
     }
     s.cooldowns.start('soul',now,SOUL_CD);
+    s.send({type:'SoulCast'});
     if(n===1 || n===5)p.grantInvuln(now,n===1?4000:2000);
     if(n===1 || n===5){
       const shield=this.add.graphics().setDepth(5);

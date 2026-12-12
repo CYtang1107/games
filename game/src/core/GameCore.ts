@@ -26,6 +26,7 @@ import { canAttemptTrial, grantXp, promote, spendStatPoint } from './progression
 import { Rng } from './rng';
 import { generateSkill, recipeName, skillName } from './skills/generator';
 import { tallyKey } from './tally';
+import { unlockAchievements } from './achievements';
 import { namingProblem, type Naming } from './skills/naming';
 import { levelForUses } from './skills/stats';
 import { trackUnique } from './skills/unique';
@@ -64,16 +65,22 @@ export class GameCore {
   readonly data: GameData;
   private s: GameState;
   private rng: Rng;
+  /** Achievement moments noticed since the last check (never saved). */
+  private facts = new Set<string>();
+  private unlocked: string[] = [];
+  /** How many achievements a loaded save already proved; they unlocked quietly. */
+  readonly recognised: number;
 
-  constructor(state: GameState, data: GameData = DATA) {
+  constructor(state: GameState, data: GameData = DATA, private readonly clock: () => number = Date.now) {
     assertValidData(data);
     this.data = data;
     this.s = state;
     this.rng = new Rng(state.rngState);
+    this.recognised = unlockAchievements(state, this.facts, clock()).length;
   }
 
-  static newGame(seed: number, data: GameData = DATA): GameCore {
-    return new GameCore(newGameState(seed, data), data);
+  static newGame(seed: number, data: GameData = DATA, clock: () => number = Date.now): GameCore {
+    return new GameCore(newGameState(seed, data), data, clock);
   }
 
   get state(): Readonly<GameState> {
@@ -102,10 +109,24 @@ export class GameCore {
       case 'GateFailed': notices.push(...this.onGateFailed()); break;
       default: break;
     }
+    if (e.type === 'SoulCast') this.facts.add('soul_cast');
+    if (e.type === 'FishCaught' && e.waitMs >= 45000) this.facts.add('patient_angler');
     this.countJob(e);
     notices.push(...this.track(e, ctx));
     this.sync();
+    this.checkAchievements();
     return notices;
+  }
+
+  /** Achievements unlocked since the last call, in list order. Also catches changes made without an event (equip, enhance). */
+  takeAchievements(): string[] {
+    this.checkAchievements();
+    return this.unlocked.splice(0);
+  }
+
+  private checkAchievements(): void {
+    this.unlocked.push(...unlockAchievements(this.s, this.facts, this.clock()));
+    this.facts.clear();
   }
 
   /** Called by the game layer when an in-game day ends. Replaces yesterday's ordinary gates. */
@@ -303,6 +324,7 @@ export class GameCore {
     const job=JOBS[i];
     if (!job || this.s.world.activeGate || this.jobProgress(i)!==job.target) return false;
     this.s.jobs!.counts[i]=-1;
+    this.facts.add('quest');
     this.s.loot.essence+=job.reward;
     return true;
   }
@@ -507,6 +529,7 @@ export class GameCore {
       if(size===4)active.runeWide=true;
     }
     if(!solved(active))return ok(false);
+    this.facts.add(isSlider(active)?'slider':'runes');
     const rewards=[this.gainMaterial('silver',f+2),this.gainTome(this.luck('combat'),f>=3?2:1)];
     this.sync();
     return ok(true,rewards);
@@ -606,6 +629,7 @@ export class GameCore {
       (loot.epicMisses??0)>=9 && roll!=='legendary'?'epic':roll;
     loot.epicMisses=rarity==='legendary'||rarity==='epic'?0:(loot.epicMisses??0)+1;
     loot.legendMisses=rarity==='legendary'?0:(loot.legendMisses??0)+1;
+    if(rarity==='legendary')this.facts.add('draw_legendary');
     const rolls = rollGearAffixes(base, rarity, this.data.affixes, this.rng);
     const gear = makeGear(newId(this.s, 'g'), base, rarity, rolls);
     this.s.loot.essence -= cost;
@@ -737,6 +761,9 @@ export class GameCore {
         this.s.equippedSoul ??= floor;
         bossId = bossIdFor(m.id, active.floor);
         first = recordKill(this.s.bossRecord ??= {}, bossId, e.fightMs ?? null);
+        if (e.hitless) this.facts.add('untouchable');
+        if (e.lowHp) this.facts.add('close_shave');
+        if (!this.equippedWeaponKind()) this.facts.add('bare_knuckles');
         // Its own stream, drawn before any Luck-based roll, so Luck never changes the trophy.
         trophyRng = new Rng(this.rng.int(1, 2147483646));
       }

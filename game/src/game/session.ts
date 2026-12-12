@@ -45,6 +45,9 @@ export class Session {
   private spawnIds: string[] = [];
   private trialPending = false;
   private curRun: GateRun | null = null;
+  /** Achievement ids unlocked and not yet shown. */
+  private unlocks: string[] = [];
+  private sinceUnlockCheck = 0;
   /** Skill cooldowns, kept here so they carry between the home region and gates. */
   readonly cooldowns = new Cooldowns();
 
@@ -82,10 +85,13 @@ export class Session {
     return notices;
   }
 
-  kill(monsterId: string, firstStrike: boolean, lowHp: boolean, fightMs?: number): Notice[] {
+  kill(monsterId: string, firstStrike: boolean, lowHp: boolean, fightMs?: number, hitless?: boolean): Notice[] {
     const since = this.lastKillAt === null ? Number.POSITIVE_INFINITY : this.elapsed - this.lastKillAt;
     this.lastKillAt = this.elapsed;
-    return this.send({ type: 'Kill', monsterId, firstStrike, lowHp, sinceLastKillMs: since, ...(fightMs === undefined ? {} : { fightMs }) });
+    return this.send({
+      type: 'Kill', monsterId, firstStrike, lowHp, sinceLastKillMs: since,
+      ...(fightMs === undefined ? {} : { fightMs }), ...(hitless === undefined ? {} : { hitless }),
+    });
   }
 
   /** Queue a command's notices, or its refusal reason as a warning. Returns the result unchanged. */
@@ -107,6 +113,11 @@ export class Session {
     if (!(dtMs > 0)) return;
     this.elapsed += dtMs;
     this.sinceSave += dtMs;
+    this.sinceUnlockCheck += dtMs;
+    if (this.sinceUnlockCheck >= 250) {
+      this.sinceUnlockCheck = 0;
+      this.unlocks.push(...this.core.takeAchievements());
+    }
     if (this.spawnIds.length > 0 && !this.core.state.world.activeGate) {
       this.dayElapsed += dtMs;
       if (this.dayElapsed >= DAY_MS || this.trialPending) this.newDay();
@@ -198,6 +209,11 @@ export class Session {
       this.note(t('note.saveFailed'));
       return false;
     }
+  }
+
+  /** Achievements unlocked since the last call, for the toast. */
+  takeUnlocks(): string[] {
+    return this.unlocks.splice(0);
   }
 
   drain(): Notice[] {

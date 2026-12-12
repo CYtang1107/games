@@ -265,3 +265,22 @@ describe('Session cooldowns and clock', () => {
     expect(store.getItem(DAY_CLOCK_KEY)).not.toBeNull();
   });
 });
+
+describe('Session achievements', () => {
+  it('collects new unlocks as frames pass and hands them to the UI once', () => {
+    const s = new Session(GameCore.newGame(3), memoryStore());
+    s.kill('slime', false, false);
+    expect(s.takeUnlocks()).toEqual([]);
+    s.update(300);
+    expect(s.takeUnlocks()).toEqual(['first_blood']);
+    s.update(300);
+    expect(s.takeUnlocks()).toEqual([]);
+  });
+
+  it('a boss kill passes on whether the player was hit', () => {
+    const core = GameCore.newGame(4);
+    const handle = vi.spyOn(core, 'handle');
+    new Session(core, memoryStore()).kill('slime_king', false, false, 5000, true);
+    expect(handle).toHaveBeenCalledWith(expect.objectContaining({ fightMs: 5000, hitless: true }));
+  });
+});

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GameCore } from '../../src/core/GameCore';
 import { ACHIEVEMENTS, achievementById, unlockAchievements } from '../../src/core/achievements';
 import { importSave, MIGRATIONS, migrate, validateState } from '../../src/core/save';
 import { newGameState, SAVE_VERSION } from '../../src/core/state';
@@ -116,5 +117,67 @@ describe('save', () => {
     expect(validateState(s).errors).toContain('Invalid achievements.');
     (s as { achievements: unknown }).achievements = [];
     expect(validateState(s).errors).toContain('Invalid achievements.');
+  });
+});
+
+describe('GameCore and achievements', () => {
+  const bossKill = (core: GameCore, over: Record<string, unknown> = {}) => {
+    core.advanceDay(['p1', 'p2', 'p3']);
+    const gate = core.state.world.gates[0]!;
+    core.handle({ type: 'GateEntered', gateId: gate.id });
+    const boss = core.data.monsters.find((m) => m.boss && m.rank === gate.rank)!.id;
+    core.handle({ type: 'Kill', monsterId: boss, firstStrike: false, lowHp: false, sinceLastKillMs: 9000, ...over });
+  };
+
+  it('queues unlocks from events and hands them over once', () => {
+    const core = GameCore.newGame(3);
+    core.handle({ type: 'Kill', monsterId: 'slime', firstStrike: false, lowHp: false, sinceLastKillMs: 1 });
+    expect(core.takeAchievements()).toEqual(['first_blood']);
+    expect(core.takeAchievements()).toEqual([]);
+    expect(core.state.achievements!.first_blood).toBeGreaterThan(0);
+  });
+
+  it('a hitless, low-HP, bare-handed boss kill is noticed as it happens', () => {
+    const core = GameCore.newGame(4);
+    bossKill(core, { hitless: true, lowHp: true });
+    const got = core.takeAchievements();
+    expect(got).toEqual(expect.arrayContaining(['untouchable', 'close_shave', 'bare_knuckles']));
+  });
+
+  it('a boss kill with a hit taken and a weapon equipped is not untouchable', () => {
+    const core = GameCore.newGame(4);
+    const st = core.state as GameState;
+    st.inventory.gear.push({ id: 'gw', baseId: 'copper_sword', name: 'Copper Sword', slot: 'weapon', rarity: 'common', affixes: [] });
+    core.equip('gw');
+    bossKill(core, { hitless: false });
+    const got = core.takeAchievements();
+    expect(got).not.toContain('untouchable');
+    expect(got).not.toContain('bare_knuckles');
+  });
+
+  it('a soul cast and a long wait for a bite', () => {
+    const core = GameCore.newGame(5);
+    core.handle({ type: 'SoulCast' });
+    core.handle({ type: 'FishCaught', waitMs: 46000 });
+    expect(core.takeAchievements()).toEqual(expect.arrayContaining(['soul_cast', 'patient_angler', 'first_fish']));
+  });
+
+  it('a legendary from the Lucky Draw', () => {
+    const st = newGameState(6);
+    st.loot.legendMisses = 49;
+    const core = new GameCore(st);
+    expect(core.pray().ok).toBe(true);
+    expect(core.takeAchievements()).toEqual(expect.arrayContaining(['draw_legendary', 'legendary']));
+  });
+
+  it('a loaded save earns what it already proves, quietly, and says how many', () => {
+    const st = newGameState(8);
+    st.tally = { kills: 120 };
+    st.player.rank = 'D';
+    const core = new GameCore(st);
+    expect(core.recognised).toBe(3);
+    expect(core.takeAchievements()).toEqual([]);
+    expect(Object.keys(core.state.achievements!).sort()).toEqual(['centurion', 'first_blood', 'rank_D']);
+    expect(GameCore.newGame(9).recognised).toBe(0);
   });
 });

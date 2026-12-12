@@ -100,16 +100,20 @@ export interface Gate {
   seed: number;
   spawnPointId: string;
   trial: boolean;
+  /** The Ascension Tower: an endless climb (see core/tower.ts). */
+  tower?: boolean;
 }
 
 export const FLOOR_COUNT = 5;
-export interface ActiveGate { slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
+export interface ActiveGate { essence?: number; cleared?: boolean; slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
 export interface GameState {
   /** Kills and fastest kill time per boss id (see core/bosses.ts). */
   bossRecord: Record<string, { kills: number; bestMs: number | null }>;
   /** Unlocked achievements: id to unlock time in epoch ms (see core/achievements.ts). */
   achievements?: Record<string, number>;
+  /** Highest Ascension Tower floor reached. */
+  towerBest?: number;
   souls?: number[];
   equippedSoul?: number;
   jobs?: { day:number; counts:number[] };

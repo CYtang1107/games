@@ -102,7 +102,7 @@ describe('unlocking', () => {
 
 describe('save', () => {
   it('version 7 adds an empty achievement record', () => {
-    expect(SAVE_VERSION).toBe(7);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(7);
     expect(fresh().achievements).toEqual({});
     const old = { ...fresh(), version: 6 } as Record<string, unknown>;
     delete old.achievements;

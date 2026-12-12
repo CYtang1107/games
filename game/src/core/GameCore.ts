@@ -17,6 +17,7 @@ import { generateDungeon, type Dungeon } from './gates/dungeon';
 import { rollDailyGates } from './gates/spawner';
 import { equipmentPrice, PRAYER_COST, applyTomeToGear, canBuyTome, combineTomePair, salvageValue } from './items/anvil';
 import { makeGear, rollGear, rollGearAffixes } from './items/gear';
+import { towerDepth, towerEssence } from './tower';
 import { checkRecipe, consumeMaterials } from './items/smithing';
 import { rollCatch } from './loot/catch';
 import { drawWeights, rollFromWeights, rollRarity } from './loot/rarity';
@@ -35,7 +36,7 @@ import { assertValidData } from './validate';
 import {
   PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
   STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
-  type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
+  type ActiveGate, type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
 
 const copyGear = (g: Gear): Gear => ({ ...g, affixes: g.affixes.map((a) => ({ ...a })) });
@@ -559,10 +560,41 @@ export class GameCore {
     return ok({event,hp},notices);
   }
 
+  /** Opens a fresh Ascension Tower run at floor 1 and enters it. */
+  enterTower(): Result<string> {
+    if (this.s.world.activeGate) return fail('Already inside a gate.');
+    const gate: Gate = { id: newId(this.s, 'gate'), rank: this.s.player.rank, seed: this.rng.int(1, 2147483646), spawnPointId: 'tower', trial: false, tower: true };
+    this.s.world.gates.push(gate);
+    this.handle({ type: 'GateEntered', gateId: gate.id });
+    this.s.towerBest = Math.max(this.s.towerBest ?? 0, 1);
+    return ok(gate.id);
+  }
+
+  /** The tower gate the player is in, if any. */
+  towerRun(): ActiveGate | null {
+    const active = this.s.world.activeGate;
+    return active && this.s.world.gates.some((g) => g.id === active.gateId && g.tower) ? active : null;
+  }
+
+  /** A tower floor is cleared: the vault opens and the run's Essence pool grows. */
+  clearTowerFloor(): Result<number> {
+    const run = this.towerRun();
+    if (!run || run.cleared) return fail('No tower floor to clear.');
+    const gain = towerEssence(run.floor ?? 1);
+    run.cleared = true;
+    run.bossKilled = true;
+    run.essence = (run.essence ?? 0) + gain;
+    this.sync();
+    return ok(gain);
+  }
+
   descend(): Result {
     const active = this.s.world.activeGate;
-    if (!active?.bossKilled || (active.floor ?? 1) >= FLOOR_COUNT) return fail('No descent available.');
+    const tower = this.towerRun() !== null;
+    if (!active?.bossKilled || (!tower && (active.floor ?? 1) >= FLOOR_COUNT)) return fail('No descent available.');
     active.floor = (active.floor ?? 1) + 1;
+    if (tower) this.s.towerBest = Math.max(this.s.towerBest ?? 0, active.floor);
+    delete active.cleared;
     active.bossKilled = false;
     active.opened = [];
     delete active.eventUsed;
@@ -755,11 +787,11 @@ export class GameCore {
       const gate = this.s.world.gates.find((g) => g.id === active.gateId);
       if (gate && gate.rank === m.rank) {
         active.bossKilled = true;
-        const floor = active.floor ?? 1;
+        const floor = gate.tower ? towerDepth(active.floor ?? 1) : active.floor ?? 1;
         const souls = this.s.souls ??= [];
         if (!souls.includes(floor)) souls.push(floor);
         this.s.equippedSoul ??= floor;
-        bossId = bossIdFor(m.id, active.floor);
+        bossId = bossIdFor(m.id, floor);
         first = recordKill(this.s.bossRecord ??= {}, bossId, e.fightMs ?? null);
         if (e.hitless) this.facts.add('untouchable');
         if (e.lowHp) this.facts.add('close_shave');
@@ -823,6 +855,7 @@ export class GameCore {
     this.s.world.activeGate = null;
     this.s.world.gates = this.s.world.gates.filter((g) => g.id !== active.gateId);
     if (!keepLoot) return [{ type: 'gateLootLost' }];
+    if (active.essence) this.s.loot.essence += active.essence;
     mergeInventory(this.s.inventory, active.loot);
     return [];
   }

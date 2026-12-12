@@ -101,6 +101,9 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   ...BOSS_ORDER.map(bossEntry),
   ach('depths_b5', 'Bottom of the Gate', 'mythril', 'Reach B5, the deepest floor of a gate.', '抵达传送门最深处 B5。', 'ゲートの最深部B5に到達する。',
     (s) => (s.world.activeGate?.floor ?? 1) >= 5 || !!s.souls?.includes(5) || killed(s, 'golden_dragon')),
+  ...([[10, 'Spire Climber', 'silver'], [25, 'Cloud Walker', 'mythril'], [50, 'Top of the World', 'tome_ascendant']] as const).map(([n, name, icon]) =>
+    ach(`tower_${n}`, name, icon, `Reach floor ${n} of the Ascension Tower.`, `抵达登天之塔第 ${n} 层。`, `昇天の塔の${n}階に到達する。`,
+      (s) => (s.towerBest ?? 0) >= n)),
   // Rank
   ...RANKS.slice(1).filter(reachable).map(rankEntry),
   // Skills

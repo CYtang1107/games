@@ -51,6 +51,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   }),
   // Version 7 added achievements (id to unlock time).
   6: (s) => ({ ...s, achievements: {} }),
+  // Version 8 added the Ascension Tower record.
+  7: (s) => ({ ...s, towerBest: 0 }),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

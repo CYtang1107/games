@@ -5,7 +5,7 @@ import {
   type ActivityId, type GameState, type Inventory, type Mastery, type TagId,
 } from './types';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 /** The shrine every game starts attuned to: the one by the house. */
 export const STARTING_SHRINE = 'home:house';

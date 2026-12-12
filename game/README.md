@@ -28,6 +28,16 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - Reaching level 10 opens a trial gate (gold); clearing it ranks you up to D.
 - The game saves every minute, when you enter or leave a gate, and when the page is hidden or closed.
 
+## Title screen and cloud save
+
+- The game opens on a title screen: Continue (with the hero's level, rank and day), New game (asks first when a hero exists) and Language. Arrow keys and Enter, or click / tap.
+- On claude.ai the title checks for a signed-in Claude account. When there is one it says "Signed in as <name>" and keeps the progress in that player's own private storage (`data/users/<id>/save`), so it follows them to other devices. Nobody else can read it. The name is only shown, never stored.
+- The browser save stays the working copy; the cloud is a mirror of it, written at most every 30 s and when the page is hidden. Failed cloud writes leave the browser save in place and say so.
+- On start, the newer save is picked by itself when only one side changed since the last sync. When both changed, the title shows the two saves (level, rank, day, when saved) and the player picks one; the other is replaced.
+- If the cloud can't be read at start, the browser save is played and nothing is uploaded until a later read succeeds.
+- Anywhere else (local dev, other hosts, signed out) the title says "Playing offline" and saves stay in the browser, exactly as before. "Play offline" appears after 3 s if the account check is slow.
+- `src/platform/claude.ts` is the only file that touches `window.claude`; `cloudBundle.ts` (what is uploaded and which save wins) and `cloudSave.ts` (the throttled uploader) are unit-tested with fakes, and `e2e/cloud.spec.ts` fakes the host in the browser.
+
 ## Graphics and map
 
 - **Art.** Tiles and characters come from Kenney's [Tiny Town](https://kenney.nl/assets/tiny-town) and [Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon) packs (CC0; the licence is in `public/art/KENNEY-LICENSE.txt`). Thanks, Kenney!

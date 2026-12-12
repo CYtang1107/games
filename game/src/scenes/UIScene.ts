@@ -67,7 +67,9 @@ export class UIScene extends Phaser.Scene {
   /** Arrow icon and count beside the hotkeys while a bow is equipped. */
   private arrowIcon!: Phaser.GameObjects.Image;
   private arrowText!: Phaser.GameObjects.Text;
-  private log: { text: string; at: number }[] = [];
+  /** System lines; `inPanel` marks lines that arrived while a panel was open. */
+  private log: { text: string; at: number; inPanel?: boolean }[] = [];
+  private logTick = 0;
   private skillPage = 0;
   private choiceReady = 0;
   private panel: Panel = 'none';
@@ -253,21 +255,30 @@ export class UIScene extends Phaser.Scene {
       this.market.reveal = undefined;
       if (this.panel === 'draw') this.panelDirty = true;
     }
+    const open = this.panel !== 'none';
+    // Lines do not age while a panel is open, so the notes are still there to read once it closes.
+    for (const l of this.log) {
+      if (open) l.at += time - this.logTick;
+      else l.inPanel = false;
+    }
+    this.logTick = time;
     for (const n of s.drain()) {
       const snd = noticeSound(n);
       const drawNotice = n.type === 'gearGained' && this.market.reveal && n.gear.id === this.market.reward?.id;
       if (snd && !drawNotice) sfx(snd);
       const line = noticeText(n);
-      if (line) this.log.push({ text: t('log.system', { line }), at: time });
+      if (line) this.log.push({ text: t('log.system', { line }), at: time, inPanel: open });
       if (n.type !== 'xp') this.panelDirty = true;
     }
     this.log = this.log.filter((l) => time - l.at < LOG_LIFE_MS).slice(-LOG_LINES);
-    // Over a panel the log shrinks to the last two lines on a dark backing, so refusals stay readable.
-    const open = this.panel !== 'none';
+    // Over a panel only the newest line from that panel shows, on one line in the strip below the frame,
+    // so refusals stay readable without covering the panel. Older lines wait for the panel to close.
+    const shown = open ? this.log.filter((l) => l.inPanel).slice(-1) : this.log;
     // Anchored at its bottom edge so long lines grow upward, never over the prompt or hotkeys.
-    this.logText.setPosition(8, open ? VIEW_H - 22 : VIEW_H - 50);
-    this.logText.setBackgroundColor(open ? '#0c1424' : '');
-    this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
+    this.logText.setPosition(8, open ? VIEW_H - 3 : VIEW_H - 50);
+    this.logText.setBackgroundColor(open && shown.length ? '#0c1424' : '');
+    this.logText.setWordWrapWidth(open ? VIEW_W - 16 : 300, true).setMaxLines(open ? 1 : 0);
+    this.logText.setText(shown.map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
     this.logText.setVisible(!(this.panel === 'draw' && this.market.reveal) && this.panel !== 'map' && this.panel !== 'death');
 

@@ -5,7 +5,7 @@ Design: `../docs/superpowers/specs/2026-12-11-skill-leveling-rpg-design.md`.
 
 ## Status
 
-Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tomes, save data), Plan 3 (sound) and Plan 4 (Gear tab and weapon types) are done.
+Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tomes, save data), Plan 3 (sound), Plan 4 (Gear tab and weapon types), Plan 5 (title screen and cloud save) and Plan 6 (weapon skills and AI skill names) are done.
 
 ## Commands (run in this folder)
 
@@ -27,6 +27,16 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - Gates (purple portals) open each in-game day (20 minutes of play). Inside: beat the boss and step into its light to clear the gate, or take the blue portal home with your loot. Falling in a gate loses that gate's loot.
 - Reaching level 10 opens a trial gate (gold); clearing it ranks you up to D.
 - The game saves every minute, when you enter or leave a gate, and when the page is hidden or closed.
+
+## Title screen and cloud save
+
+- The game opens on a title screen: Continue (with the hero's level, rank and day), New game (asks first when a hero exists) and Language. Arrow keys and Enter, or click / tap.
+- On claude.ai the title checks for a signed-in Claude account. When there is one it says "Signed in as <name>" and keeps the progress in that player's own private storage (`data/users/<id>/save`), so it follows them to other devices. Nobody else can read it. The name is only shown, never stored.
+- The browser save stays the working copy; the cloud is a mirror of it, written at most every 30 s and when the page is hidden. Failed cloud writes leave the browser save in place and say so.
+- On start, the newer save is picked by itself when only one side changed since the last sync. When both changed, the title shows the two saves (level, rank, day, when saved) and the player picks one; the other is replaced.
+- If the cloud can't be read at start, the browser save is played and nothing is uploaded until a later read succeeds.
+- Anywhere else (local dev, other hosts, signed out) the title says "Playing offline" and saves stay in the browser, exactly as before. "Play offline" appears after 3 s if the account check is slow.
+- `src/platform/claude.ts` is the only file that touches `window.claude`; `cloudBundle.ts` (what is uploaded and which save wins) and `cloudSave.ts` (the throttled uploader) are unit-tested with fakes, and `e2e/cloud.spec.ts` fakes the host in the browser.
 
 ## Graphics and map
 
@@ -64,6 +74,21 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - Crit, Frostbite, Tempest and Vampiric work with every weapon, and attack speed shortens every cooldown. Effects take the weapon's rarity colour; legendary weapons add gold motes. The equipped weapon is drawn in your hand.
 - **Gear tab.** The System panel (Tab) has two tabs, Status and Gear. Gear shows your character with three equipment slots (click a slot to take the item off), your stats, the bag (click an item to equip it; hover for a tooltip that compares it with what you wear), your materials with names and counts, your tomes, and Essence and pity. On a touch screen the first tap shows the tooltip and a second tap acts.
 - The anvil's Craft tab shows each recipe's picture and the materials it needs (have/need).
+
+## Weapon skills and AI skill names
+
+- **Weapon tags.** Every weapon attack that hits grows the tag of that weapon kind (sword, dagger, axe, spear, hammer, bow). At 100, 300 and 700 points the System grants or strengthens a skill built from that weapon's two **signature moves**:
+  - Sword: **Dash Strike** (dash through enemies), **Blade Storm** (a ring of 8 slashes).
+  - Dagger: **Shadow Step** (blink behind the nearest enemy, then a sure critical stab), **Fan of Knives** (12 knives in a circle).
+  - Axe: **Whirlwind** (2 s spin that pulls enemies in), **Cleaver Throw** (an axe that flies out and back, hitting both ways).
+  - Spear: **Lance** (a long piercing line), **Impale** (pins the first enemy and stuns it for 1.5 s).
+  - Hammer: **Quake** (ground ring that stuns), **Meteor Leap** (jump about 3 tiles ahead and slam on landing).
+  - Bow: **Volley** (5 arrows in a fan at the nearest enemy), **Rain of Arrows** (arrows fall for 1.5 s on the target). Skills need no arrows.
+- **Affinity.** Cast with its own weapon kind equipped, a signature move does 30% more damage, and its hotkey slot shows a small gold dot. With another weapon it works at normal power and its projectiles become magic bolts.
+- Elements show in every move: Frost slows (icy tint), Stone pushes harder, Tide sends out a wave, Shadow hits unaware enemies harder. Bigger hits stop and shake the screen more. Each move has its own sound.
+- **AI names (claude.ai only).** When the page can ask Claude, a newly gained skill is sent to Claude with a short play summary (counts only: kills, parries, rolls, fish, ore, crafts, hits per weapon, top tags, level and rank, and the skill's action, element and modifier; never anything personal). Claude answers with a name, a description and why it was earned, in the game's language. The skill works at once under its built-in name and is renamed when the reply arrives ("The System names your skill: ..."). A bad reply, a failure, more than 8 s or the **AI skill names** toggle off in the System panel keeps the built-in name. Each reply uses some of the player's own Claude usage.
+- The System panel's skill list shows each signature skill's weapon icon; hover or tap a skill to see what it does (and why it was earned, for an AI-named skill).
+- Code: `src/game/skillCast.ts` (cast plans, pure), `src/scenes/weaponSkills.ts` (the moves on screen), `src/game/aiSkills.ts` (summary, prompt, checks, the namer), `src/platform/claude.ts` (`connectAi`, the only code that touches `window.claude`), `GameCore.nameSkill`.
 
 ## How it fits together
 

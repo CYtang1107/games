@@ -10,6 +10,7 @@ export type Notice =
   | { type: 'skillUnlocked'; skill: Skill }
   | { type: 'skillEmpowered'; skill: Skill }
   | { type: 'skillLevelUp'; skill: Skill }
+  | { type: 'skillNamed'; skill: Skill }
   | { type: 'hint'; uniqueId: string; text: string }
   | { type: 'gearGained'; gear: Gear; pending: boolean }
   | { type: 'tomeGained'; tome: Tome; pending: boolean }

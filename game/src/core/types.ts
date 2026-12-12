@@ -1,6 +1,8 @@
 export const TAGS = [
   'stealth', 'aggression', 'evasion', 'precision',
   'endurance', 'patience', 'water', 'earth', 'guard',
+  // One per weapon kind: grown by hits with that weapon.
+  'sword', 'dagger', 'axe', 'spear', 'hammer', 'bow',
 ] as const;
 export type TagId = (typeof TAGS)[number];
 
@@ -21,7 +23,10 @@ export const rarityIndex = (r: Rarity): number => RARITIES.indexOf(r);
 
 export type TomeTier = 1 | 2 | 3;
 export type GearSlot = 'weapon' | 'armor' | 'tool';
-export type SkillAction = 'Strike' | 'Dash' | 'Burst' | 'Aura' | 'Trap';
+export type SkillAction = 'Strike' | 'Dash' | 'Burst' | 'Aura' | 'Trap'
+  // Signature moves, two per weapon kind (see SKILL_WEAPON).
+  | 'Dash Strike' | 'Blade Storm' | 'Shadow Step' | 'Fan of Knives' | 'Whirlwind' | 'Cleaver Throw'
+  | 'Lance' | 'Impale' | 'Quake' | 'Meteor Leap' | 'Volley' | 'Rain of Arrows';
 export type SkillElement = 'Frost' | 'Stone' | 'Tide' | 'Shadow' | 'none';
 export type SkillModifier = 'Chain' | 'Lingering' | 'Piercing' | 'Quick';
 
@@ -48,6 +53,10 @@ export interface Skill {
   modifier: SkillModifier | null;
   uses: number;
   level: number;
+  /** Written by Claude with the name (see GameCore.nameSkill); absent for built-in names. */
+  description?: string;
+  /** Why the player earned it, written with the name. */
+  why?: string;
 }
 
 export interface Mastery { level: number; xp: number }
@@ -93,6 +102,8 @@ export interface ActiveGate { floor?: number; opened?: ('cache' | 'vault')[]; ga
 
 export interface GameState {
   jobs?: { day:number; counts:number[] };
+  /** Play counts for the AI skill summary, keyed by tallyKey(). Counts only, nothing personal. */
+  tally?: Record<string, number>;
   version: number;
   rngState: number;
   nextId: number;

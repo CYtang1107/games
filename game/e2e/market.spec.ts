@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { startGame } from './start';
 
 test('anvil shop and prayer persist across reloads', async ({page}) => {
   const errors: string[] = [];
@@ -10,6 +11,7 @@ test('anvil shop and prayer persist across reloads', async ({page}) => {
       worn: Object.values(equipped), essence: loot.essence, prayed: loot.prayed };
   }, '/src/game/runtime.ts');
   await page.goto('/');
+  await startGame(page);
   await wait();
   await page.evaluate(() => {
     const w = (globalThis as any).ascentGame.scene.getScene('world');
@@ -65,6 +67,7 @@ test('anvil shop and prayer persist across reloads', async ({page}) => {
   await click(350,189);
   expect(await read()).toMatchObject({count:4,essence:0});
   await page.reload();
+  await startGame(page);
   await wait();
   expect(await read()).toMatchObject({count:4,essence:0,prayed:true});
   expect(errors).toEqual([]);

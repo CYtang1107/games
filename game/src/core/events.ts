@@ -1,3 +1,5 @@
+import type { WeaponKind } from '../data/gear';
+
 /** Events the game layer (Phaser) sends to GameCore.handle(). */
 export type ActionEvent =
   | {
@@ -16,6 +18,8 @@ export type ActionEvent =
     }
   | { type: 'BiteMissed' }
   | { type: 'OreMined' }
+  /** One weapon attack that hit at least one monster (not one per monster). */
+  | { type: 'WeaponHit'; weapon: WeaponKind }
   | { type: 'SkillUsed'; skillId: string }
   | { type: 'GateEntered'; gateId: string }
   | { type: 'GateLeft' }

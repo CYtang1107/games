@@ -7,6 +7,8 @@ export interface HotkeyView {
   /** 0 = just used, 1 = ready. */
   ready: number;
   empty: boolean;
+  /** The equipped weapon kind matches the skill's signature weapon (+30% power). */
+  match?: boolean;
 }
 
 export interface HudState {

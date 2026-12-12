@@ -31,6 +31,12 @@ export const MIGRATIONS: Record<number, Migration> = {
   2: (s) => (s.behaviour && typeof s.behaviour === 'object' && s.behaviour.tags && s.behaviour.thresholdsHit
     ? { ...s, behaviour: { ...s.behaviour, tags: { ...s.behaviour.tags, guard: 0 }, thresholdsHit: { ...s.behaviour.thresholdsHit, guard: 0 } } }
     : s),
+  // Version 4 added one tag per weapon kind (hits with that weapon).
+  3: (s) => {
+    if (!(s.behaviour && typeof s.behaviour === 'object' && s.behaviour.tags && s.behaviour.thresholdsHit)) return s;
+    const zero = { sword: 0, dagger: 0, axe: 0, spear: 0, hammer: 0, bow: 0 };
+    return { ...s, behaviour: { ...s.behaviour, tags: { ...s.behaviour.tags, ...zero }, thresholdsHit: { ...s.behaviour.thresholdsHit, ...zero } } };
+  },
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -69,7 +75,10 @@ const isObj = (x: unknown): boolean => !!x && typeof x === 'object' && !Array.is
 const isStr = (x: unknown): x is string => typeof x === 'string';
 const isTier = (x: unknown): boolean => x === 1 || x === 2 || x === 3;
 const SLOTS: readonly string[] = ['weapon', 'armor', 'tool'];
-const ACTIONS: readonly string[] = ['Strike', 'Dash', 'Burst', 'Aura', 'Trap'];
+const ACTIONS: readonly string[] = ['Strike', 'Dash', 'Burst', 'Aura', 'Trap',
+  'Dash Strike', 'Blade Storm', 'Shadow Step', 'Fan of Knives', 'Whirlwind', 'Cleaver Throw',
+  'Lance', 'Impale', 'Quake', 'Meteor Leap', 'Volley', 'Rain of Arrows'];
+const optStr = (x: unknown): boolean => x === undefined || typeof x === 'string';
 const ELEMENTS: readonly string[] = ['Frost', 'Stone', 'Tide', 'Shadow', 'none'];
 const MODIFIERS: readonly (string | null)[] = ['Chain', 'Lingering', 'Piercing', 'Quick', null];
 
@@ -107,9 +116,13 @@ function checkShapes(errors: string[], warnings: string[], s: GameState, data: G
   for (const k of s.skills) {
     if (!isStr(k.name) || (k.source !== 'generated' && k.source !== 'unique') || !ACTIONS.includes(k.action)
       || !ELEMENTS.includes(k.element) || !MODIFIERS.includes(k.modifier) || !isCount(k.uses)
-      || !isNum(k.level) || k.level < 1) {
+      || !isNum(k.level) || k.level < 1 || !optStr(k.description) || !optStr(k.why)) {
       errors.push(`Skill ${k.id} is invalid.`);
     }
+  }
+  if (s.tally !== undefined) {
+    if (!s.tally || typeof s.tally !== 'object' || Array.isArray(s.tally)) errors.push('tally is invalid.');
+    else checkMaterials(errors, 'tally', s.tally);
   }
   for (const g of s.world.gates) {
     if (!(RANKS as readonly string[]).includes(g.rank) || !isNum(g.seed) || !isStr(g.spawnPointId) || typeof g.trial !== 'boolean') {

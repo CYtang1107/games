@@ -61,6 +61,7 @@ export function noticeText(n: Notice): string | null {
     case 'skillUnlocked': return t('n.skillNew', { name: n.skill.name });
     case 'skillEmpowered': return t('n.skillEmpowered', { name: n.skill.name });
     case 'skillLevelUp': return t('n.skillLevel', { name: n.skill.name, level: n.skill.level });
+    case 'skillNamed': return t('n.skillNamed', { name: n.skill.name });
     case 'hint': {
       // Hints are written in English by the rules data; find which one this is and show it translated.
       const i = DATA.uniqueSkills.find((u) => u.id === n.uniqueId)?.hints.indexOf(n.text) ?? -1;

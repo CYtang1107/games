@@ -22,6 +22,8 @@ export const REFUSALS: readonly (readonly [RegExp, MsgKey])[] = [
   [/^That tome is not in your inventory\.$/, 'refuse.noTome'],
   [/^Tier III is the highest tier\.$/, 'refuse.maxTier'],
   [/^Unknown skill\.$/, 'refuse.unknownSkill'],
+  [/^That skill name is not allowed\.$/, 'refuse.namingBad'],
+  [/^That skill keeps its name\.$/, 'refuse.namingKept'],
   [/^You are already attuned to that shrine\.$/, 'refuse.attuned'],
   [/^(?<affix>.+?) cannot be applied to (?<slot>.+?) gear\.$/, 'refuse.wrongSlot'],
   [/^(?<gear>.+?) already has (?<affix>.+?) at tier (?<tier>.+?) or higher\.$/, 'refuse.hasAffix'],

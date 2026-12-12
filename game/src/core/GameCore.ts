@@ -21,6 +21,7 @@ import { canAttemptTrial, grantXp, promote, spendStatPoint } from './progression
 import { Rng } from './rng';
 import { generateSkill, recipeName, skillName } from './skills/generator';
 import { tallyKey } from './tally';
+import { namingProblem, type Naming } from './skills/naming';
 import { levelForUses } from './skills/stats';
 import { trackUnique } from './skills/unique';
 import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from './state';
@@ -208,6 +209,21 @@ export class GameCore {
     }
     const {name, action, element, modifier, source} = offer;
     return ok(undefined, [this.addSkill({name, action, element, modifier, source})]);
+  }
+
+  /**
+   * Give a generated skill the name Claude wrote (once). The skill keeps working the same;
+   * only its name, description and why change.
+   */
+  nameSkill(skillId: string, naming: Naming): Result {
+    const skill = this.s.skills.find((s) => s.id === skillId);
+    if (!skill) return fail('Unknown skill.');
+    if (skill.source !== 'generated' || skill.why !== undefined) return fail('That skill keeps its name.');
+    if (namingProblem(naming, this.s.skills, skillId)) return fail('That skill name is not allowed.');
+    skill.name = naming.name;
+    skill.description = naming.description;
+    skill.why = naming.why;
+    return ok(undefined, [{ type: 'skillNamed', skill: { ...skill } }]);
   }
 
   setHotkey(slot: number, skillId: string | null): Result {

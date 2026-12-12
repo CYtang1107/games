@@ -11,12 +11,14 @@ import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
 import { readZoom, stepZoom, writeZoom } from '../game/zoom';
-import { shrineName, t, type MsgKey } from '../i18n';
+import { getLang, LANG_NAMES, nextLang, px, setLang, shrineName, t, type MsgKey } from '../i18n';
 import { translateRefusal } from '../i18n/refusals';
 import { drawMarkers, MARKER_COLORS, paintMap } from './mapPainter';
 import { restartWith } from './restart';
 
 const FONT = { fontFamily: 'monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
+/** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
+const font = (base = 9) => ({ ...FONT, fontSize: px(base) });
 const LOG_LINES = 6;
 const LOG_LIFE_MS = 9000;
 const HK_W = 40;
@@ -84,12 +86,12 @@ export class UIScene extends Phaser.Scene {
     this.mapPlay = null;
     this.bigMap = null;
     this.bars = this.add.graphics();
-    this.status = this.add.text(8, 22, '', FONT);
-    this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...FONT, color: '#ffb0b0' }).setOrigin(0.5, 0);
-    this.promptText = this.add.text(VIEW_W / 2, VIEW_H - 40, '', { ...FONT, fontSize: '10px', color: '#ffe08a' }).setOrigin(0.5);
-    this.logText = this.add.text(8, VIEW_H - 50, '', { ...FONT, wordWrap: { width: 300 } }).setOrigin(0, 1).setDepth(15);
+    this.status = this.add.text(8, 22, '', font());
+    this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...font(), color: '#ffb0b0' }).setOrigin(0.5, 0);
+    this.promptText = this.add.text(VIEW_W / 2, VIEW_H - 40, '', { ...font(10), color: '#ffe08a' }).setOrigin(0.5);
+    this.logText = this.add.text(8, VIEW_H - 50, '', { ...font(), wordWrap: { width: 300, useAdvancedWrap: true } }).setOrigin(0, 1).setDepth(15);
     this.hotkeyText = [0, 1, 2, 3].map((i) => {
-      const t = this.add.text(hkX(i) + 3, HK_Y + 2, '', FONT).setDepth(1);
+      const t = this.add.text(hkX(i) + 3, HK_Y + 2, '', font()).setDepth(1);
       // Clicking or tapping a hotkey box casts it.
       this.add.zone(hkX(i), HK_Y, HK_W, HK_H).setOrigin(0).setInteractive({ useHandCursor: true })
         .on('pointerdown', () => { if (this.panel === 'none') touch.skillPressed = i; });
@@ -111,18 +113,13 @@ export class UIScene extends Phaser.Scene {
     kb.addKey('M').on('down', () => this.toggle('map'));
 
     // The in-game clock, at the edge under the minimap.
-    this.clock = this.add.text(VIEW_W - 6, MM_Y + MM_H + 3, '', FONT).setOrigin(1, 0).setDepth(5);
+    this.clock = this.add.text(VIEW_W - 6, MM_Y + MM_H + 3, '', font()).setOrigin(1, 0).setDepth(5);
     // Right-click guards, so the browser's menu stays shut over the game.
     this.input.mouse?.disableContextMenu();
 
     // The controls list, under the minimap. Keyboard players only: touch has labelled buttons.
     this.keysHidden = session().saveStore.getItem(KEYS_HIDDEN_KEY) === '1';
-    const keyCol = this.add.text(4, 3, KEY_LINES.map(([k]) => k).join('\n'), { ...FONT, color: '#ffe08a' });
-    const whatCol = this.add.text(keyCol.width + 10, 3, KEY_LINES.map(([, what]) => t(what)).join('\n'), { ...FONT, color: '#c8d8e0' });
-    const boxW = keyCol.width + 10 + whatCol.width + 4;
-    const boxH = Math.max(keyCol.height, whatCol.height) + 6;
-    const backing = this.add.rectangle(0, 0, boxW, boxH, 0x05080f, 0.6).setOrigin(0);
-    this.keysText = this.add.container(VIEW_W - 6 - boxW, MM_Y + MM_H + 18, [backing, keyCol, whatCol]).setDepth(5);
+    this.buildKeysList();
     kb.addKey('H').on('down', () => {
       if (this.panel !== 'none') return;
       this.keysHidden = !this.keysHidden;
@@ -161,6 +158,26 @@ export class UIScene extends Phaser.Scene {
     for (const k of ['ENTER', 'SPACE', 'E']) kb.addKey(k).on('down', () => this.chooseShrine(this.deathPick));
 
     this.addTouchControls();
+  }
+
+  /** The controls list under the minimap. Rebuilt when the language changes, since its width changes. */
+  private buildKeysList(): void {
+    this.keysText?.destroy();
+    const keyCol = this.add.text(4, 3, KEY_LINES.map(([k]) => k).join('\n'), { ...font(), color: '#ffe08a' });
+    const whatCol = this.add.text(keyCol.width + 10, 3, KEY_LINES.map(([, what]) => t(what)).join('\n'), { ...font(), color: '#c8d8e0' });
+    const boxW = keyCol.width + 10 + whatCol.width + 4;
+    const boxH = Math.max(keyCol.height, whatCol.height) + 6;
+    const backing = this.add.rectangle(0, 0, boxW, boxH, 0x05080f, 0.6).setOrigin(0);
+    this.keysText = this.add.container(VIEW_W - 6 - boxW, MM_Y + MM_H + 18, [backing, keyCol, whatCol]).setDepth(5);
+  }
+
+  /** Switch to the next language and redraw everything that shows text. Public for the e2e test. */
+  cycleLang(): void {
+    setLang(nextLang(getLang()), session().saveStore);
+    for (const txt of [this.status, this.bossText, this.logText, this.clock, ...this.hotkeyText]) txt.setFontSize(px(9));
+    this.promptText.setFontSize(px(10));
+    this.buildKeysList();
+    this.drawPanel();
   }
 
   update(time: number): void {
@@ -315,7 +332,10 @@ export class UIScene extends Phaser.Scene {
     if (this.panel === 'system') this.drawSystem();
     else if (this.panel === 'map') this.drawMapPanel();
     else this.drawAnvil();
-    this.panelLayer.add(this.button(VIEW_W - 60, 26, t('ui.close'), () => this.toggle(this.panel)));
+    const close = this.button(VIEW_W - 60, 26, t('ui.close'), () => this.toggle(this.panel));
+    // The longer Chinese and Japanese label slides left so it stays on the screen.
+    if (close.x + close.width > VIEW_W - 10) close.setX(VIEW_W - 10 - close.width);
+    this.panelLayer.add(close);
   }
 
   private openDeath(info: DeathInfo): void {
@@ -357,33 +377,33 @@ export class UIScene extends Phaser.Scene {
     if (!info) return;
     // Covers the screen and swallows taps meant for what is underneath.
     this.panelLayer.add(this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x05040a, 0.82).setOrigin(0).setInteractive());
-    this.panelLayer.add(this.add.text(VIEW_W / 2, 50, t('death.title'), { ...FONT, fontSize: '24px', color: '#d04040' }).setOrigin(0.5));
+    this.panelLayer.add(this.add.text(VIEW_W / 2, 50, t('death.title'), { ...font(24), color: '#d04040' }).setOrigin(0.5));
     const lines = [info.cause ? t('death.by', { cause: info.cause }) : t('death.fell')];
     if (info.lootLost) lines.push(t('death.lootLost'));
-    this.panelLayer.add(this.add.text(VIEW_W / 2, 74, lines.join('\n'), { ...FONT, color: '#c8b8b8', align: 'center' }).setOrigin(0.5, 0));
-    this.panelLayer.add(this.add.text(VIEW_W / 2, 108, t('death.wake'), { ...FONT, color: '#7fd0ff' }).setOrigin(0.5, 0));
+    this.panelLayer.add(this.add.text(VIEW_W / 2, 74, lines.join('\n'), { ...font(), color: '#c8b8b8', align: 'center' }).setOrigin(0.5, 0));
+    this.panelLayer.add(this.add.text(VIEW_W / 2, 108, t('death.wake'), { ...font(), color: '#7fd0ff' }).setOrigin(0.5, 0));
     const choices = info.choices.length > 0 ? info.choices : [{ id: '', name: t('death.wakeUp') }];
     choices.slice(0, 9).forEach((c, i) => {
       const sel = i === this.deathPick;
       const nearest = i === 0 && choices.length > 1 ? t('death.nearest') : '';
       const row = this.add.text(VIEW_W / 2 - 70, 124 + i * 14, `${sel ? '>' : ' '} [${i + 1}] ${shrineName(c.id, c.name)}${nearest}`,
-        { ...FONT, fontSize: '10px', color: sel ? '#ffe08a' : '#e8f5e0' })
+        { ...font(10), color: sel ? '#ffe08a' : '#e8f5e0' })
         .setInteractive({ useHandCursor: true })
         .on('pointerdown', () => this.chooseShrine(i));
       this.panelLayer.add(row);
     });
     const hint = t(touch.active ? 'death.hintTouch' : 'death.hintKeys');
-    this.panelLayer.add(this.add.text(VIEW_W / 2, VIEW_H - 28, hint, { ...FONT, color: '#8a9aa8' }).setOrigin(0.5));
+    this.panelLayer.add(this.add.text(VIEW_W / 2, VIEW_H - 28, hint, { ...font(), color: '#8a9aa8' }).setOrigin(0.5));
   }
 
   private text(x: number, y: number, s: string, color = '#e8f5e0'): Phaser.GameObjects.Text {
-    const t = this.add.text(x, y, s, { ...FONT, color });
+    const t = this.add.text(x, y, s, { ...font(), color });
     this.panelLayer.add(t);
     return t;
   }
 
   private button(x: number, y: number, label: string, onClick: () => void): Phaser.GameObjects.Text {
-    const t = this.add.text(x, y, label, { ...FONT, color: '#ffe08a' }).setInteractive({ useHandCursor: true });
+    const t = this.add.text(x, y, label, { ...font(), color: '#ffe08a' }).setInteractive({ useHandCursor: true });
     t.on('pointerdown', onClick);
     return t;
   }
@@ -396,7 +416,8 @@ export class UIScene extends Phaser.Scene {
     this.text(28, y, t('sys.header', { level: p.level, rank: p.rank, points: p.statPoints }), '#7fd0ff');
     y += 16;
     for (const stat of STATS) {
-      this.text(28, y, `${t(`stat.${stat}`).padEnd(11)} ${p.stats[stat]}`);
+      this.text(28, y, t(`stat.${stat}`));
+      this.text(110, y, String(p.stats[stat]));
       if (p.statPoints > 0) this.panelLayer.add(this.button(140, y, '[+]', () => { s.run(s.core.allocateStat(stat)); this.drawPanel(); }));
       y += 12;
     }
@@ -404,7 +425,8 @@ export class UIScene extends Phaser.Scene {
     this.text(28, y, t('sys.mastery'), '#7fd0ff');
     y += 12;
     for (const [act, m] of Object.entries(p.masteries)) {
-      this.text(28, y, `${activityName(act).padEnd(9)} ${m.level}`);
+      this.text(28, y, activityName(act));
+      this.text(110, y, String(m.level));
       y += 11;
     }
 
@@ -440,9 +462,10 @@ export class UIScene extends Phaser.Scene {
     }
     ry += 6;
     const mats = Object.entries(st.inventory.materials).filter(([, q]) => q > 0);
-    this.text(rx, ry, t('sys.materials', { list: mats.map(([id, q]) => `${materialName(id)} ${q}`).join(', ') || t('sys.none') }), '#c8d8c0').setWordWrapWidth(240);
+    this.text(rx, ry, t('sys.materials', { list: mats.map(([id, q]) => `${materialName(id)} ${q}`).join(', ') || t('sys.none') }), '#c8d8c0').setWordWrapWidth(240, true);
     this.text(28, VIEW_H - 72, t('sys.loot', { tomes: st.inventory.tomes.length, essence: st.loot.essence, pity: st.loot.pity, limit: BALANCE.pityLimit }), '#8a9aa8');
-    this.panelLayer.add(this.button(VIEW_W - 110, VIEW_H - 62, t('sys.saveData'), () => this.openSaveData()));
+    this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 62, t('sys.saveData'), () => this.openSaveData()).setOrigin(1, 0));
+    this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 50, t('ui.language', { name: LANG_NAMES[getLang()] }), () => this.cycleLang()).setOrigin(1, 0));
   }
 
   private openSaveData(): void {
@@ -469,12 +492,13 @@ export class UIScene extends Phaser.Scene {
     const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['tomes', t('anvil.tabTomes')], ['shop', t('anvil.tabShop')]];
     let tx = 28;
     for (const [id, label] of tabs) {
-      this.panelLayer.add(this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => {
+      const tab = this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => {
         this.anvilTab = id;
         this.selectedTome = null;
         this.drawPanel();
-      }));
-      tx += (label.length + 4) * 5.5;
+      });
+      this.panelLayer.add(tab);
+      tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
     }
     if (this.anvilTab === 'craft') this.drawCraft();
     else if (this.anvilTab === 'tomes') this.drawTomes();

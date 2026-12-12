@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { t } from '../i18n';
+import { initLang, px, t } from '../i18n';
 import { noticeText } from '../game/noticeText';
 import { session, setSession } from '../game/runtime';
 import { Session } from '../game/session';
@@ -8,7 +8,7 @@ import { VIEW_W } from '../game/tuning';
 import { bakeArtTiles } from './artTiles';
 import { makeTextures } from './textures';
 
-const TEXT = { fontFamily: 'monospace', fontSize: '10px', color: '#e8f5e0', resolution: 2 };
+const text = (size: number) => ({ fontFamily: 'monospace', fontSize: px(size), color: '#e8f5e0', resolution: 2 });
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -25,6 +25,8 @@ export class BootScene extends Phaser.Scene {
     makeTextures(this);
     bakeArtTiles(this);
     const { store, persistent } = safeStore();
+    // Before any notice text is made: the saved choice, else the browser's language.
+    initLang(store, navigator.languages?.length ? navigator.languages : [navigator.language]);
     const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
     const boot = Session.boot(store, seed);
     if (boot.kind === 'ready') {
@@ -33,9 +35,9 @@ export class BootScene extends Phaser.Scene {
     }
     // Saves exist but none could be loaded. Show why, and write nothing until the player chooses.
     const lines = boot.notices.map(noticeText).filter((t): t is string => t !== null);
-    this.add.text(16, 16, [t('boot.header'), ...lines].join('\n'), { ...TEXT, wordWrap: { width: VIEW_W - 32 } });
+    this.add.text(16, 16, [t('boot.header'), ...lines].join('\n'), { ...text(10), wordWrap: { width: VIEW_W - 32, useAdvancedWrap: true } });
     const button = this.add
-      .text(16, 200, t('boot.newGame'), { ...TEXT, fontSize: '12px', color: '#ffe08a' })
+      .text(16, 200, t('boot.newGame'), { ...text(12), color: '#ffe08a' })
       .setInteractive({ useHandCursor: true });
     button.on('pointerdown', () => this.begin(Session.fresh(store, seed), persistent));
   }

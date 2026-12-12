@@ -1,4 +1,5 @@
 import type { Gear } from '../core/types';
+import { DATA } from '../data';
 import { RARITY_COLOR } from '../scenes/itemIcons';
 import Phaser from 'phaser';
 import type { DerivedStats } from '../core/GameCore';
@@ -64,7 +65,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   /** Show this weapon in the hand, or nothing for bare hands. */
   showEquipment(armor:Gear|undefined,weapon:Gear|undefined):void {
-    const suffix=armor?'_'+armor.baseId:'';
+    // Boss set chests are drawn with their tier's armor.
+    const suffix=armor?'_'+(DATA.gearBases.find(b=>b.id===armor.baseId)?.look??armor.baseId):'';
     if(this.armorSuffix!==suffix){
       this.armorSuffix=suffix;
       this.setTexture('hero'+suffix);

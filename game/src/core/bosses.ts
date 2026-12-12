@@ -50,3 +50,12 @@ export function bossLoot(first: boolean, rng: Rng): { minRarity: Rarity | null; 
   if (first) return { minRarity: 'rare', trophy: true };
   return { minRarity: null, trophy: rng.chance(REPEAT_TROPHY_CHANCE) };
 }
+
+/** "1:05.3" for the boss record, "-" when no time was kept. */
+export function formatFightTime(ms: number | null): string {
+  if (ms === null) return '-';
+  const tenths = Math.floor(ms / 100);
+  const min = Math.floor(tenths / 600);
+  const sec = Math.floor(tenths / 10) % 60;
+  return `${min}:${String(sec).padStart(2, '0')}.${tenths % 10}`;
+}

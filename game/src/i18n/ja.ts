@@ -421,6 +421,7 @@ export const ja: Record<MsgKey, string> = {
   'anvil.noSets': 'ボスを倒すとセットが分かる。',
   'anvil.setNeed': '1個につき戦利品 3 個',
   'sys.bosses': 'ボス',
+  'sys.tabSkills': 'スキル',
   'sys.bossRow': '{name}  ×{kills}  最速 {time}',
   'sys.noBosses': 'まだ倒したボスはいない。',
   'slot.short.helm': '兜',

@@ -420,6 +420,7 @@ export const en = {
   'anvil.noSets': 'Defeat a boss to learn its set.',
   'anvil.setNeed': 'Needs 3 trophies per piece',
   'sys.bosses': 'Bosses',
+  'sys.tabSkills': 'Skills',
   'sys.bossRow': '{name}  x{kills}  best {time}',
   'sys.noBosses': 'None defeated yet.',
   'slot.short.helm': 'Helm',

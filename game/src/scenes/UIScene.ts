@@ -35,6 +35,9 @@ import { SKILL_WEAPON } from '../data/skillParts';
 import { gearIcon } from './itemIcons';
 import { skillNamer } from './startGame';
 import type { Skill } from '../core/types';
+import type { RecipeDef } from '../data/recipes';
+import { BOSS_SETS } from '../data/bossSets';
+import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
@@ -58,7 +61,7 @@ const KEY_LINES: readonly [string, MsgKey][] = [
 ];
 
 type Panel ='runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
-type AnvilTab = 'craft' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
+type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
 export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive';
 
 export class UIScene extends Phaser.Scene {
@@ -77,11 +80,15 @@ export class UIScene extends Phaser.Scene {
   private logTick = 0;
   private runeHint=false;
   private skillPage = 0;
+  /** Status tab, right column: skills or the boss record. */
+  private statusList: 'skills' | 'bosses' = 'skills';
   private choiceReady = 0;
   private panel: Panel = 'none';
   private market: MarketState = { index: 0 };
   private smith: SmithState = {};
   private recipeIndex = 0;
+  /** Boss sets tab: the piece shown on the right. */
+  private setRecipe: string | null = null;
   private anvilTab: AnvilTab = 'craft';
   /** The System panel's tab. Not reset in create(), so it is remembered while the game runs. */
   private systemTab: SystemTab = 'status';
@@ -739,7 +746,34 @@ export class UIScene extends Phaser.Scene {
 
     const rx = 200;
     let ry = 56;
-    this.text(rx, 42, t('sys.skills'), '#7de5da');
+    const bosses = this.statusList === 'bosses';
+    const listHead = this.text(rx, 42, bosses ? t('sys.bosses') : t('sys.skills'), '#7de5da');
+    this.panelLayer.add(this.button(rx + listHead.width + 10, 42, `[${bosses ? t('sys.tabSkills') : t('sys.bosses')}]`, () => {
+      this.statusList = bosses ? 'skills' : 'bosses';
+      this.drawPanel();
+    }));
+    if (bosses) this.drawBossList(rx, ry);
+    else this.drawSkillList(rx, ry);
+    this.drawStatusFooter();
+  }
+
+  /** The Bosses list: kills and fastest time for each boss defeated. */
+  private drawBossList(rx: number, ry: number): void {
+    const record = session().core.state.bossRecord;
+    const met = BOSS_IDS.filter(id => record[id]);
+    if (!met.length) this.text(rx, ry, t('sys.noBosses'), '#a3b7cb');
+    for (const id of met) {
+      const e = record[id]!;
+      this.panelLayer.add(this.icon(rx + 4, ry + 5, materialIcon(trophyId(id)), 0.6));
+      this.text(rx + 12, ry, t('sys.bossRow', { name: bossName(id), kills: e.kills, time: formatFightTime(e.bestMs) }), '#e8f5e0');
+      ry += 11;
+    }
+  }
+
+  private drawSkillList(rx: number, y: number): void {
+    const s = session();
+    const st = s.core.state;
+    let ry = y;
     if (st.skills.length === 0) {
       this.text(rx, ry, t('sys.noSkills'), '#a3b7cb');
       ry += 11;
@@ -767,6 +801,10 @@ export class UIScene extends Phaser.Scene {
       ry += 11;
     }
     this.text(rx, Math.max(ry + 8, 160), t('sys.loot', { tomes: st.inventory.tomes.length, essence: st.loot.essence, pity: st.loot.pity, limit: BALANCE.pityLimit }), '#a3b7cb');
+  }
+
+  private drawStatusFooter(): void {
+    const s = session();
     this.text(VIEW_W - 28, VIEW_H - 74, t(cloudOn() ? 'sys.cloudOn' : 'sys.cloudOff'), '#a3b7cb', 8).setOrigin(1, 0);
     this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 62, t('sys.saveData'), () => this.openSaveData()).setOrigin(1, 0));
     if (this.aiAvailable) {
@@ -826,7 +864,7 @@ export class UIScene extends Phaser.Scene {
   private drawAnvil(): void {
     const st = session().core.state;
     this.text(28, 28, t('anvil.header', { level: st.player.masteries.smithing.level, essence: st.loot.essence }), '#7de5da');
-    const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['tomes', t('anvil.tabTomes')], ['equipment', t('shop.equipment')], ['shop', t('shop.tomes')], ['upgrade',t('v.upgrade')]];
+    const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['sets', t('anvil.tabSets')], ['tomes', t('anvil.tabTomes')], ['equipment', t('shop.equipment')], ['shop', t('shop.tomes')], ['upgrade',t('v.upgrade')]];
     let tx = 28;
     for (const [id, label] of tabs) {
       const tab = this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => {
@@ -840,6 +878,7 @@ export class UIScene extends Phaser.Scene {
       tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
     }
     if (this.anvilTab === 'craft') this.drawCraft();
+    else if (this.anvilTab === 'sets') this.drawSets();
     else if (this.anvilTab === 'tomes') this.drawTomes();
     else if (this.anvilTab==='upgrade') drawTown(this.panelKit(),'upgrade',this.smith);
     else drawMarket(this.panelKit(), this.anvilTab, this.market);
@@ -847,8 +886,10 @@ export class UIScene extends Phaser.Scene {
 
   private drawCraft(): void {
     const s = session();
-    const { recipes, gearBases } = s.core.data;
-    const { player, inventory } = s.core.state;
+    const { gearBases } = s.core.data;
+    // Boss set pieces have their own tab; they come last, so indices here do not move.
+    const recipes = s.core.data.recipes.filter(r => !gearBases.find(b => b.id === r.gearBaseId)?.set);
+    const { player } = s.core.state;
     const smithing = player.masteries.smithing.level;
     const selected = recipes[this.recipeIndex] ?? recipes[0]!;
     const rows = Math.ceil(recipes.length / 2);
@@ -869,7 +910,47 @@ export class UIScene extends Phaser.Scene {
       const label = this.text(x+19, y+3, name, active ? '#ffdc90' : locked ? '#a3b7cb' : '#ecf6ff');
       if (label.width > 87) label.setScale(87/label.width, 1);
     });
+    this.drawRecipe(selected);
+  }
 
+  /** The boss sets of bosses met so far: a row per set, with its four pieces to pick from. */
+  private drawSets(): void {
+    const s = session();
+    const { gearBases, recipes } = s.core.data;
+    const st = s.core.state;
+    const known = BOSS_SETS.filter(set => st.bossRecord[set.id] || (st.inventory.materials[trophyId(set.id)] ?? 0) > 0);
+    if (!known.length) {
+      this.text(28, 62, t('anvil.noSets'), '#a3b7cb');
+      return;
+    }
+    const all = recipes.filter(r => gearBases.find(b => b.id === r.gearBaseId)?.set);
+    const selected = all.find(r => r.id === this.setRecipe && known.some(k => r.id.startsWith(k.id + '_')))
+      ?? all.find(r => r.id.startsWith(known[0]!.id + '_'))!;
+    known.forEach((set, i) => {
+      const y = 58 + i * 15;
+      const trophy = trophyId(set.id);
+      this.panelLayer.add(this.add.rectangle(28, y, 222, 14, 0x192941).setOrigin(0));
+      this.panelLayer.add(this.icon(36, y + 7, materialIcon(trophy), 0.8));
+      const label = this.text(46, y + 2, `${set.name}  ${st.inventory.materials[trophy] ?? 0}`, '#ecf6ff', 8);
+      if (label.width > 100) label.setScale(100 / label.width, 1);
+      gearBases.filter(b => b.set === set.id).forEach((b, j) => {
+        const x = 160 + j * 22;
+        const on = selected.gearBaseId === b.id;
+        const cell = this.add.rectangle(x, y, 20, 14, on ? 0x385269 : 0x22344c).setOrigin(0)
+          .setStrokeStyle(1, on ? 0xf6c274 : 0x3a4656).setInteractive({ useHandCursor: true });
+        cell.on('pointerdown', () => { this.setRecipe = b.id; sfx('click'); this.drawPanel(); });
+        this.panelLayer.add([cell, this.icon(x + 10, y + 7, gearIcon(b.id), 0.8)]);
+      });
+    });
+    this.drawRecipe(selected);
+  }
+
+  /** The right side of the craft tabs: the chosen recipe, what it needs, and the craft button. */
+  private drawRecipe(selected: RecipeDef): void {
+    const s = session();
+    const { gearBases } = s.core.data;
+    const { player, inventory } = s.core.state;
+    const smithing = player.masteries.smithing.level;
     const base = gearBases.find(b => b.id === selected.gearBaseId);
     const name = base?.name ?? materialName(selected.output!.material) + ' ×' + selected.output!.qty;
     const locked = smithing < selected.masteryRequired;
@@ -886,18 +967,21 @@ export class UIScene extends Phaser.Scene {
     if (title.width > 108) title.setScale(108/title.width, 1);
     if (base) {
       this.text(340,84,gearTypeWord(base.id)+' / '+t('shop.tier',{n:base.tier}),'#abc9dc');
-      const stat = base.attack ? t('gear.atk',{n:base.attack}) : base.defense ? t('gear.def',{n:base.defense}) : t('slot.tool');
+      const stat = base.attack ? t('gear.atk',{n:base.attack}) : base.defense ? t('gear.def',{n:base.defense}) : t(`slot.${base.slot}`);
       this.text(340,99,stat,'#77e3cd',11);
     }
     this.text(340,119,t('anvil.needLevel',{level:selected.masteryRequired}),locked ? '#ff9b90' : '#bcd3df');
-    const feature = base?.weapon ? t(`shop.${base.weapon}`) : base?.slot === 'armor' ? t('shop.armor')
+    const feature = base?.set ? t('anvil.setNeed') : base?.weapon ? t(`shop.${base.weapon}`) : base?.slot === 'armor' ? t('shop.armor')
       : base?.slot === 'tool' ? t('shop.tool') : t('craft.ammo');
     this.text(354,143,feature,'#e3f0ff').setOrigin(0.5,0);
-    Object.entries(selected.materials).forEach(([id,need],i)=>{
-      const x = 262+i*95;
+    const needs = Object.entries(selected.materials);
+    const step = needs.length > 2 ? 64 : 95;
+    needs.forEach(([id,need],i)=>{
+      const x = 262+i*step;
       const have = inventory.materials[id] ?? 0;
       this.panelLayer.add(this.icon(x+8,167,materialIcon(id)));
-      this.text(x+17,163,materialName(id)+' '+have+'/'+need,have>=need ? '#8ce5c4' : '#ffa69c',8);
+      const label = this.text(x+17,163,materialName(id)+' '+have+'/'+need,have>=need ? '#8ce5c4' : '#ffa69c',8);
+      if (label.width > step-19) label.setScale((step-19)/label.width, 1);
     });
     const craft = this.add.rectangle(354,193,176,20,ready ? 0x24675e : 0x33374e)
       .setStrokeStyle(1,ready ? 0x7ae5c9 : 0x907879).setInteractive({useHandCursor:true});

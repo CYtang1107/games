@@ -421,6 +421,7 @@ export const zh: Record<MsgKey, string> = {
   'anvil.noSets': '击败首领即可解锁其套装。',
   'anvil.setNeed': '每件需要 3 个战利品',
   'sys.bosses': '首领',
+  'sys.tabSkills': '技能',
   'sys.bossRow': '{name}  ×{kills}  最快 {time}',
   'sys.noBosses': '尚未击败任何首领。',
   'slot.short.helm': '头盔',

@@ -21,7 +21,22 @@ export function rarityWeights(luck: number, legendaryBonus = 0): Record<Rarity, 
   return w;
 }
 
-export function rollRarity(rng: Rng, luck: number, legendaryBonus = 0): Rarity {
-  const w = rarityWeights(luck, legendaryBonus);
+/**
+ * The Lucky Draw's weights (sum 100): each rarity above Common gets the better of BALANCE.drawFloor
+ * and the Luck-based weight, and Common takes what is left.
+ */
+export function drawWeights(luck: number, legendaryBonus = 0): Record<Rarity, number> {
+  const lucky = rarityWeights(luck, legendaryBonus);
+  const w = { ...lucky };
+  for (const r of ['uncommon', 'rare', 'epic', 'legendary'] as const) w[r] = Math.max(BALANCE.drawFloor[r], lucky[r]);
+  w.common = Math.max(0, 100 - w.uncommon - w.rare - w.epic - w.legendary);
+  return w;
+}
+
+export function rollFromWeights(rng: Rng, w: Record<Rarity, number>): Rarity {
   return rng.weighted(RARITIES.map((r) => ({ item: r, weight: w[r] })));
+}
+
+export function rollRarity(rng: Rng, luck: number, legendaryBonus = 0): Rarity {
+  return rollFromWeights(rng, rarityWeights(luck, legendaryBonus));
 }

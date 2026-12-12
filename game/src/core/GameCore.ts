@@ -14,7 +14,7 @@ import { equipmentPrice, PRAYER_COST, applyTomeToGear, canBuyTome, combineTomePa
 import { makeGear, rollGear, rollGearAffixes } from './items/gear';
 import { checkRecipe, consumeMaterials } from './items/smithing';
 import { rollCatch } from './loot/catch';
-import { rarityWeights, rollRarity } from './loot/rarity';
+import { drawWeights, rollFromWeights, rollRarity } from './loot/rarity';
 import { pickAffixForRarity, rollTomeRarity } from './loot/tomes';
 import { fail, ok, type Notice, type Result } from './notices';
 import { canAttemptTrial, grantXp, promote, spendStatPoint } from './progression';
@@ -163,7 +163,7 @@ export class GameCore {
 
   /** The Lucky Draw's rarity chances in percent for this player. */
   drawOdds(): Record<Rarity, number> {
-    return rarityWeights(this.luck(), this.legendaryBonus());
+    return drawWeights(this.luck(), this.legendaryBonus());
   }
 
   /** Sum of affix effects on equipped gear. */
@@ -468,7 +468,7 @@ export class GameCore {
     const cost = this.s.loot.prayed ? PRAYER_COST : 0;
     if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
     const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool'));
-    const rarity = rollRarity(this.rng, this.luck(), this.legendaryBonus());
+    const rarity = rollFromWeights(this.rng, this.drawOdds());
     const rolls = rollGearAffixes(base, rarity, this.data.affixes, this.rng);
     const gear = makeGear(newId(this.s, 'g'), base, rarity, rolls);
     this.s.loot.essence -= cost;

@@ -35,6 +35,8 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   flashUntil = 0;
   /** Game time until which a parried monster reels (for its dazed tint). */
   staggerUntil = 0;
+  /** Game time of the first damage taken (boss fight time), or null. */
+  firstDamageAt: number | null = null;
   private slowUntil = 0;
   private slowFactor = 1;
   private readonly baseTint: number | null;

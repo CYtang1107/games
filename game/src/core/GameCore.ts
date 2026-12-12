@@ -3,6 +3,8 @@ import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
 import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
 import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus } from './adventure';
 import { DATA, type GameData } from '../data';
+import { setBonuses, setCounts } from '../data/bossSets';
+import { bossIdFor, bossLoot, recordKill, trophyId } from './bosses';
 import { AFFIX_EFFECTS, type AffixEffect } from '../data/affixes';
 import { BALANCE } from '../data/balance';
 import type { CatchDef } from '../data/catches';
@@ -48,6 +50,10 @@ export interface DerivedStats {
   lifesteal: number;
   slowOnHit: number;
   chainHit: number;
+  /** Boss set bonus: extra damage to bosses, as a fraction. */
+  bossDamage: number;
+  /** Boss set bonus: damage taken while guarding is cut by this fraction. */
+  guardReduction: number;
 }
 
 /**
@@ -180,7 +186,14 @@ export class GameCore {
         if (def) totals[def.effect] += def.perTier * roll.tier;
       }
     }
+    for (const [effect, v] of Object.entries(this.setTotals().effects)) totals[effect as AffixEffect] += v;
     return totals;
+  }
+
+  /** Boss set bonuses from the worn pieces. */
+  private setTotals() {
+    const worn = Object.values(this.s.equipped).map((id) => this.s.inventory.gear.find((g) => g.id === id)?.baseId);
+    return setBonuses(setCounts(worn));
   }
 
   allocateStat(stat: StatId): Result {
@@ -622,10 +635,12 @@ export class GameCore {
     const vit = p.vit + b.allStats;
     const per = p.per + b.allStats;
     const luk = this.luk();
+    const sets = this.setTotals();
     return {
-      maxHp: 100 + vit * 10 + b.maxHp + 15*(passive?.vitality??0),
+      maxHp: 100 + vit * 10 + b.maxHp + 15*(passive?.vitality??0) + 5*bonus(this.equippedItem('charm')),
       attack: 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0),
-      defense: bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0),
+      defense: bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0)
+        + bonus(this.equippedItem('helm')) + (equippedBase('helm')?.defense ?? 0),
       attackSpeed: 1 + b.attackSpeed,
       moveSpeed: 1 + agi * 0.01 + b.moveSpeed + .04*(passive?.stride??0),
       critChance: 0.05 + per * 0.005 + luk * BALANCE.critPerLuk + b.critChance,
@@ -633,6 +648,8 @@ export class GameCore {
       lifesteal: b.lifesteal,
       slowOnHit: b.slowOnHit,
       chainHit: b.chainHit,
+      bossDamage: sets.bossDamage,
+      guardReduction: Math.min(0.9, sets.guardReduction),
     };
   }
 
@@ -707,6 +724,9 @@ export class GameCore {
     const m = this.data.monsters.find((x) => x.id === e.monsterId)!;
     const notices = grantXp(this.s.player, 'combat', m.xp);
     const active = this.s.world.activeGate;
+    let bossId: string | null = null;
+    let first = false;
+    let trophyRng: Rng | null = null;
     if (active && m.boss) {
       const gate = this.s.world.gates.find((g) => g.id === active.gateId);
       if (gate && gate.rank === m.rank) {
@@ -715,17 +735,27 @@ export class GameCore {
         const souls = this.s.souls ??= [];
         if (!souls.includes(floor)) souls.push(floor);
         this.s.equippedSoul ??= floor;
+        bossId = bossIdFor(m.id, active.floor);
+        first = recordKill(this.s.bossRecord ??= {}, bossId, e.fightMs ?? null);
+        // Its own stream, drawn before any Luck-based roll, so Luck never changes the trophy.
+        trophyRng = new Rng(this.rng.int(1, 2147483646));
       }
     }
     const luck = this.luck('combat');
     if (m.boss || this.rng.chance(BALANCE.gearDropChance)) {
-      const gear = rollGear(newId(this.s, 'g'), this.data.gearBases, rankIndex(m.rank) + 1, luck, this.data.affixes, this.rng, this.legendaryBonus());
+      let gear = rollGear(newId(this.s, 'g'), this.data.gearBases, rankIndex(m.rank) + 1, luck, this.data.affixes, this.rng, this.legendaryBonus());
+      if (first && rarityIndex(gear.rarity) < rarityIndex('rare')) {
+        // A first kill always pays out: at least Rare, on the same base.
+        const base = this.data.gearBases.find((b) => b.id === gear.baseId)!;
+        gear = makeGear(gear.id, base, 'rare', rollGearAffixes(base, 'rare', this.data.affixes, this.rng));
+      }
       notices.push(this.gainGear(gear));
     }
     if (m.boss || this.rng.chance(BALANCE.tomeChance.kill)) {
       const tier: TomeTier = m.boss && this.rng.chance(BALANCE.bossTomeTier2Chance) ? 2 : 1;
       notices.push(this.gainTome(luck, tier));
     }
+    if (bossId && trophyRng && bossLoot(first, trophyRng).trophy) notices.push(this.gainMaterial(trophyId(bossId), 1));
     return notices;
   }
 

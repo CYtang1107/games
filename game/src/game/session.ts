@@ -82,10 +82,10 @@ export class Session {
     return notices;
   }
 
-  kill(monsterId: string, firstStrike: boolean, lowHp: boolean): Notice[] {
+  kill(monsterId: string, firstStrike: boolean, lowHp: boolean, fightMs?: number): Notice[] {
     const since = this.lastKillAt === null ? Number.POSITIVE_INFINITY : this.elapsed - this.lastKillAt;
     this.lastKillAt = this.elapsed;
-    return this.send({ type: 'Kill', monsterId, firstStrike, lowHp, sinceLastKillMs: since });
+    return this.send({ type: 'Kill', monsterId, firstStrike, lowHp, sinceLastKillMs: since, ...(fightMs === undefined ? {} : { fightMs }) });
   }
 
   /** Queue a command's notices, or its refusal reason as a warning. Returns the result unchanged. */

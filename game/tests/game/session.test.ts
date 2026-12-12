@@ -49,6 +49,15 @@ describe('Session', () => {
     expect(spy.mock.calls[1][0]).toMatchObject({ type: 'Kill', sinceLastKillMs: 1500 });
   });
 
+  it('sends a boss fight time only when there is one', () => {
+    const s = make();
+    const spy = vi.spyOn(s.core, 'handle');
+    s.kill('slime_king', false, false, 41000);
+    s.kill('slime', false, false);
+    expect(spy.mock.calls[0][0]).toMatchObject({ type: 'Kill', fightMs: 41000 });
+    expect(spy.mock.calls[1][0]).not.toHaveProperty('fightMs');
+  });
+
   it('queues notices from events and commands until drained', () => {
     const s = make();
     s.kill('slime', true, false);

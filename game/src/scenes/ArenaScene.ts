@@ -394,15 +394,16 @@ export abstract class ArenaScene extends Phaser.Scene {
     const s = session();
     const unaware = alert(m.brain);
     if (m.firstHitUnaware === null) m.firstHitUnaware = unaware;
-    const dealt = Math.max(1, Math.round(amount * (unaware ? (o.unawareBonus ?? 1) : 1)));
+    const dealt = Math.max(1, Math.round(amount * (unaware ? (o.unawareBonus ?? 1) : 1) * (m.def.boss ? 1 + stats.bossDamage : 1)));
     const hpBefore = m.hp;
+    m.firstDamageAt ??= s.time;
     m.hp -= dealt;
     m.hit(s.time, this.player.x, this.player.y, 2.5 + (o.knockback ?? 0),
       (x, y) => !isSolid(this.grid, Math.floor(x / TILE), Math.floor(y / TILE)));
     if (o.slow) m.slow(s.time + o.slow.ms, o.slow.factor);
     if (m.hp <= 0) {
       const lowHp = this.player.hp / stats.maxHp < LOW_HP;
-      s.kill(m.def.id, m.firstHitUnaware === true, lowHp);
+      s.kill(m.def.id, m.firstHitUnaware === true, lowHp, m.def.boss ? s.time - m.firstDamageAt : undefined);
     }
     // Heal from the HP actually removed, so overkill on a weak monster does not over-heal.
     if (stats.lifesteal > 0) this.player.hp = Math.min(stats.maxHp, this.player.hp + Math.round(Math.min(dealt, hpBefore) * stats.lifesteal));
@@ -449,7 +450,9 @@ export abstract class ArenaScene extends Phaser.Scene {
         this.fx.hitStop(60);
       }
     }
-    const taken = g.taken > 0 ? this.player.struck(now, g.taken) : 0;
+    // Stone Warden set: guarding takes even less.
+    const cut = g.blocked ? Math.ceil(g.taken * (1 - stats.guardReduction)) : g.taken;
+    const taken = cut > 0 ? this.player.struck(now, cut) : 0;
     if (taken > 0) {
       this.lastHitBy = m.def.name;
       session().send({ type: 'DamageTaken', amount: taken });

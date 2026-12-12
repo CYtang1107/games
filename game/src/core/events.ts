@@ -6,6 +6,8 @@ export type ActionEvent =
       type: 'Kill'; monsterId: string; firstStrike: boolean; lowHp: boolean;
       /** Real (unpaused) milliseconds since the previous kill; send Number.POSITIVE_INFINITY for the first kill of a session. */
       sinceLastKillMs: number;
+      /** Boss kills: ms from the first damage dealt to the boss to the kill (the boss record). */
+      fightMs?: number;
     }
   | { type: 'Dodge'; perfect: boolean }
   | { type: 'Block'; parry: boolean }

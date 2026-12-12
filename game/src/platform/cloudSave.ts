@@ -17,6 +17,8 @@ export interface CloudSaverOptions {
   onFail?: (code: string) => void;
   /** Start without uploading (the cloud's content is unknown) until resume(). */
   paused?: boolean;
+  /** Hash of the save the cloud is known to hold already, so an unchanged save is not sent again. */
+  syncedHash?: string | null;
 }
 
 /** Mirrors the browser save to the player's cloud document: throttled, one write at a time, only on change. */
@@ -40,6 +42,7 @@ export class CloudSaver {
     this.now = opts.now ?? (() => Date.now());
     this.onFail = opts.onFail ?? (() => {});
     this.paused = opts.paused ?? false;
+    this.lastHash = opts.syncedHash ?? null;
   }
 
   /** Uploads are allowed from now on (the cloud is known). */

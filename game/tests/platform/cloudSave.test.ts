@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { memoryStore, writeSave, type SaveStore } from '../../src/core/save';
+import { memoryStore, SAVE_KEYS, writeSave, type SaveStore } from '../../src/core/save';
 import { newGameState } from '../../src/core/state';
 import { GATE_RUN_KEY } from '../../src/game/session';
 import type { CloudDoc } from '../../src/platform/claude';
@@ -224,6 +224,21 @@ describe('CloudSaver', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(f.writes).toHaveLength(0);
     saver.resume();
+    saver.markDirty();
+    await saver.flush();
+    expect(f.writes).toHaveLength(1);
+  });
+
+  it('does not resend the save the cloud already holds', async () => {
+    const f = fakeDoc();
+    const store = memoryStore();
+    save(store);
+    const held = store.getItem(store.getItem(SAVE_KEYS.latest)!)!;
+    const saver = new CloudSaver(f.doc, store, { syncedHash: hashText(held) });
+    saver.markDirty();
+    await saver.flush();
+    expect(f.writes).toHaveLength(0);
+    save(store);
     saver.markDirty();
     await saver.flush();
     expect(f.writes).toHaveLength(1);

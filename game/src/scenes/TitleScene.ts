@@ -3,14 +3,67 @@ import { sfx } from '../audio/player';
 import type { Notice } from '../core/notices';
 import type { SaveStore } from '../core/save';
 import { noticeText } from '../game/noticeText';
+import { session } from '../game/runtime';
 import { Session } from '../game/session';
 import { VIEW_H, VIEW_W } from '../game/tuning';
 import { getLang, LANG_NAMES, measureString, nextLang, px, setLang, t, textRes } from '../i18n';
 import { connectAccount, type Account } from '../platform/claude';
-import { bundleFromStore, type CloudBundle } from '../platform/cloudBundle';
+import {
+  bundleFromStore, decide, hashText, isBundle, writeBundleToStore, type CloudBundle,
+} from '../platform/cloudBundle';
+import { CLOUD_SYNCED_KEY, CloudSaver, type CloudSaverOptions } from '../platform/cloudSave';
+import { relTime } from '../platform/relTime';
 import { watchStore } from '../platform/watchedStore';
 import { DUNGEON } from '../world/tileArt';
 import { startGame } from './startGame';
+
+/** When the browser save was last written (ms since epoch), for the save cards. Not part of the cloud bundle. */
+export const LOCAL_SAVED_AT_KEY = 'ascent.savedAt';
+
+const READ_TIMEOUT_MS = 10_000;
+const RETRY_READ_MS = 30_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject({ code: 'timeout' }), ms))]);
+}
+
+/** The browser save as a bundle, or null when there is none or it does not even parse (a damaged save). */
+function realLocal(store: SaveStore): CloudBundle | null {
+  const b = bundleFromStore(store, Number(store.getItem(LOCAL_SAVED_AT_KEY)) || 0);
+  return b && b.summary.rank !== '?' ? b : null;
+}
+
+function cloudNote(code: string): void {
+  try {
+    session().note(t(code === 'invalid_argument' ? 'note.cloudNoAccess' : 'note.cloudFailed'));
+  } catch {
+    // No session yet: nothing to show it in.
+  }
+}
+
+/**
+ * The cloud could not be read at the start, so the saver is paused. Ask once more; if the cloud now
+ * answers and the browser save is the one to keep, start uploading. Otherwise say a reload will offer the choice.
+ */
+function retryCloudLater(account: Account, saver: CloudSaver, store: SaveStore): void {
+  setTimeout(() => {
+    withTimeout(account.doc.read(), READ_TIMEOUT_MS).then((body) => {
+      const cloud = isBundle(body) ? body : null;
+      const d = decide(realLocal(store), cloud, store.getItem(CLOUD_SYNCED_KEY));
+      if (d.kind === 'new' || d.kind === 'useLocal') {
+        saver.resume();
+        if (d.kind === 'useLocal' && d.upload) {
+          saver.markDirty();
+          void saver.flush();
+        }
+      } else {
+        session().note(t('note.cloudLater'));
+      }
+    }, () => {
+      // Still unreachable: keep playing on the browser save; nothing is uploaded this visit.
+    });
+  }, RETRY_READ_MS);
+}
 
 export interface TitleData {
   store: SaveStore;
@@ -19,7 +72,7 @@ export interface TitleData {
 }
 
 /** What the title shows: waiting for the account, the menu, the new-game question, or a save that could not load. */
-export type TitlePhase = 'checking' | 'ready' | 'confirm' | 'broken';
+export type TitlePhase = 'checking' | 'ready' | 'confirm' | 'broken' | 'pick';
 
 interface Item {
   label: string;
@@ -46,6 +99,12 @@ export class TitleScene extends Phaser.Scene {
   /** The store the session uses: the browser store, watched so cloud uploads follow saves. */
   private sessionStore!: SaveStore;
   private account: Account | null = null;
+  private saver: CloudSaver | null = null;
+  /** The cloud could not be read: play the browser save, and upload nothing until a later read. */
+  private cloudUnknown = false;
+  private uploadAtStart = false;
+  /** Both saves changed since the last sync: the two the player picks from. */
+  private pickFrom: { local: CloudBundle; cloud: CloudBundle } | null = null;
   /** True once the player chose offline or started: a late account answer is ignored. */
   private settled = false;
   private offlineOffered = false;
@@ -64,6 +123,10 @@ export class TitleScene extends Phaser.Scene {
     this.args = data;
     this.phase = 'checking';
     this.account = null;
+    this.saver = null;
+    this.cloudUnknown = false;
+    this.uploadAtStart = false;
+    this.pickFrom = null;
     this.settled = false;
     this.offlineOffered = false;
     this.items = [];
@@ -71,7 +134,15 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.sessionStore = watchStore(this.args.store, () => {});
+    const raw = this.args.store;
+    this.sessionStore = watchStore(raw, () => {
+      try {
+        raw.setItem(LOCAL_SAVED_AT_KEY, String(Date.now()));
+      } catch {
+        // Only the save cards' "saved ... ago" line needs it.
+      }
+      this.saver?.markDirty();
+    });
     this.drawBackground();
     this.layer = this.add.container(0, 0);
     this.redraw();
@@ -134,6 +205,9 @@ export class TitleScene extends Phaser.Scene {
       add(this.add.text(16, 76, [t('boot.header'), ...lines].join('\n'), {
         ...font(9), wordWrap: { width: VIEW_W - 32, useAdvancedWrap: true },
       }));
+    } else if (this.phase === 'pick') {
+      this.drawPick(add);
+      return;
     } else {
       add(this.add.text(CX, 78, t('title.tagline'), font(9, '#b8c6d8')).setOrigin(0.5));
       if (this.phase === 'confirm') {
@@ -175,7 +249,50 @@ export class TitleScene extends Phaser.Scene {
       this.checkingText = add(this.add.text(CX, 112, this.checkingLine(), font(9, '#a3b7cb')).setOrigin(0.5));
       return;
     }
-    add(this.add.text(CX, 112, t('title.offline'), font(9, '#a3b7cb')).setOrigin(0.5));
+    if (!this.account) {
+      add(this.add.text(CX, 112, t('title.offline'), font(9, '#a3b7cb')).setOrigin(0.5));
+      return;
+    }
+    // The name is shown as plain text only, and never stored.
+    const name = this.account.name.trim().slice(0, 32);
+    add(this.add.text(CX, 110, name ? t('title.signedIn', { name }) : t('title.signedInNoName'), font(10, '#7de5da')).setOrigin(0.5));
+    add(this.add.text(CX, 125, t('title.cloudOn'), font(8, '#a3b7cb')).setOrigin(0.5));
+  }
+
+  /** Two save cards side by side: the cloud's and this browser's. */
+  private drawPick(add: <T extends Phaser.GameObjects.GameObject>(o: T) => T): void {
+    const from = this.pickFrom!;
+    add(this.add.text(CX, 92, t('title.pickHeader'), {
+      ...font(9, '#ffe08a'), align: 'center', wordWrap: { width: VIEW_W - 60, useAdvancedWrap: true },
+    }).setOrigin(0.5));
+    const cards: [string, CloudBundle, () => void][] = [
+      [t('title.pickCloud'), from.cloud, () => this.pickCloud()],
+      [t('title.pickLocal'), from.local, () => this.pickLocal()],
+    ];
+    this.items = cards.map(([label, , press]) => ({ label, enabled: true, press }));
+    if (this.sel > 1) this.sel = 0;
+    cards.forEach(([label, b], i) => {
+      const x = CX + (i === 0 ? -98 : 98);
+      const chosen = i === this.sel;
+      const card = add(this.add.rectangle(x, 160, 180, 66, 0x141c2c, 0.92).setStrokeStyle(chosen ? 2 : 1, chosen ? 0xffd060 : 0x4a5a70));
+      card.setInteractive({ useHandCursor: true });
+      card.on('pointerover', () => {
+        if (this.sel !== i) {
+          this.sel = i;
+          this.redraw();
+        }
+      });
+      card.on('pointerdown', () => {
+        this.sel = i;
+        this.press();
+      });
+      add(this.add.text(x, 136, chosen ? `> ${label} <` : label, font(10, chosen ? '#ffffff' : '#ffe08a')).setOrigin(0.5, 0));
+      add(this.add.text(x, 156, this.summary(b), font(8)).setOrigin(0.5, 0));
+      if (b.savedAt > 0) {
+        add(this.add.text(x, 170, t('title.savedAgo', { when: relTime(Date.now() - b.savedAt) }), font(8, '#8fa3b8')).setOrigin(0.5, 0));
+      }
+    });
+    add(this.add.text(CX, 206, t('title.pickWarn'), font(9, '#ff9f80')).setOrigin(0.5, 0));
   }
 
   private checkingLine(): string {
@@ -257,8 +374,73 @@ export class TitleScene extends Phaser.Scene {
   /** The account check finished (null = offline). `force` = the player chose to play offline. */
   private onAccount(account: Account | null, force = false): void {
     if (this.settled || !this.scene.isActive()) return;
-    if (force) this.settled = true;
+    if (force) {
+      this.settled = true;
+      account = null;
+      this.saver = null;
+    }
     this.account = account;
+    if (!account) {
+      this.setPhase('ready');
+      return;
+    }
+    void this.readCloud(account);
+  }
+
+  private makeSaver(account: Account, opts: CloudSaverOptions = {}): CloudSaver {
+    return new CloudSaver(account.doc, this.args.store, { ...opts, onFail: cloudNote });
+  }
+
+  /** Signed in: read the cloud save and decide which save to play. */
+  private async readCloud(account: Account): Promise<void> {
+    let body: unknown = null;
+    let known = true;
+    try {
+      body = await withTimeout(account.doc.read(), READ_TIMEOUT_MS);
+    } catch {
+      known = false;
+    }
+    if (this.settled || !this.scene.isActive()) return;
+    const raw = this.args.store;
+    if (!known) {
+      // Never overwrite a cloud save we could not see: the saver waits for a later successful read.
+      this.cloudUnknown = true;
+      this.saver = this.makeSaver(account, { paused: true });
+      this.setPhase('ready');
+      return;
+    }
+    const cloud = isBundle(body) ? body : null;
+    const d = decide(realLocal(raw), cloud, raw.getItem(CLOUD_SYNCED_KEY));
+    const cloudHash = cloud ? hashText(cloud.save) : null;
+    if (d.kind === 'ask') {
+      this.pickFrom = { local: d.local, cloud: d.cloud };
+      this.setPhase('pick');
+      return;
+    }
+    if (d.kind === 'useCloud') this.takeCloud(cloud!);
+    if (d.kind === 'useLocal') this.uploadAtStart = d.upload;
+    this.saver = this.makeSaver(account, { syncedHash: d.kind === 'useLocal' && d.upload ? null : cloudHash });
+    this.setPhase('ready');
+  }
+
+  /** Copy the cloud save into the browser store, so Continue loads it. */
+  private takeCloud(cloud: CloudBundle): void {
+    const raw = this.args.store;
+    writeBundleToStore(raw, cloud);
+    raw.setItem(CLOUD_SYNCED_KEY, hashText(cloud.save));
+    raw.setItem(LOCAL_SAVED_AT_KEY, String(cloud.savedAt));
+  }
+
+  private pickCloud(): void {
+    const cloud = this.pickFrom!.cloud;
+    this.takeCloud(cloud);
+    this.saver = this.makeSaver(this.account!, { syncedHash: hashText(cloud.save) });
+    this.setPhase('ready');
+  }
+
+  private pickLocal(): void {
+    this.saver = this.makeSaver(this.account!);
+    this.uploadAtStart = true;
     this.setPhase('ready');
   }
 
@@ -275,6 +457,21 @@ export class TitleScene extends Phaser.Scene {
 
   private go(s: Session): void {
     this.settled = true;
-    startGame(this, s, this.args.persistent, null);
+    const account = this.account;
+    const saver = account ? this.saver : null;
+    startGame(this, s, this.args.persistent, saver);
+    if (!account || !saver) return;
+    s.note(t('note.cloudOn'));
+    if (this.cloudUnknown) {
+      s.note(t('note.cloudUnknown'));
+      retryCloudLater(account, saver, this.args.store);
+    }
+    if (this.uploadAtStart) saver.markDirty();
+    void saver.flush();
+  }
+
+  /** Every piece of text on the title now. Public for the e2e tests. */
+  texts(): string[] {
+    return this.layer.list.filter((o): o is Phaser.GameObjects.Text => o instanceof Phaser.GameObjects.Text).map((o) => o.text);
   }
 }

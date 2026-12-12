@@ -25,6 +25,7 @@ import { GearTab, type GearTabState, type PanelKit } from './gearTab';
 import { materialIcon, recipeIcon, type Icon } from './itemIcons';
 import { drawMarkers, MARKER_COLORS, paintMap } from './mapPainter';
 import { restartWith } from './restart';
+import { cloudOn } from '../platform/cloudSave';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
@@ -682,6 +683,7 @@ export class UIScene extends Phaser.Scene {
       ry += 11;
     }
     this.text(rx, Math.max(ry + 8, 160), t('sys.loot', { tomes: st.inventory.tomes.length, essence: st.loot.essence, pity: st.loot.pity, limit: BALANCE.pityLimit }), '#a3b7cb');
+    this.text(VIEW_W - 28, VIEW_H - 74, t(cloudOn() ? 'sys.cloudOn' : 'sys.cloudOff'), '#a3b7cb', 8).setOrigin(1, 0);
     this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 62, t('sys.saveData'), () => this.openSaveData()).setOrigin(1, 0));
     this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 50, t('ui.language', { name: LANG_NAMES[getLang()] }), () => this.cycleLang()).setOrigin(1, 0));
   }

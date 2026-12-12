@@ -1,11 +1,19 @@
+import { castPlan } from '../game/skillCast';
+import { drawTown, type SmithState } from './town';
+import { FLOOR_COUNT } from '../core/types';
+import { REVEAL_MS } from './drawReveal';
+import { drawMarket, type MarketTab, type MarketState } from './market';
 import Phaser from 'phaser';
+import { noticeSound, pickTrack } from '../audio/choose';
+import { sfx, setAudioSettings, setMusic } from '../audio/player';
+import { readAudio, stepVolume, writeAudio, type AudioSettings } from '../audio/settings';
 import { freeSlots } from '../core/items/gear';
 import { xpToNext } from '../core/progression';
 import { exportSave, importSave } from '../core/save';
 import { STATS, type StatId } from '../core/types';
 import { BALANCE } from '../data/balance';
 import { clockText, dayFraction, isNight } from '../game/daylight';
-import { activityName, materialName, noticeText, rarityWord, tomeLabel } from '../game/noticeText';
+import { activityName, gearTypeWord, materialName, noticeText, tomeLabel } from '../game/noticeText';
 import { playScene, session, type DeathInfo, type MapMarker, type PlayScene } from '../game/runtime';
 import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
@@ -13,12 +21,14 @@ import { VIEW_H, VIEW_W } from '../game/tuning';
 import { readZoom, stepZoom, writeZoom } from '../game/zoom';
 import { getLang, LANG_NAMES, measureString, nextLang, textRes, px, setLang, shrineName, t, type MsgKey } from '../i18n';
 import { translateRefusal } from '../i18n/refusals';
+import { GearTab, type GearTabState, type PanelKit } from './gearTab';
+import { materialIcon, recipeIcon, type Icon } from './itemIcons';
 import { drawMarkers, MARKER_COLORS, paintMap } from './mapPainter';
 import { restartWith } from './restart';
 
-const FONT = { fontFamily: 'monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
+const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
-const font = (base = 9) => ({ ...FONT, fontSize: px(base), testString: measureString(), resolution: textRes() });
+const font = (base = 9) => ({ ...FONT, fontSize: px(base), testString: measureString(), resolution: 1 });
 const LOG_LINES = 6;
 const LOG_LIFE_MS = 9000;
 const HK_W = 40;
@@ -34,11 +44,12 @@ const MM_Y = 6;
 const KEYS_HIDDEN_KEY = 'ascent.keysHidden';
 const KEY_LINES: readonly [string, MsgKey][] = [
   ['WASD', 'keys.move'], ['LMB/Space', 'keys.attack'], ['RMB/Q', 'keys.guard'], ['Shift', 'keys.roll'], ['E', 'keys.interact'],
-  ['1-4', 'keys.skills'], ['Tab', 'keys.system'], ['M', 'keys.map'], ['Wheel', 'keys.zoom'], ['H', 'keys.hide'],
+  ['1-4', 'keys.skills'], ['Tab', 'keys.system'], ['M', 'keys.map'], ['Wheel', 'keys.zoom'], ['N', 'keys.mute'], ['H', 'keys.hide'],
 ];
 
-type Panel ='none' | 'system' | 'anvil' | 'map' | 'death';
-type AnvilTab = 'craft' | 'tomes' | 'shop';
+type Panel ='choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
+type AnvilTab = 'craft' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
+export type SystemTab = 'status' | 'gear';
 
 export class UIScene extends Phaser.Scene {
   private bars!: Phaser.GameObjects.Graphics;
@@ -47,9 +58,20 @@ export class UIScene extends Phaser.Scene {
   private promptText!: Phaser.GameObjects.Text;
   private logText!: Phaser.GameObjects.Text;
   private hotkeyText: Phaser.GameObjects.Text[] = [];
+  /** Arrow icon and count beside the hotkeys while a bow is equipped. */
+  private arrowIcon!: Phaser.GameObjects.Image;
+  private arrowText!: Phaser.GameObjects.Text;
   private log: { text: string; at: number }[] = [];
+  private skillPage = 0;
+  private choiceReady = 0;
   private panel: Panel = 'none';
+  private market: MarketState = { index: 0 };
+  private smith: SmithState = {};
+  private recipeIndex = 0;
   private anvilTab: AnvilTab = 'craft';
+  /** The System panel's tab. Not reset in create(), so it is remembered while the game runs. */
+  private systemTab: SystemTab = 'status';
+  private gearState: GearTabState = { page: 0, selected: null };
   private selectedTome: string | null = null;
   private death: DeathInfo | null = null;
   private deathPick = 0;
@@ -61,6 +83,7 @@ export class UIScene extends Phaser.Scene {
   private keysText!: Phaser.GameObjects.Container;
   private clock!: Phaser.GameObjects.Text;
   private keysHidden = false;
+  private audio: AudioSettings = readAudio({ getItem: () => null });
   private minimap!: Phaser.GameObjects.Image;
   private minimapBox!: Phaser.GameObjects.Rectangle;
   private mapMarks!: Phaser.GameObjects.Graphics;
@@ -77,6 +100,7 @@ export class UIScene extends Phaser.Scene {
     this.log = [];
     this.panel = 'none';
     this.anvilTab = 'craft';
+    this.market = { index: 0 };
     this.selectedTome = null;
     this.death = null;
     this.deathPick = 0;
@@ -85,11 +109,12 @@ export class UIScene extends Phaser.Scene {
     this.mapVersion = -1;
     this.mapPlay = null;
     this.bigMap = null;
+    this.audio = readAudio(session().saveStore);
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', font());
-    this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...font(), color: '#ffb0b0' }).setOrigin(0.5, 0);
+    this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...font(), color: '#ffb0b0', backgroundColor: '#10192e' }).setOrigin(0.5, 0);
     this.promptText = this.add.text(VIEW_W / 2, VIEW_H - 40, '', { ...font(10), color: '#ffe08a' }).setOrigin(0.5);
-    this.logText = this.add.text(8, VIEW_H - 50, '', { ...font(), wordWrap: { width: 300, useAdvancedWrap: true } }).setOrigin(0, 1).setDepth(15);
+    this.logText = this.add.text(8, VIEW_H - 50, '', { ...font(), fontFamily: 'monospace', resolution: textRes(), wordWrap: { width: 300, useAdvancedWrap: true } }).setOrigin(0, 1).setDepth(15);
     this.hotkeyText = [0, 1, 2, 3].map((i) => {
       const t = this.add.text(hkX(i) + 3, HK_Y + 2, '', font()).setDepth(1);
       // Clicking or tapping a hotkey box casts it.
@@ -97,6 +122,9 @@ export class UIScene extends Phaser.Scene {
         .on('pointerdown', () => { if (this.panel === 'none') touch.skillPressed = i; });
       return t;
     });
+    const ax = hkX(3) + HK_W + 6;
+    this.arrowIcon = this.add.image(ax, HK_Y + HK_H / 2, 'icon_arrow').setOrigin(0, 0.5).setVisible(false);
+    this.arrowText = this.add.text(ax + 17, HK_Y + 2, '', font()).setVisible(false);
     this.panelLayer = this.add.container(0, 0).setDepth(10);
     // Minimap, top right. Clicking or tapping it opens the full map.
     this.minimapBox = this.add.rectangle(MM_X - 1, MM_Y - 1, MM_W + 2, MM_H + 2, 0x05080f, 0.75).setOrigin(0).setStrokeStyle(1, 0x7fd0ff, 0.6);
@@ -111,6 +139,8 @@ export class UIScene extends Phaser.Scene {
     kb.addKey('TAB').on('down', () => this.toggle('system'));
     kb.addKey('I').on('down', () => this.toggle('system'));
     kb.addKey('M').on('down', () => this.toggle('map'));
+    // N mutes and unmutes, even with a panel open.
+    kb.addKey('N').on('down', () => this.changeAudio({ ...this.audio, muted: !this.audio.muted }, this.audio.muted ? 'note.unmuted' : 'note.muted'));
 
     // The in-game clock, at the edge under the minimap.
     this.clock = this.add.text(VIEW_W - 6, MM_Y + MM_H + 3, '', font()).setOrigin(1, 0).setDepth(5);
@@ -119,6 +149,8 @@ export class UIScene extends Phaser.Scene {
 
     // The controls list, under the minimap. Keyboard players only: touch has labelled buttons.
     this.keysHidden = session().saveStore.getItem(KEYS_HIDDEN_KEY) === '1';
+    this.promptText.setBackgroundColor('#10192e');
+    this.clock.setBackgroundColor('#10192e');
     this.buildKeysList();
     kb.addKey('H').on('down', () => {
       if (this.panel !== 'none') return;
@@ -141,11 +173,17 @@ export class UIScene extends Phaser.Scene {
     for (const k of ['PLUS', 'NUMPAD_ADD']) kb.addKey(k).on('down', () => zoomBy(1));
     for (const k of ['MINUS', 'NUMPAD_SUBTRACT']) kb.addKey(k).on('down', () => zoomBy(-1));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => { if (dy !== 0) zoomBy(dy < 0 ? 1 : -1); });
+    const openTown = (which:'merchant'|'board') => this.toggle(which);
+    this.game.events.on('openTown',openTown);
+    this.events.once('shutdown',()=>this.game.events.off('openTown',openTown));
+    const openDraw = () => this.toggle('draw');
     const openAnvil = () => this.toggle('anvil');
     const onDied = (info: DeathInfo) => this.openDeath(info);
+    this.game.events.on('openDraw', openDraw);
     this.game.events.on('openAnvil', openAnvil);
     this.game.events.on('playerDied', onDied);
     this.events.once('shutdown', () => {
+      this.game.events.off('openDraw', openDraw);
       this.game.events.off('openAnvil', openAnvil);
       this.game.events.off('playerDied', onDied);
     });
@@ -167,16 +205,16 @@ export class UIScene extends Phaser.Scene {
     const whatCol = this.add.text(keyCol.width + 10, 3, KEY_LINES.map(([, what]) => t(what)).join('\n'), { ...font(), color: '#c8d8e0' });
     const boxW = keyCol.width + 10 + whatCol.width + 4;
     const boxH = Math.max(keyCol.height, whatCol.height) + 6;
-    const backing = this.add.rectangle(0, 0, boxW, boxH, 0x05080f, 0.6).setOrigin(0);
+    const backing = this.add.rectangle(0, 0, boxW, boxH, 0x10192e, 0.88).setOrigin(0).setStrokeStyle(1, 0x4d7282);
     this.keysText = this.add.container(VIEW_W - 6 - boxW, MM_Y + MM_H + 18, [backing, keyCol, whatCol]).setDepth(5);
   }
 
   /** Switch to the next language and redraw everything that shows text. Public for the e2e test. */
   cycleLang(): void {
     setLang(nextLang(getLang()), session().saveStore);
-    for (const txt of [this.status, this.bossText, this.logText, this.clock, this.promptText, ...this.hotkeyText]) {
+    for (const txt of [this.status, this.bossText, this.logText, this.clock, this.promptText, this.arrowText, ...this.hotkeyText]) {
       txt.style.testString = measureString();
-      txt.setResolution(textRes());
+      txt.setResolution(txt === this.logText ? textRes() : 1);
       txt.setFontSize(px(txt === this.promptText ? 10 : 9));
     }
     this.buildKeysList();
@@ -192,7 +230,20 @@ export class UIScene extends Phaser.Scene {
       if (this.panel !== 'none' && this.panel !== 'death') this.toggle(this.panel);
     }
     const s = session();
+    if (this.panel === 'none' && !play.dead && s.core.state.player.pendingSkills) {
+      s.save();
+      play.pauseForChoice(true);
+      this.choiceReady = time + 300;
+      this.toggle('choice');
+    }
+    if (this.market.reveal && this.time.now-this.market.reveal.start >= REVEAL_MS) {
+      this.market.reveal = undefined;
+      if (this.panel === 'draw') this.panelDirty = true;
+    }
     for (const n of s.drain()) {
+      const snd = noticeSound(n);
+      const drawNotice = n.type === 'gearGained' && this.market.reveal && n.gear.id === this.market.reward?.id;
+      if (snd && !drawNotice) sfx(snd);
       const line = noticeText(n);
       if (line) this.log.push({ text: t('log.system', { line }), at: time });
       if (n.type !== 'xp') this.panelDirty = true;
@@ -205,18 +256,23 @@ export class UIScene extends Phaser.Scene {
     this.logText.setBackgroundColor(open ? '#0c1424' : '');
     this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(!(this.panel === 'draw' && this.market.reveal) && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
     const hud = play.hud();
-    this.bars.clear();
-    this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xd04040);
-    this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x7fd0ff);
-    const where = st.world.activeGate ? t('hud.inGate') : t('hud.day', { day: st.world.day });
+    this.bars.clear().setVisible(!open);
+    this.hotkeyText.forEach((key) => key.setVisible(!open));
+    this.bars.fillStyle(0x10192e, 0.94).fillRect(4, 4, Math.max(128, this.status.width + 8), 31);
+    this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xf05d70);
+    this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x59dfca);
+    const where = st.world.activeGate ? 'B'+(st.world.activeGate.floor ?? 1)+'/'+FLOOR_COUNT : t('hud.day', { day: st.world.day });
     const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : 'Tab' }) : '';
     this.status.setText(t('hud.status', { level: p.level, rank: p.rank, hp: Math.ceil(hud.hp), maxHp: hud.maxHp, where, points }));
+    // The panel's header row sits over this line, so it hides while a panel is open.
+    this.status.setVisible(!open);
 
+    this.bossText.setVisible(!open);
     if (hud.boss) {
       this.bar(VIEW_W / 2 - 80, 16, 160, 5, hud.boss.hp / hud.boss.maxHp, 0xc03030);
       this.bossText.setText(hud.boss.name);
@@ -225,16 +281,23 @@ export class UIScene extends Phaser.Scene {
     }
 
     hud.hotkeys.forEach((h, i) => {
-      this.bars.fillStyle(0x000000, 0.55).fillRect(hkX(i), HK_Y, HK_W, HK_H);
+      this.bars.lineStyle(1, h.empty ? 0x557486 : 0xe8be71).strokeRect(hkX(i) - 1, HK_Y - 1, HK_W + 2, HK_H + 2);
+      this.bars.fillStyle(0x10192e, 0.94).fillRect(hkX(i), HK_Y, HK_W, HK_H);
       if (!h.empty) this.bars.fillStyle(0x7fd0ff, h.ready >= 1 ? 0.45 : 0.2).fillRect(hkX(i), HK_Y, HK_W * Phaser.Math.Clamp(h.ready, 0, 1), HK_H);
-      this.hotkeyText[i]!.setText(h.label).setColor(h.empty ? '#6a7a88' : '#e8f5e0');
+      this.hotkeyText[i]!.setText(h.label).setColor(h.empty ? '#a5bed1' : '#e8f5e0');
     });
+    const showArrows = hud.arrows !== null;
+    this.arrowIcon.setVisible(showArrows);
+    this.arrowText.setVisible(showArrows);
+    if (showArrows) this.arrowText.setText(String(hud.arrows)).setColor(hud.arrows === 0 ? '#ff8080' : '#e8f5e0');
 
     this.updateMap(play, time);
     this.keysText.setVisible(!touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
-    this.clock.setText(t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
+    const floorKeys = ['depth.b1','depth.b2','depth.b3','depth.b4','depth.b5'] as const;
+    this.clock.setText(st.world.activeGate ? t(floorKeys[(st.world.activeGate.floor ?? 1)-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
       .setVisible(this.panel === 'none');
+    setMusic(pickTrack({ inGate: !!st.world.activeGate, bossNear: !!hud.boss, night: isNight(f), dead: this.panel === 'death' || play.dead === true }));
     this.promptText.setText(open ? '' : hud.prompt);
     if (this.panelDirty && open) this.drawPanel();
     this.panelDirty = false;
@@ -250,7 +313,9 @@ export class UIScene extends Phaser.Scene {
 
   private bar(x: number, y: number, w: number, h: number, frac: number, color: number): void {
     this.bars.fillStyle(0x000000, 0.6).fillRect(x, y, w, h);
-    this.bars.fillStyle(color).fillRect(x, y, w * Phaser.Math.Clamp(frac, 0, 1), h);
+    const length = Math.round(w * Phaser.Math.Clamp(frac, 0, 1));
+    this.bars.fillStyle(color).fillRect(x, y, length, h);
+    this.bars.fillStyle(0xffffff, 0.36).fillRect(x, y, length, 1);
   }
 
   private updateMap(play: PlayScene, time: number): void {
@@ -290,9 +355,9 @@ export class UIScene extends Phaser.Scene {
     this.bigMap = { x, y, scale };
 
     const legend: [MapMarker['kind'] | 'you', string][] = [
-      ['you', t('map.you')], ['gate', t('map.gate')], ['trial', t('map.trial')], ['anvil', t('map.anvil')], ['shrine', t('map.shrine')],
+      ['you', t('map.you')], ['gate', t('map.gate')], ['trial', t('map.trial')], ['anvil', t('map.anvil')], ['draw', t('shop.pray')], ['shrine', t('map.shrine')],
       ['shrine_off', t('map.shrineOff')], ['ore', t('map.ore')], ['spent', t('map.spent')], ['portal', t('map.portal')],
-      ['clear', t('map.clearPortal')], ['boss', t('map.boss')],
+      ['clear', t('map.clearPortal')], ['boss', t('map.boss')], ['chest', t('depth.chest')], ['deeper', t('depth.next')],
     ];
     const g = this.add.graphics();
     this.panelLayer.add(g);
@@ -312,33 +377,137 @@ export class UIScene extends Phaser.Scene {
   }
 
   private toggle(p: Panel): void {
-    if (this.panel === 'death') return; // only choosing a shrine leaves the death screen
+    if (this.panel === 'death' || this.panel === 'choice') return;
     this.panel = this.panel === p ? 'none' : p;
+    if (p === 'system') this.skillPage = 0;
+    this.smith.confirm=undefined;
     if (this.panel !== 'anvil') this.selectedTome = null;
+    this.gearState.selected = null;
     // Pads would cover panel buttons (the panel's own [ Close ] closes it).
     for (const c of this.pads) if (c.input) c.input.enabled = this.panel === 'none';
     const play = playScene();
     if (play) play.uiOpen = this.panel !== 'none';
     this.drawPanel();
+    sfx(this.panel === 'none' ? 'panelClose' : 'panelOpen');
+  }
+
+  /** Store new sound settings (in the browser, not the save), apply them, and redraw the System panel. */
+  private changeAudio(a: AudioSettings, note?: MsgKey): void {
+    this.audio = a;
+    writeAudio(session().saveStore, a);
+    setAudioSettings(a);
+    if (note) session().note(t(note));
+    if (this.panel === 'system') this.drawPanel();
   }
 
   private drawPanel(): void {
     this.panelLayer.removeAll(true);
     this.bigMap = null;
     if (this.panel === 'none') return;
+    if (this.panel === 'choice') {
+      this.drawChoice();
+      return;
+    }
     if (this.panel === 'death') {
       this.drawDeath();
       return;
     }
-    const bg = this.add.rectangle(VIEW_W / 2, VIEW_H / 2, VIEW_W - 40, VIEW_H - 40, 0x0c1424, 0.94).setStrokeStyle(1, 0x7fd0ff);
-    this.panelLayer.add(bg);
+    const frame = this.add.graphics();
+    frame.fillStyle(0x080b1b, 0.69).fillRect(0, 0, VIEW_W, VIEW_H);
+    frame.fillStyle(0x10192e).fillRect(20, 20, 440, 230);
+    frame.lineStyle(1, 0x60869a).strokeRect(20, 20, 440, 230);
+    frame.fillStyle(0x1d3047).fillRect(21, 21, 438, 16);
+    for (const x of [20, 460]) for (const y of [20, 250]) {
+      frame.fillStyle(0xf4c37b).fillRect(x - 1, y - 1, 3, 3);
+      frame.fillRect(x, y, x === 20 ? 10 : -10, 1).fillRect(x, y, 1, y === 20 ? 10 : -10);
+    }
+    this.panelLayer.add(frame);
     if (this.panel === 'system') this.drawSystem();
     else if (this.panel === 'map') this.drawMapPanel();
+    else if (this.panel === 'draw') {
+      this.text(28,26,t('shop.pray')+'    '+t('shop.ess',{n:session().core.state.loot.essence}),'#ffda8b',10);
+      this.text(28,43,t('shop.offer'),'#7de5da');
+      drawMarket(this.panelKit(),'prayer',this.market);
+    } else if (this.panel==='merchant' || this.panel==='board') drawTown(this.panelKit(),this.panel,this.smith);
     else this.drawAnvil();
     const close = this.button(VIEW_W - 60, 26, t('ui.close'), () => this.toggle(this.panel));
     // The longer Chinese and Japanese label slides left so it stays on the screen.
-    if (close.x + close.width > VIEW_W - 10) close.setX(VIEW_W - 10 - close.width);
+    if (close.x + close.width > VIEW_W - 28) close.setX(VIEW_W - 28 - close.width);
     this.panelLayer.add(close);
+  }
+
+  private pickSkill(index: number): void {
+    if (this.panel !== 'choice' || this.time.now < this.choiceReady) return;
+    const s = session();
+    if (!s.run(s.core.chooseSkill(index)).ok) return;
+    s.save();
+    if (s.core.state.player.pendingSkills) {
+      this.choiceReady = this.time.now + 350;
+      this.drawPanel();
+      return;
+    }
+    this.panel = 'none';
+    for (const c of this.pads) if (c.input) c.input.enabled = true;
+    const play = playScene();
+    if (play) {
+      play.uiOpen = false;
+      play.pauseForChoice(false);
+    }
+    this.drawPanel();
+  }
+
+  private drawChoice(): void {
+    const core = session().core;
+    const p = core.state.player;
+    const level = p.level - (p.pendingSkills ?? 1) + 1;
+    const local = (en:string, zh:string, ja:string) => ({en,zh,ja})[getLang()];
+    const label = (x:number,y:number,str:string,color:string,width=130,size=9) => {
+      const txt = this.text(x,y,str,color,size).setOrigin(0.5);
+      if (txt.width > width) txt.setScale(width/txt.width,1);
+    };
+    this.panelLayer.add(this.add.rectangle(240,135,480,270,0x070e20,0.91).setInteractive());
+    label(240,35,'Lv '+level+'   /   '+local('Choose one skill','选择一个技能','スキルを１つ選択'),'#ffdc91',390,13);
+    const attack = core.derivedStats().attack;
+    core.skillOffers().forEach((sk,i) => {
+      const x = 94 + i*146;
+      const col = {Stone:0xffbf75,Frost:0x96eaff,Tide:0x62e8bb,Shadow:0xc9a0ff,none:0xffffff}[sk.element];
+      const ink = '#' + col.toString(16);
+      const card = this.add.rectangle(x,136,138,164,0x14253c).setStrokeStyle(1,col)
+        .setInteractive({useHandCursor:true})
+        .on('pointerover',()=>card.setFillStyle(0x243b54))
+        .on('pointerout',()=>card.setFillStyle(0x14253c))
+        .on('pointerdown',()=>this.pickSkill(i));
+      this.panelLayer.add(card);
+      const g = this.add.graphics();
+      this.panelLayer.add(g);
+      g.fillStyle(col,0.13).fillCircle(x,79,19).lineStyle(1,col).strokeCircle(x,79,16);
+      g.lineStyle(2,col);
+      switch (sk.action) {
+        case 'Strike': g.lineBetween(x-8,87,x+8,71).lineBetween(x-8,79,x,87); break;
+        case 'Dash': for(const dx of [-7,0]) g.lineBetween(x+dx,72,x+dx+7,79).lineBetween(x+dx+7,79,x+dx,86); break;
+        case 'Aura': g.strokeCircle(x,79,9).fillStyle(col).fillCircle(x,79,3); break;
+        case 'Trap': g.strokeTriangle(x-9,86,x,70,x+9,86).lineBetween(x,78,x,83); break;
+        case 'Burst': for(let j=0;j<8;j++) g.lineBetween(x,79,x+10*Math.cos(j*Math.PI/4),79+10*Math.sin(j*Math.PI/4)); break;
+      }
+      const plan = castPlan(sk,attack);
+      const description = {
+        Strike: local('Quick frontal hit','快速向前斩击','前方に素早く斬撃'),
+        Dash: local('Dash through foes','突进穿过敌人','敵を貫く突進'),
+        Aura: local('Damage / second','每秒范围伤害','毎秒範囲ダメージ'),
+        Trap: local('Set a trap ahead','向前布置陷阱','前方に罠を設置'),
+        Burst: local('Blast nearby foes','攻击周围敌人','周囲を攻撃')
+      }[sk.action];
+      const effect = {Stone:local('Power +25%','威力 +25%','威力 +25%'),Frost:local('Slow 2s','减速 2秒','減速 2秒'),
+        Tide:local('Knockback','击退','ノックバック'),Shadow:local('Ambush ×1.5','偷袭 ×1.5','奇襲 ×1.5'),none:''}[sk.element];
+      label(x,108,sk.name,ink);
+      label(x,123,description,'#ecf4ff');
+      label(x,137,effect+(plan.durationMs ? '  /  '+plan.durationMs/1000+'s' : plan.chain ? local(' + Chain',' + 连锁',' + 連鎖') : ''),ink);
+      label(x,155,local('DMG ','伤害 ','威力 ')+plan.damage+'   '+local('CD ','冷却 ','再使用 ')+Number((plan.cooldownMs/1000).toFixed(2))+'s','#ffdf98');
+      label(x,173,sk.id ? 'Lv '+(sk.level-1)+' → '+sk.level : local('NEW','新技能','新規')+'  Lv 1','#aee7c6');
+      g.fillStyle(col,0.18).fillRect(x-61,188,122,22);
+      label(x,199,sk.id ? local('Upgrade','升级','強化') : local('Learn','学习','習得'),ink,110,10);
+    });
+    label(240,232,local('Free slots fill automatically. Change keys in Tab > Status.','自动装备到空位，可在 Tab > 状态 中更换。','空き枠に自動装備。Tab で付け替え可能。'),'#bfcee0',430);
   }
 
   private openDeath(info: DeathInfo): void {
@@ -384,7 +553,7 @@ export class UIScene extends Phaser.Scene {
     const lines = [info.cause ? t('death.by', { cause: info.cause }) : t('death.fell')];
     if (info.lootLost) lines.push(t('death.lootLost'));
     this.panelLayer.add(this.add.text(VIEW_W / 2, 74, lines.join('\n'), { ...font(), color: '#c8b8b8', align: 'center' }).setOrigin(0.5, 0));
-    this.panelLayer.add(this.add.text(VIEW_W / 2, 108, t('death.wake'), { ...font(), color: '#7fd0ff' }).setOrigin(0.5, 0));
+    this.panelLayer.add(this.add.text(VIEW_W / 2, 108, t('death.wake'), { ...font(), color: '#7de5da' }).setOrigin(0.5, 0));
     const choices = info.choices.length > 0 ? info.choices : [{ id: '', name: t('death.wakeUp') }];
     choices.slice(0, 9).forEach((c, i) => {
       const sel = i === this.deathPick;
@@ -396,51 +565,106 @@ export class UIScene extends Phaser.Scene {
       this.panelLayer.add(row);
     });
     const hint = t(touch.active ? 'death.hintTouch' : 'death.hintKeys');
-    this.panelLayer.add(this.add.text(VIEW_W / 2, VIEW_H - 28, hint, { ...font(), color: '#8a9aa8' }).setOrigin(0.5));
+    this.panelLayer.add(this.add.text(VIEW_W / 2, VIEW_H - 28, hint, { ...font(), color: '#a3b7cb' }).setOrigin(0.5));
   }
 
-  private text(x: number, y: number, s: string, color = '#e8f5e0'): Phaser.GameObjects.Text {
-    const t = this.add.text(x, y, s, { ...font(), color });
+  private text(x: number, y: number, s: string, color = '#e8f5e0', size = 9): Phaser.GameObjects.Text {
+    const t = this.add.text(x, y, s, { ...font(size), color });
     this.panelLayer.add(t);
     return t;
   }
 
   private button(x: number, y: number, label: string, onClick: () => void): Phaser.GameObjects.Text {
     const t = this.add.text(x, y, label, { ...font(), color: '#ffe08a' }).setInteractive({ useHandCursor: true });
-    t.on('pointerdown', onClick);
+    t.on('pointerover', () => t.setColor('#ffffff')).on('pointerout', () => t.setColor('#ffe08a'));
+    t.on('pointerdown', () => {
+      sfx('click');
+      onClick();
+    });
     return t;
   }
 
+  /** Show a System panel tab. Public for the e2e test. */
+  showSystemTab(tab: SystemTab): void {
+    this.systemTab = tab;
+    this.gearState.selected = null;
+    if (this.panel === 'system') this.drawPanel();
+  }
+
   private drawSystem(): void {
+    const title = this.text(28, 26, t('sys.title'), '#7de5da');
+    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')]];
+    let tx = 28 + title.width + 18;
+    for (const [id, label] of tabs) {
+      const tab = this.button(tx, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id));
+      if (id === this.systemTab) this.panelLayer.add(this.add.rectangle(tx, 36, tab.width, 1, 0xffcf77).setOrigin(0));
+      this.panelLayer.add(tab);
+      tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
+    }
+    if (this.systemTab === 'gear') new GearTab(this.panelKit(), session(), this.gearState).draw();
+    else this.drawStatus();
+  }
+
+  /** Helpers the Gear tab draws with. */
+  private panelKit(): PanelKit {
+    return {
+      scene: this,
+      layer: this.panelLayer,
+      text: (x, y, s, color, size) => this.text(x, y, s, color, size),
+      button: (x, y, label, onClick) => {
+        const b = this.button(x, y, label, onClick);
+        this.panelLayer.add(b);
+        return b;
+      },
+      style: (size = 9) => font(size),
+      redraw: () => this.drawPanel(),
+    };
+  }
+
+  private drawStatus(): void {
     const s = session();
     const st = s.core.state;
     const p = st.player;
-    let y = 28;
-    this.text(28, y, t('sys.header', { level: p.level, rank: p.rank, points: p.statPoints }), '#7fd0ff');
-    y += 16;
+    let y = 42;
+    this.text(28, y, t('sys.header', { level: p.level, rank: p.rank, points: p.statPoints }), '#7de5da');
+    y += 14;
     for (const stat of STATS) {
       this.text(28, y, t(`stat.${stat}`));
       this.text(110, y, String(p.stats[stat]));
       if (p.statPoints > 0) this.panelLayer.add(this.button(140, y, '[+]', () => { s.run(s.core.allocateStat(stat)); this.drawPanel(); }));
       y += 12;
     }
-    y += 6;
-    this.text(28, y, t('sys.mastery'), '#7fd0ff');
+    y += 4;
+    this.text(28, y, t('sys.mastery'), '#7de5da');
     y += 12;
     for (const [act, m] of Object.entries(p.masteries)) {
       this.text(28, y, activityName(act));
       this.text(110, y, String(m.level));
       y += 11;
     }
+    y += 4;
+    const heading = this.text(28, y, t('sys.sound'), '#7de5da');
+    if (this.audio.muted) this.text(28 + heading.width + 8, y, t('sys.muted'), '#a3b7cb');
+    y += 12;
+    const volumeRow = (label: string, key: 'music' | 'sfx') => {
+      this.text(28, y, label);
+      this.panelLayer.add(this.button(130, y, '[-]', () => this.changeAudio({ ...this.audio, [key]: stepVolume(this.audio[key], -1) })));
+      this.panelLayer.add(this.button(152, y, '[+]', () => this.changeAudio({ ...this.audio, [key]: stepVolume(this.audio[key], 1) })));
+      y += 12;
+    };
+    volumeRow(t('sys.music', { v: Math.round(this.audio.music * 100) }), 'music');
+    volumeRow(t('sys.sfx', { v: Math.round(this.audio.sfx * 100) }), 'sfx');
 
     const rx = 200;
-    let ry = 44;
-    this.text(rx, 28, t('sys.skills'), '#7fd0ff');
+    let ry = 56;
+    this.text(rx, 42, t('sys.skills'), '#7de5da');
     if (st.skills.length === 0) {
-      this.text(rx, ry, t('sys.noSkills'), '#8a9aa8');
+      this.text(rx, ry, t('sys.noSkills'), '#a3b7cb');
       ry += 11;
     }
-    for (const sk of st.skills.slice(0, 6)) {
+    const pages = Math.max(1, Math.ceil(st.skills.length/8));
+    this.skillPage = Math.min(this.skillPage,pages-1);
+    for (const sk of st.skills.slice(this.skillPage*8, this.skillPage*8+8)) {
       const slot = st.hotkeys.indexOf(sk.id);
       this.text(rx, ry, t('sys.skillRow', { name: sk.name.slice(0, 22), level: sk.level }), slot >= 0 ? '#e8f5e0' : '#a8b8c8');
       for (let i = 0; i < BALANCE.hotkeySlots; i++) {
@@ -451,22 +675,13 @@ export class UIScene extends Phaser.Scene {
       }
       ry += 11;
     }
-    if (st.skills.length > 6) {
-      this.text(rx, ry, t('ui.more', { n: st.skills.length - 6 }), '#8a9aa8');
+    if (st.skills.length > 8) {
+      this.panelLayer.add(this.button(rx,ry,'[ < ]',()=>{this.skillPage=(this.skillPage+pages-1)%pages; this.drawPanel();}));
+      this.text(rx+36,ry,(this.skillPage+1)+' / '+pages);
+      this.panelLayer.add(this.button(rx+82,ry,'[ > ]',()=>{this.skillPage=(this.skillPage+1)%pages; this.drawPanel();}));
       ry += 11;
     }
-    ry += 8;
-    this.text(rx, ry, t('sys.gear'), '#7fd0ff');
-    ry += 12;
-    for (const g of st.inventory.gear.slice(0, 5)) {
-      const on = Object.values(st.equipped).includes(g.id);
-      this.panelLayer.add(this.button(rx, ry, t('sys.gearRow', { mark: on ? '* ' : '  ', name: g.name, rarity: rarityWord(g.rarity) }), () => { s.run(s.core.equip(g.id)); this.drawPanel(); }));
-      ry += 11;
-    }
-    ry += 6;
-    const mats = Object.entries(st.inventory.materials).filter(([, q]) => q > 0);
-    this.text(rx, ry, t('sys.materials', { list: mats.map(([id, q]) => `${materialName(id)} ${q}`).join(', ') || t('sys.none') }), '#c8d8c0').setWordWrapWidth(240, true);
-    this.text(28, VIEW_H - 72, t('sys.loot', { tomes: st.inventory.tomes.length, essence: st.loot.essence, pity: st.loot.pity, limit: BALANCE.pityLimit }), '#8a9aa8');
+    this.text(rx, Math.max(ry + 8, 160), t('sys.loot', { tomes: st.inventory.tomes.length, essence: st.loot.essence, pity: st.loot.pity, limit: BALANCE.pityLimit }), '#a3b7cb');
     this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 62, t('sys.saveData'), () => this.openSaveData()).setOrigin(1, 0));
     this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 50, t('ui.language', { name: LANG_NAMES[getLang()] }), () => this.cycleLang()).setOrigin(1, 0));
   }
@@ -491,11 +706,13 @@ export class UIScene extends Phaser.Scene {
 
   private drawAnvil(): void {
     const st = session().core.state;
-    this.text(28, 28, t('anvil.header', { level: st.player.masteries.smithing.level, essence: st.loot.essence }), '#7fd0ff');
-    const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['tomes', t('anvil.tabTomes')], ['shop', t('anvil.tabShop')]];
+    this.text(28, 28, t('anvil.header', { level: st.player.masteries.smithing.level, essence: st.loot.essence }), '#7de5da');
+    const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['tomes', t('anvil.tabTomes')], ['equipment', t('shop.equipment')], ['shop', t('shop.tomes')], ['upgrade',t('v.upgrade')]];
     let tx = 28;
     for (const [id, label] of tabs) {
       const tab = this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => {
+        this.market.index = 0;
+        this.smith.confirm=undefined;
         this.anvilTab = id;
         this.selectedTome = null;
         this.drawPanel();
@@ -505,28 +722,86 @@ export class UIScene extends Phaser.Scene {
     }
     if (this.anvilTab === 'craft') this.drawCraft();
     else if (this.anvilTab === 'tomes') this.drawTomes();
-    else this.drawShop();
+    else if (this.anvilTab==='upgrade') drawTown(this.panelKit(),'upgrade',this.smith);
+    else drawMarket(this.panelKit(), this.anvilTab, this.market);
   }
 
   private drawCraft(): void {
     const s = session();
-    const st = s.core.state;
-    let y = 60;
-    for (const r of s.core.data.recipes) {
-      const base = s.core.data.gearBases.find((b) => b.id === r.gearBaseId);
-      const need = Object.entries(r.materials).map(([id, q]) => `${materialName(id)} ${st.inventory.materials[id] ?? 0}/${q}`).join(', ');
-      this.panelLayer.add(this.button(28, y, t('anvil.craft', { name: base?.name ?? r.id }), () => { s.run(s.core.craft(r.id)); this.drawPanel(); }));
-      this.text(190, y, t('anvil.recipeNeed', { need, level: r.masteryRequired }), '#c8d8c0');
-      y += 14;
+    const { recipes, gearBases } = s.core.data;
+    const { player, inventory } = s.core.state;
+    const smithing = player.masteries.smithing.level;
+    const selected = recipes[this.recipeIndex] ?? recipes[0]!;
+    const rows = Math.ceil(recipes.length / 2);
+    recipes.forEach((r, i) => {
+      const x = 28 + Math.floor(i / rows) * 112;
+      const y = 58 + (i % rows) * 17;
+      const active = selected === r;
+      const locked = smithing < r.masteryRequired;
+      const base = gearBases.find(b => b.id === r.gearBaseId);
+      const name = base?.name ?? materialName(r.output!.material) + ' ×' + r.output!.qty;
+      const row = this.add.rectangle(x, y, 109, 16, active ? 0x385269 : 0x192941)
+        .setOrigin(0).setInteractive({ useHandCursor: true });
+      if (active) row.setStrokeStyle(1, 0xf6c274);
+      row.on('pointerdown', () => { this.recipeIndex = i; sfx('click'); this.drawPanel(); })
+        .on('pointerover', () => row.setFillStyle(0x39546c))
+        .on('pointerout', () => row.setFillStyle(active ? 0x385269 : 0x192941));
+      this.panelLayer.add([row, this.icon(x+9, y+8, recipeIcon(r))]);
+      const label = this.text(x+19, y+3, name, active ? '#ffdc90' : locked ? '#a3b7cb' : '#ecf6ff');
+      if (label.width > 87) label.setScale(87/label.width, 1);
+    });
+
+    const base = gearBases.find(b => b.id === selected.gearBaseId);
+    const name = base?.name ?? materialName(selected.output!.material) + ' ×' + selected.output!.qty;
+    const locked = smithing < selected.masteryRequired;
+    const ready = !locked && Object.entries(selected.materials).every(([id,n]) => (inventory.materials[id] ?? 0) >= n);
+    const frame = this.add.graphics();
+    this.panelLayer.add(frame);
+    frame.fillStyle(0x192941).fillRect(256,58,196,152);
+    frame.lineStyle(1,0x516d87).strokeRect(256,58,196,152);
+    frame.fillStyle(0x233c56).fillRect(259,61,190,78);
+    frame.fillStyle(0x15273d).fillCircle(299,100,37);
+    frame.lineStyle(1,0x95764f).strokeCircle(299,100,36);
+    this.panelLayer.add(this.icon(299,100,recipeIcon(selected),5));
+    const title = this.text(340,68,name,'#ffda8b',10);
+    if (title.width > 108) title.setScale(108/title.width, 1);
+    if (base) {
+      this.text(340,84,gearTypeWord(base.id)+' / '+t('shop.tier',{n:base.tier}),'#abc9dc');
+      const stat = base.attack ? t('gear.atk',{n:base.attack}) : base.defense ? t('gear.def',{n:base.defense}) : t('slot.tool');
+      this.text(340,99,stat,'#77e3cd',11);
     }
+    this.text(340,119,t('anvil.needLevel',{level:selected.masteryRequired}),locked ? '#ff9b90' : '#bcd3df');
+    const feature = base?.weapon ? t(`shop.${base.weapon}`) : base?.slot === 'armor' ? t('shop.armor')
+      : base?.slot === 'tool' ? t('shop.tool') : t('craft.ammo');
+    this.text(354,143,feature,'#e3f0ff').setOrigin(0.5,0);
+    Object.entries(selected.materials).forEach(([id,need],i)=>{
+      const x = 262+i*95;
+      const have = inventory.materials[id] ?? 0;
+      this.panelLayer.add(this.icon(x+8,167,materialIcon(id)));
+      this.text(x+17,163,materialName(id)+' '+have+'/'+need,have>=need ? '#8ce5c4' : '#ffa69c',8);
+    });
+    const craft = this.add.rectangle(354,193,176,20,ready ? 0x24675e : 0x33374e)
+      .setStrokeStyle(1,ready ? 0x7ae5c9 : 0x907879).setInteractive({useHandCursor:true});
+    this.panelLayer.add(craft);
+    this.text(354,188,t('anvil.tabCraft')+'  /  +'+selected.xp+' XP',ready ? '#ffe5a3' : '#e2bec0').setOrigin(0.5,0);
+    craft.on('pointerdown',()=>{
+      if (s.run(s.core.craft(selected.id)).ok) sfx('craft');
+      this.drawPanel();
+    });
+  }
+
+  private icon(x: number, y: number, icon: Icon, scale = 1): Phaser.GameObjects.Image {
+    const img = this.add.image(x, y, icon.texture, icon.frame).setScale(scale);
+    if (icon.tint !== undefined) img.setTint(icon.tint);
+    return img;
   }
 
   private drawTomes(): void {
     const s = session();
     const st = s.core.state;
     const tomes = st.inventory.tomes;
-    this.text(28, 60, t('anvil.yourTomes'), '#7fd0ff');
-    if (tomes.length === 0) this.text(28, 72, t('anvil.noTomes'), '#8a9aa8');
+    this.text(28, 60, t('anvil.yourTomes'), '#7de5da');
+    if (tomes.length === 0) this.text(28, 72, t('anvil.noTomes'), '#a3b7cb');
     tomes.slice(0, 10).forEach((tome, i) => {
       const y = 72 + i * 11;
       const sel = tome.id === this.selectedTome;
@@ -541,22 +816,23 @@ export class UIScene extends Phaser.Scene {
         this.drawPanel();
       }));
     });
-    if (tomes.length > 10) this.text(28, 72 + 110, t('ui.more', { n: tomes.length - 10 }), '#8a9aa8');
+    if (tomes.length > 10) this.text(28, 72 + 110, t('ui.more', { n: tomes.length - 10 }), '#a3b7cb');
 
     const sel = tomes.find((x) => x.id === this.selectedTome);
     const rx = 240;
     if (!sel) {
-      this.text(rx, 60, t('anvil.pickTome'), '#8a9aa8');
+      this.text(rx, 60, t('anvil.pickTome'), '#a3b7cb');
       return;
     }
-    this.text(rx, 60, t('anvil.applyTo', { tome: tomeLabel(sel) }), '#7fd0ff');
+    this.text(rx, 60, t('anvil.applyTo', { tome: tomeLabel(sel) }), '#7de5da');
     const gear = st.inventory.gear.slice(0, 8);
-    if (gear.length === 0) this.text(rx, 72, t('anvil.noGear'), '#8a9aa8');
+    if (gear.length === 0) this.text(rx, 72, t('anvil.noGear'), '#a3b7cb');
     gear.forEach((g, i) => {
       const used = g.affixes.length;
       this.panelLayer.add(this.button(rx, 72 + i * 11, t('anvil.apply', { name: g.name, used, total: used + freeSlots(g) }), () => {
         const r = s.run(s.core.applyTome(g.id, sel.id));
         if (r.ok) {
+          sfx('enchant');
           s.note(t('note.applied', { tome: tomeLabel(sel), gear: g.name }));
           this.selectedTome = null;
         }
@@ -568,28 +844,14 @@ export class UIScene extends Phaser.Scene {
     if (twin) {
       this.panelLayer.add(this.button(rx, cy, t('anvil.combine', { tome: tomeLabel(sel) }), () => {
         const r = s.run(s.core.combineTomes(sel.id, twin.id));
+        if (r.ok) sfx('enchant');
         if (r.ok) s.note(t('note.combined', { tome: tomeLabel(r.value) }));
         this.selectedTome = r.ok ? r.value.id : null;
         this.drawPanel();
       }));
     } else {
-      this.text(rx, cy, t('anvil.needTwin'), '#8a9aa8');
+      this.text(rx, cy, t('anvil.needTwin'), '#a3b7cb');
     }
-  }
-
-  private drawShop(): void {
-    const s = session();
-    const st = s.core.state;
-    this.text(28, 60, t('anvil.shopCost', { cost: BALANCE.essenceTomeCost, have: st.loot.essence }), '#7fd0ff');
-    s.core.data.affixes.forEach((a, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      this.panelLayer.add(this.button(28 + col * 210, 76 + row * 12, t('anvil.buy', { name: a.name, rarity: rarityWord(a.rarity) }), () => {
-        const r = s.run(s.core.buyTome(a.id));
-        if (r.ok) s.note(t('note.bought', { tome: tomeLabel(r.value) }));
-        this.drawPanel();
-      }));
-    });
   }
 
   /** On-screen stick and buttons, only on touch screens. Hotkey boxes are tappable too. */
@@ -628,7 +890,7 @@ export class UIScene extends Phaser.Scene {
         c.on('pointerout', up);
       }
     };
-    pad(VIEW_W - 40, VIEW_H - 40, 'ATK', () => { touch.attackPressed = true; });
+    pad(VIEW_W - 40, VIEW_H - 40, 'ATK', () => { touch.attackPressed = true; touch.attackHeld = true; }, () => { touch.attackHeld = false; });
     pad(VIEW_W - 84, VIEW_H - 30, 'ROLL', () => { touch.dodgePressed = true; });
     pad(VIEW_W - 50, VIEW_H - 84, 'E', () => { touch.interactPressed = true; touch.interactHeld = true; }, () => { touch.interactHeld = false; });
     pad(VIEW_W - 94, VIEW_H - 72, 'GRD', () => { touch.guardHeld = true; }, () => { touch.guardHeld = false; });

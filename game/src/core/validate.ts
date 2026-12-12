@@ -15,14 +15,21 @@ export function validateData(d: GameData): string[] {
   checkUnique('affix', d.affixes.map((a) => a.id));
   checkUnique('gear base', d.gearBases.map((g) => g.id));
   checkUnique('recipe', d.recipes.map((r) => r.id));
-  checkUnique('catch', [...d.fish, ...d.ores].map((c) => c.id));
+  checkUnique('material', [...d.fish, ...d.ores, ...d.supplies].map((c) => c.id));
   checkUnique('monster', d.monsters.map((m) => m.id));
   checkUnique('unique skill', d.uniqueSkills.map((u) => u.id));
 
-  const materials = new Set([...d.fish, ...d.ores].map((c) => c.id));
+  const materials = new Set([...d.fish, ...d.ores, ...d.supplies].map((c) => c.id));
   const bases = new Set(d.gearBases.map((g) => g.id));
   for (const r of d.recipes) {
-    if (!bases.has(r.gearBaseId)) errors.push(`recipe ${r.id}: unknown gear base ${r.gearBaseId}`);
+    if ((r.gearBaseId === undefined) === (r.output === undefined)) {
+      errors.push(`recipe ${r.id}: needs exactly one of gearBaseId or output`);
+    }
+    if (r.gearBaseId !== undefined && !bases.has(r.gearBaseId)) errors.push(`recipe ${r.id}: unknown gear base ${r.gearBaseId}`);
+    if (r.output) {
+      if (!materials.has(r.output.material)) errors.push(`recipe ${r.id}: unknown output material ${r.output.material}`);
+      if (!(r.output.qty > 0)) errors.push(`recipe ${r.id}: output quantity must be positive`);
+    }
     for (const m of Object.keys(r.materials)) {
       if (!materials.has(m)) errors.push(`recipe ${r.id}: unknown material ${m}`);
     }

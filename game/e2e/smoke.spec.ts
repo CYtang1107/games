@@ -7,7 +7,18 @@ const inWorld = (page: Page, expr: string) =>
 
 const RUNTIME = '/src/game/runtime.ts';
 
+/**
+ * A key press held for 120 ms, like a real one. A zero-length synthetic press is now and then
+ * dropped by the game's input handling, which made this test flaky.
+ */
+async function tapKey(page: import('@playwright/test').Page, key: string): Promise<void> {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(120);
+  await page.keyboard.up(key);
+}
+
 test('first minute: move, open the System panel, enter a gate, reload back into it', async ({ page }) => {
+  const tap = (key: string) => tapKey(page, key);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -22,20 +33,20 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   // The world camera starts at 1.5x; - and = step it.
   const zoom = () => inWorld(page, 'w.cameras.main.zoom');
   await expect.poll(zoom).toBe(1.5);
-  await page.keyboard.press('Minus');
+  await tap('Minus');
   await expect.poll(zoom).toBe(1);
-  await page.keyboard.press('Equal');
-  await page.keyboard.press('Equal');
+  await tap('Equal');
+  await tap('Equal');
   await expect.poll(zoom).toBe(2);
-  await page.keyboard.press('Minus');
+  await tap('Minus');
   await expect.poll(zoom).toBe(1.5);
 
   // The controls list shows at the side; H hides and shows it.
   const keysShown = () => page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('ui').keysText.visible as boolean);
   await expect.poll(keysShown).toBe(true);
-  await page.keyboard.press('h');
+  await tap('h');
   await expect.poll(keysShown).toBe(false);
-  await page.keyboard.press('h');
+  await tap('h');
   await expect.poll(keysShown).toBe(true);
 
   // The clock shows under the minimap.
@@ -50,6 +61,13 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   await page.evaluate(() => { const u = (globalThis as any).ascentGame.scene.getScene('ui'); u.cycleLang(); u.cycleLang(); });
   await expect.poll(ui).toContain('Lv ');
   expect(await page.evaluate(() => localStorage.getItem('ascent.lang'))).toBe('en');
+
+  // N mutes (remembered in the browser) and N again unmutes.
+  const muted = () => page.evaluate(() => JSON.parse(localStorage.getItem('ascent.audio') ?? '{}').muted as boolean | undefined);
+  await tap('n');
+  await expect.poll(muted).toBe(true);
+  await tap('n');
+  await expect.poll(muted).toBe(false);
 
   // Holding Q raises the guard; letting go lowers it.
   await page.keyboard.down('q');
@@ -66,15 +84,46 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
   await page.keyboard.up('d');
   expect((await inWorld(page, 'w.player.x')) as number).toBeGreaterThan(x0 + 20);
 
-  await page.keyboard.press('Tab');
+  await tap('Tab');
   expect(await inWorld(page, 'w.uiOpen')).toBe(true);
-  await page.keyboard.press('Escape');
+  await tap('Escape');
   expect(await inWorld(page, 'w.uiOpen')).toBe(false);
 
-  await page.keyboard.press('m');
+  await tap('m');
   expect(await inWorld(page, 'w.uiOpen')).toBe(true);
-  await page.keyboard.press('Escape');
+  await tap('Escape');
   expect(await inWorld(page, 'w.uiOpen')).toBe(false);
+
+  // Craft a bow and arrows, equip the bow from the Gear tab's bag, and shoot one arrow.
+  const bow = await page.evaluate(async (url) => {
+    const rt = await import(/* @vite-ignore */ url);
+    const core = rt.session().core;
+    core.state.inventory.materials.copper = 10;
+    const made = core.craft('copper_bow');
+    core.craft('arrows');
+    return { id: made.value.id as string, index: core.state.inventory.gear.findIndex((g: { id: string }) => g.id === made.value.id) as number };
+  }, RUNTIME);
+  await tap('Tab');
+  await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('ui').showSystemTab('gear'));
+  const canvas = (await page.locator('canvas').boundingBox())!;
+  const k = canvas.width / 480; // the game is 480 x 270, scaled to fit
+  const cell = { x: 160 + (bow.index % 8) * 24 + 10, y: 52 + Math.floor(bow.index / 8) * 24 + 10 };
+  await page.mouse.click(canvas.x + cell.x * k, canvas.y + cell.y * k);
+  const equipped = () => page.evaluate(async (url) => {
+    const rt = await import(/* @vite-ignore */ url);
+    return rt.session().core.state.equipped.weapon as string | null;
+  }, RUNTIME);
+  await expect.poll(equipped).toBe(bow.id);
+  await tap('Escape');
+  expect(await inWorld(page, 'w.uiOpen')).toBe(false);
+  const arrows = () => page.evaluate(async (url) => {
+    const rt = await import(/* @vite-ignore */ url);
+    return rt.session().core.state.inventory.materials.arrow as number;
+  }, RUNTIME);
+  expect(await arrows()).toBe(20);
+  await page.waitForTimeout(600); // past the attack cooldown
+  await tap(' ');
+  await expect.poll(arrows).toBe(19);
 
   // A fresh game opens today's gates. Stand on the first one and enter it.
   const gateId = await page.evaluate(async (url) => {
@@ -117,7 +166,7 @@ test('first minute: move, open the System panel, enter a gate, reload back into 
     return rt.session().core.state.world.activeGate;
   }, RUNTIME);
   expect(gateAfter).toBeNull();
-  await page.keyboard.press('1');
+  await tap('1');
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.getScene('world').dead === false);
   expect(await inWorld(page, '[w.playerTile().x, w.playerTile().y, w.uiOpen, w.player.hp > 0]')).toEqual([14, 27, false, true]);
 

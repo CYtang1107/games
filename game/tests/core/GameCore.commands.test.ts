@@ -22,7 +22,7 @@ describe('GameCore commands', () => {
     const r = core.craft('copper_sword');
     expect(r.ok).toBe(true);
     if (!r.ok) throw new Error('unreachable');
-    expect(r.value.baseId).toBe('copper_sword');
+    expect(r.value?.baseId).toBe('copper_sword');
     expect(core.state.inventory.materials.copper).toBe(0);
     expect(core.state.inventory.gear).toHaveLength(1);
     expect(r.notices).toContainEqual({ type: 'xp', activity: 'smithing', amount: 10 });

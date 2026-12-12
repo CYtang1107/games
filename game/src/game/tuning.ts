@@ -4,9 +4,6 @@ export const VIEW_W = 480;
 export const VIEW_H = 270;
 
 export const PLAYER_SPEED = 90;        // px per second at moveSpeed 1
-export const ATTACK_COOLDOWN_MS = 450; // divided by attackSpeed
-export const ATTACK_REACH = 14;        // px from the player's centre to the swing's centre
-export const ATTACK_RADIUS = 14;       // px radius of the swing
 export const DODGE_MS = 240;
 export const DODGE_SPEED = 240;
 export const PERFECT_DODGE_MS = 160;   // a strike this soon after the roll starts is a perfect dodge

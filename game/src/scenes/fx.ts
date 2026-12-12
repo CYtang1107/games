@@ -86,6 +86,11 @@ export class Fx {
     }).setDepth(3);
   }
 
+  heal(x: number, y: number, amount: number): void {
+    this.floatText(x, y - 12, '+' + amount, '#88ffba', '9px', 850);
+    this.burst(x, y, 0x72edaf);
+  }
+
   private floatText(x: number, y: number, text: string, color: string, size: string, ms: number): void {
     const t = this.scene.add.text(x, y, text, { ...FONT, fontSize: size, color }).setOrigin(0.5).setDepth(9);
     this.scene.tweens.add({ targets: t, y: y - 16, alpha: 0, duration: ms, ease: 'Cubic.easeOut', onComplete: () => t.destroy() });

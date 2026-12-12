@@ -1,14 +1,16 @@
+import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus } from './adventure';
 import { DATA, type GameData } from '../data';
 import { AFFIX_EFFECTS, type AffixEffect } from '../data/affixes';
 import { BALANCE } from '../data/balance';
 import type { CatchDef } from '../data/catches';
+import type { WeaponKind } from '../data/gear';
 import { tagGains } from '../data/tagRules';
 import type { UniqueContext } from '../data/uniqueSkills';
 import { applyTags } from './behaviour';
 import type { ActionEvent, TrackedEvent } from './events';
 import { generateDungeon, type Dungeon } from './gates/dungeon';
 import { rollDailyGates } from './gates/spawner';
-import { applyTomeToGear, canBuyTome, combineTomePair, salvageValue } from './items/anvil';
+import { equipmentPrice, PRAYER_COST, PRAYER_ODDS, applyTomeToGear, canBuyTome, combineTomePair, salvageValue } from './items/anvil';
 import { makeGear, rollGear, rollGearAffixes } from './items/gear';
 import { checkRecipe, consumeMaterials } from './items/smithing';
 import { rollCatch } from './loot/catch';
@@ -17,13 +19,13 @@ import { pickAffixForRarity, rollTomeRarity } from './loot/tomes';
 import { fail, ok, type Notice, type Result } from './notices';
 import { canAttemptTrial, grantXp, promote, spendStatPoint } from './progression';
 import { Rng } from './rng';
-import { generateSkill } from './skills/generator';
+import { generateSkill, skillName } from './skills/generator';
 import { levelForUses } from './skills/stats';
 import { trackUnique } from './skills/unique';
 import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from './state';
 import { assertValidData } from './validate';
 import {
-  rankIndex,
+  FLOOR_COUNT, rarityIndex, rankIndex,
   STATS, type ActivityId, type GameState, type Gear, type GearSlot, type Inventory,
   type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
@@ -89,6 +91,7 @@ export class GameCore {
       case 'GateFailed': notices.push(...this.onGateFailed()); break;
       default: break;
     }
+    this.countJob(e);
     notices.push(...this.track(e, ctx));
     this.sync();
     return notices;
@@ -125,7 +128,10 @@ export class GameCore {
   dungeonFor(gateId: string): Result<Dungeon> {
     const gate = this.s.world.gates.find((g) => g.id === gateId);
     if (!gate) return fail(`Unknown gate ${gateId}.`);
-    return ok(generateDungeon(gate.seed, gate.rank, this.data.monsters));
+    const active = this.s.world.activeGate;
+    const floor = active?.gateId === gateId ? active.floor ?? 1 : 1;
+    const seed = floor === 1 ? gate.seed : (gate.seed + Math.imul(floor-1,0x9e3779b9)) >>> 0;
+    return ok(generateDungeon(seed, gate.rank, this.data.monsters));
   }
 
   /** PER + the activity's mastery level + gear Luck bonuses. */
@@ -135,6 +141,7 @@ export class GameCore {
     let luck = p.stats.per + p.masteries[activity].level + b.luck + b.allStats;
     if (activity === 'fishing') luck += b.fishingLuck;
     if (activity === 'mining') luck += b.miningLuck;
+    if (activity==='mining' || activity==='fishing') luck+=bonus(this.equippedItem('tool'));
     return luck;
   }
 
@@ -157,6 +164,51 @@ export class GameCore {
     return spendStatPoint(this.s.player, stat);
   }
 
+  // A separate seed keeps opening the panel and loading a save from rerolling loot.
+  skillOffers(): Skill[] {
+    const { player, skills } = this.s;
+    if (!player.pendingSkills) return [];
+    const rng = new Rng(player.level - player.pendingSkills + 1);
+    const pool: Skill[] = [];
+    for (const action of ['Strike','Dash','Burst','Aura','Trap'] as const) {
+      const variants: Skill[] = [];
+      for (const element of ['Stone','Frost','Tide','Shadow'] as const) {
+        const primary = action === 'Aura' || action === 'Trap' ? 'Lingering'
+          : action === 'Strike' ? 'Quick' : action === 'Burst' ? 'Chain' : 'Piercing';
+        const modifier = ([primary, 'Quick', 'Chain', 'Piercing'] as const).find(m =>
+          !skills.some(sk => sk.name === skillName({action, element, modifier:m}) && sk.level >= BALANCE.maxSkillLevel));
+        if (!modifier) continue;
+        const name = skillName({action, element, modifier});
+        const owned = skills.find(sk => sk.name === name);
+        if (owned) {
+          if (owned.level < BALANCE.maxSkillLevel) {
+            const uses = owned.uses + BALANCE.skillUsesPerLevel;
+            variants.push({...owned, uses, level: levelForUses(uses)});
+          }
+        } else variants.push({id:'', source:'generated', action, element, modifier, name, level:1, uses:0});
+      }
+      const upgrades = variants.filter(v => v.id);
+      if (variants.length) pool.push(rng.pick(upgrades.length ? upgrades : variants));
+    }
+    const offers: Skill[] = [];
+    while (pool.length && offers.length < 3) offers.push(pool.splice(rng.int(0,pool.length-1),1)[0]!);
+    return offers;
+  }
+
+  chooseSkill(index: number): Result {
+    const offer = this.skillOffers()[index];
+    if (!offer) return fail('Unknown skill.');
+    const owned = this.s.skills.find(sk => sk.id === offer.id);
+    this.s.player.pendingSkills = (this.s.player.pendingSkills ?? 1) - 1;
+    if (owned) {
+      owned.uses = offer.uses;
+      owned.level = offer.level;
+      return ok(undefined, [{type:'skillLevelUp', skill:{...owned}}]);
+    }
+    const {name, action, element, modifier, source} = offer;
+    return ok(undefined, [this.addSkill({name, action, element, modifier, source})]);
+  }
+
   setHotkey(slot: number, skillId: string | null): Result {
     const keys = this.s.hotkeys;
     if (!Number.isInteger(slot) || slot < 0 || slot >= keys.length) {
@@ -171,10 +223,84 @@ export class GameCore {
     return ok(undefined);
   }
 
+  jobProgress(i:number):number {
+    return this.s.jobs?.day === this.s.world.day ? this.s.jobs.counts[i] ?? 0 : 0;
+  }
+
+  private countJob(e:ActionEvent):void {
+    const i = JOBS.findIndex(job=>job.event===e.type);
+    if (i<0) return;
+    const count = this.jobProgress(i);
+    if (count<0 || count>=JOBS[i]!.target) return;
+    if (this.s.jobs?.day !== this.s.world.day) this.s.jobs={day:this.s.world.day,counts:JOBS.map(()=>0)};
+    this.s.jobs.counts[i]=count+1;
+  }
+
+  claimJob(i:number):boolean {
+    const job=JOBS[i];
+    if (!job || this.s.world.activeGate || this.jobProgress(i)!==job.target) return false;
+    this.s.jobs!.counts[i]=-1;
+    this.s.loot.essence+=job.reward;
+    return true;
+  }
+
+  trade(i:number):boolean {
+    const offer=OFFERS[i];
+    if (!offer || this.s.world.activeGate) return false;
+    const {id,qty,price}=offer;
+    const bag=this.s.inventory.materials;
+    const total=(bag[id] ?? 0)+(price<0 ? qty : -qty);
+    if (total<0 || this.s.loot.essence+price<0) return false;
+    bag[id]=total;
+    this.s.loot.essence+=price;
+    return true;
+  }
+
+  enhance(id:string):boolean {
+    const g=this.s.inventory.gear.find(g=>g.id===id);
+    if (!g || this.s.world.activeGate || upgradeCost(g)>MAX_PLUS || this.s.loot.essence<upgradeCost(g)) return false;
+    this.s.loot.essence-=upgradeCost(g);
+    g.plus=(g.plus ?? 0)+1;
+    return true;
+  }
+
+  dismantle(id:string):boolean {
+    const bag=this.s.inventory.gear;
+    const index=bag.findIndex(g=>g.id===id);
+    if (index<0 || this.s.world.activeGate || Object.values(this.s.equipped).includes(id)) return false;
+    this.s.loot.essence+=salvageGear(bag[index]!);
+    bag.splice(index,1);
+    return true;
+  }
+
+  equippedItem(slot:GearSlot):Gear|undefined {
+    const id=this.s.equipped[slot];
+    return id ? this.s.inventory.gear.find(g=>g.id===id) : undefined;
+  }
+
   equip(gearId: string): Result {
     const gear = this.s.inventory.gear.find((g) => g.id === gearId);
     if (!gear) return fail('That gear is not in your inventory.');
     this.s.equipped[gear.slot] = gear.id;
+    return ok(undefined);
+  }
+
+  unequip(slot: GearSlot): Result {
+    if (!this.s.equipped[slot]) return fail('Nothing is equipped there.');
+    this.s.equipped[slot] = null;
+    return ok(undefined);
+  }
+
+  /** How the equipped weapon attacks, or null for bare hands. */
+  equippedWeaponKind(): WeaponKind | null {
+    return this.equippedBase('weapon')?.weapon ?? null;
+  }
+
+  /** Uses one arrow for a bow shot. */
+  spendArrow(): Result {
+    const m = this.s.inventory.materials;
+    if (!((m.arrow ?? 0) > 0)) return fail('No arrows: make some at the anvil.');
+    m.arrow = (m.arrow ?? 0) - 1;
     return ok(undefined);
   }
 
@@ -186,20 +312,31 @@ export class GameCore {
     return ok(undefined);
   }
 
-  craft(recipeId: string): Result<Gear> {
+  /** Makes a recipe's gear (returned) or its material stack (returns null). */
+  craft(recipeId: string): Result<Gear | null> {
     const recipe = this.data.recipes.find((r) => r.id === recipeId);
     if (!recipe) return fail(`Unknown recipe ${recipeId}.`);
     const check = checkRecipe(recipe, this.s.inventory.materials, this.s.player.masteries.smithing.level);
     if (!check.ok) return fail(check.reason);
 
     consumeMaterials(this.s.inventory.materials, recipe);
-    const base = this.data.gearBases.find((b) => b.id === recipe.gearBaseId)!;
-    const rarity = rollRarity(this.rng, this.luck('smithing'));
-    const gear = makeGear(newId(this.s, 'g'), base, rarity, rollGearAffixes(base, rarity, this.data.affixes, this.rng));
-    this.s.inventory.gear.push(gear);
+    let gear: Gear | null = null;
+    let made: Notice;
+    if (recipe.output) {
+      const { material, qty } = recipe.output;
+      const m = this.s.inventory.materials;
+      m[material] = (m[material] ?? 0) + qty;
+      made = { type: 'materialGained', materialId: material, qty, pending: false };
+    } else {
+      const base = this.data.gearBases.find((b) => b.id === recipe.gearBaseId)!;
+      const rarity = rollRarity(this.rng, this.luck('smithing'));
+      gear = makeGear(newId(this.s, 'g'), base, rarity, rollGearAffixes(base, rarity, this.data.affixes, this.rng));
+      this.s.inventory.gear.push(gear);
+      made = { type: 'gearGained', gear: copyGear(gear), pending: false };
+    }
 
     const notices: Notice[] = [
-      { type: 'gearGained', gear: copyGear(gear), pending: false },
+      made,
       ...grantXp(this.s.player, 'smithing', recipe.xp),
       ...this.track({ type: 'Crafted', recipeId }, this.ctx()),
     ];
@@ -248,6 +385,63 @@ export class GameCore {
     return ok(value);
   }
 
+  /** Floor one retains the original gate seed for old saves. */
+  descend(): Result {
+    const active = this.s.world.activeGate;
+    if (!active?.bossKilled || (active.floor ?? 1) >= FLOOR_COUNT) return fail('No descent available.');
+    active.floor = (active.floor ?? 1) + 1;
+    active.bossKilled = false;
+    active.opened = [];
+    return ok(undefined);
+  }
+
+  openChest(kind: 'cache' | 'vault'): Result {
+    const active = this.s.world.activeGate;
+    if (!active || active.opened?.includes(kind)) return fail('Chest unavailable.');
+    if (kind === 'vault' && !active.bossKilled) return fail('The gate boss is still alive.');
+    const floor = active.floor ?? 1;
+    const luck = this.luck('combat') + 5 * floor;
+    const notices: Notice[] = [];
+    if (kind === 'vault') {
+      const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool'));
+      const rolled = rollRarity(this.rng, luck);
+      const minimum = floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
+      const rarity = rarityIndex(rolled) < rarityIndex(minimum) ? minimum : rolled;
+      notices.push(this.gainGear(makeGear(newId(this.s,'g'),base,rarity,rollGearAffixes(base,rarity,this.data.affixes,this.rng))));
+    } else {
+      notices.push(this.gainMaterial(this.rng.pick(['copper','iron','silver']),this.rng.int(2,4)+floor));
+      if (this.rng.chance(0.5)) notices.push(this.gainTome(luck,1));
+    }
+    (active.opened ??= []).push(kind);
+    this.sync();
+    return ok(undefined,notices);
+  }
+
+  buyEquipment(baseId: string): Result<Gear> {
+    const base = this.data.gearBases.find((b) => b.id === baseId);
+    if (!base) return fail('That gear is not in your inventory.');
+    const cost = equipmentPrice(base.tier);
+    if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
+    this.s.loot.essence -= cost;
+    const gear = makeGear(newId(this.s, 'g'), base, 'common', []);
+    this.s.inventory.gear.push(gear);
+    return ok(gear, [{ type: 'gearGained', gear: copyGear(gear), pending: false }]);
+  }
+
+  pray(): Result<Gear> {
+    const cost = this.s.loot.prayed ? PRAYER_COST : 0;
+    if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
+    const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool'));
+    const rarity = this.rng.weighted(PRAYER_ODDS);
+    const rolls = rollGearAffixes(base, rarity, this.data.affixes, this.rng);
+    const gear = makeGear(newId(this.s, 'g'), base, rarity, rolls);
+    this.s.loot.essence -= cost;
+    this.s.loot.prayed = true;
+    this.s.inventory.gear.push(gear);
+    this.sync();
+    return ok(gear, [{ type: 'gearGained', gear: copyGear(gear), pending: false }]);
+  }
+
   buyTome(affixId: string): Result<Tome> {
     const check = canBuyTome(this.s.loot.essence, affixId, this.data.affixes);
     if (!check.ok) return fail(check.reason);
@@ -261,19 +455,15 @@ export class GameCore {
   derivedStats(): DerivedStats {
     const p = this.s.player.stats;
     const b = this.gearBonuses();
-    const equippedBase = (slot: GearSlot) => {
-      const id = this.s.equipped[slot];
-      const gear = id ? this.s.inventory.gear.find((g) => g.id === id) : undefined;
-      return gear ? this.data.gearBases.find((x) => x.id === gear.baseId) : undefined;
-    };
+    const equippedBase = (slot: GearSlot) => this.equippedBase(slot);
     const str = p.str + b.allStats;
     const agi = p.agi + b.allStats;
     const vit = p.vit + b.allStats;
     const per = p.per + b.allStats;
     return {
       maxHp: 100 + vit * 10 + b.maxHp,
-      attack: 10 + str * 2 + (equippedBase('weapon')?.attack ?? 0),
-      defense: (equippedBase('armor')?.defense ?? 0) + b.defense,
+      attack: 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0),
+      defense: bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense,
       attackSpeed: 1 + b.attackSpeed,
       moveSpeed: 1 + agi * 0.01 + b.moveSpeed,
       critChance: 0.05 + per * 0.005 + b.critChance,
@@ -285,6 +475,12 @@ export class GameCore {
   }
 
   // ---- internals ----
+
+  private equippedBase(slot: GearSlot) {
+    const id = this.s.equipped[slot];
+    const gear = id ? this.s.inventory.gear.find((g) => g.id === id) : undefined;
+    return gear ? this.data.gearBases.find((x) => x.id === gear.baseId) : undefined;
+  }
 
   private sync(): void {
     this.s.rngState = this.rng.state;

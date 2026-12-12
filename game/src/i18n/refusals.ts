@@ -1,3 +1,4 @@
+import { materialName } from '../data';
 import type { MsgKey } from './en';
 import { getLang, hasKey, t, type Lang } from './index';
 
@@ -6,6 +7,8 @@ import { getLang, hasKey, t, type Lang } from './index';
  * become the key's {placeholders}. Anchored with ^ and $, so a pattern only matches its own message.
  */
 export const REFUSALS: readonly (readonly [RegExp, MsgKey])[] = [
+  [/^Chest unavailable\.$/, 'depth.empty'],
+  [/^No descent available\.$/, 'depth.stop'],
   [/^No stat points to spend\.$/, 'refuse.noPoints'],
   [/^Only two identical tomes \(same affix and tier\) can be combined\.$/, 'refuse.combineSame'],
   [/^Pick two different tomes\.$/, 'refuse.pickTwo'],
@@ -34,6 +37,8 @@ export const REFUSALS: readonly (readonly [RegExp, MsgKey])[] = [
   [/^Already inside a gate\.$/, 'refuse.inGate'],
   [/^The gate boss is still alive\.$/, 'refuse.bossAlive'],
   [/^Not inside a gate\.$/, 'refuse.notInGate'],
+  [/^No arrows: make some at the anvil\.$/, 'refuse.noArrows'],
+  [/^Nothing is equipped there\.$/, 'refuse.nothingEquipped'],
   // Save loading (written by the core outside fail())
   [/^Save version (?<v>.+?) is newer than this game \((?<target>.+?)\)\.$/, 'refuse.saveNewerVersion'],
   [/^No migration from save version (?<v>.+?)\.$/, 'refuse.saveNoMigration'],
@@ -53,6 +58,8 @@ export function translateRefusal(message: string, lang: Lang = getLang()): strin
     const params: Record<string, string> = { ...m.groups };
     // A gear slot is a game word, so it follows the language; names stay as written.
     if (params.slot !== undefined && hasKey(`slot.${params.slot}`)) params.slot = t(`slot.${params.slot}` as MsgKey, {}, lang);
+    // A material is named, not shown by its code ("Copper Ore", not "copper").
+    if (params.item !== undefined) params.item = materialName(params.item);
     return t(key, params, lang);
   }
   return message;

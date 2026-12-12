@@ -1,4 +1,6 @@
+import { dressMine } from './stone';
 import Phaser from 'phaser';
+import { sfx } from '../audio/player';
 import type { Gate } from '../core/types';
 import { Monster } from '../entities/Monster';
 import { dayFraction, nightDarkness } from '../game/daylight';
@@ -15,12 +17,18 @@ import { ArenaScene } from './ArenaScene';
 import type { InputSnapshot } from './controls';
 import type { Light } from './lighting';
 
+const DRAW_TILE = { x: 2, y: 27 };
+const DRAW_X = (DRAW_TILE.x+0.5)*TILE;
+const DRAW_Y = (DRAW_TILE.y+0.5)*TILE;
+
 type GateOutcome = 'GateLeft' | 'GateCleared' | 'GateFailed';
 
 export class WorldScene extends ArenaScene {
   map!: WorldMap;
   private fishing = new Fishing();
   private mining = new Mining();
+  /** The last quarter of the mining bar that made a tick sound. */
+  private mineQuarter = 0;
   private ores = new OreField();
   private bobber?: Phaser.GameObjects.Image;
   private mineBar!: Phaser.GameObjects.Graphics;
@@ -35,6 +43,134 @@ export class WorldScene extends ArenaScene {
     super('world');
   }
 
+  private signs:{ x:number;y:number;kind:'merchant'|'board';label:Phaser.GameObjects.Text }[]=[];
+  private createTown():void {
+    this.signs=[];
+    for(const [kind,x] of [['board',88],['merchant',184]] as const){
+      const y=456;
+      const g=this.add.graphics().setPosition(x,y).setDepth(3);
+      const rect=(a:number,b:number,w:number,h:number,c:number)=>g.fillStyle(c).fillRect(a,b,w,h);
+      rect(-14,3,28,4,0x325454);
+      for(const dx of [-10,7])rect(dx,-16,3,21,0x643c37);
+      if(kind==='board'){
+        rect(-15,-20,30,19,0x442638);
+        rect(-13,-18,26,15,0xac6947);
+        rect(-16,-22,32,3,0x793748);
+        rect(-14,-23,28,1,0xffc469);
+        for(const i of [-11,-3,5]){
+          rect(i,-16,7,11,0xffdf9b);
+          rect(i+2,-16,2,2,0xc94b44);
+          rect(i+1,-12,5,1,0xa6714b);
+          rect(i+1,-10,3,1,0xa6714b);
+        }
+      }else{
+        rect(-14,-21,28,19,0x41293a);
+        this.add.image(x,y-9,'dungeon',88).setDepth(3.1);
+        for(let i=0;i<7;i++){
+          rect(i*5-17,-23,5,6,i%2?0xffdc8f:0x269789);
+          rect(i*5-17,-17,4,2,i%2?0xe39450:0x166962);
+        }
+        rect(-16,-3,32,8,0x673843);
+        rect(-17,-4,34,2,0xffbd62);
+        rect(-13,0,26,3,0xc77f4c);
+        this.add.image(x+10,y-5,'icon_copper').setScale(0.65).setDepth(3.2);
+      }
+      const label=this.add.text(x,y-25,tr(`v.${kind}`),{fontFamily:'monospace',fontSize:'8px',color:'#ffe394',backgroundColor:'#251c33',padding:{x:2,y:1}}).setOrigin(0.5,1).setDepth(4);
+      this.signs.push({x,y,kind,label});
+      const block=this.add.zone(x,y,25,9);
+      this.physics.add.existing(block,true);
+      this.physics.add.collider(this.player,block);
+    }
+  }
+
+  private drawLabel!: Phaser.GameObjects.Text;
+
+  private drawLuckyStand(): void {
+    const g = this.add.graphics().setPosition(DRAW_X,DRAW_Y).setDepth(3);
+    const rect = (x: number,y: number,w: number,h: number,c: number) => g.fillStyle(c).fillRect(x,y,w,h);
+    g.fillStyle(0x183846,0.45).fillEllipse(0,6,38,8);
+    rect(-15,-23,30,31,0x342039);
+    rect(-13,-20,26,20,0x272448);
+    rect(-12,0,24,7,0x673d82);
+    for (const x of [-14,11]) {
+      rect(x,-20,3,27,0x945038);
+      rect(x,-17,1,20,0xe6a556);
+      rect(x-1,-6,5,2,0xffd378);
+    }
+    for (let i=0;i<4;i++) {
+      const width = 10+i*3;
+      rect(-width,-31+i*3,width*2,4,0x342039);
+      rect(1-width,-30+i*3,width*2-2,2,i%2 ? 0x9255b6 : 0xba74cf);
+    }
+    rect(-19,-20,38,2,0xffd583);
+    rect(-17,-2,34,2,0xffd583);
+    rect(-16,6,32,2,0x512941);
+    for (const x of [-17,14]) {
+      rect(x,-18,3,4,0x622d41);
+      rect(x-1,-15,5,6,0xee6849);
+      rect(x,-14,3,4,0xffea93);
+      rect(x+1,-9,1,3,0xffc05a);
+    }
+    const gem = this.add.graphics().setPosition(DRAW_X,DRAW_Y-10).setDepth(3.1);
+    for (let i=-6;i<=6;i++) {
+      const width=6-Math.abs(i);
+      gem.fillStyle(0xffd066).fillRect(-width,i,width*2+1,1);
+      if (width>1) gem.fillStyle(i<0 ? 0xfff8ce : 0xff9441).fillRect(1-width,i,width*2-1,1);
+    }
+    this.tweens.add({targets:gem,y:DRAW_Y-13,duration:850,yoyo:true,repeat:-1,ease:'Sine.inOut'});
+    const label = this.add.text(DRAW_X,DRAW_Y-33,tr('shop.pray'),{
+      fontFamily:'monospace',fontSize:'8px',color:'#ffe594',backgroundColor:'#30203e',padding:{x:2,y:1},
+    }).setOrigin(0.5,1).setDepth(4);
+    this.drawLabel = label;
+    const block = this.add.zone(DRAW_X,DRAW_Y+2,30,11);
+    this.physics.add.existing(block,true);
+    this.physics.add.collider(this.player,block);
+  }
+
+  private decorateForge(): void {
+    // Follow the shop footprint in the home map. All decoration sits below actors.
+    const g = this.add.graphics().setDepth(0.6);
+    const box = (x: number, y: number, w: number, h: number, color: number) => g.fillStyle(color).fillRect(x, y, w, h);
+    const top = HOME_MAP.findIndex(row => row.includes('H'));
+    const left = HOME_MAP[top]!.indexOf('H') * TILE;
+    const right = HOME_MAP[top]!.lastIndexOf('H') * TILE;
+    const front = HOME_MAP.findIndex(row => row.includes('H_H')) * TILE;
+    const door = HOME_MAP[front / TILE]!.indexOf('H_H') * TILE + TILE;
+    const back = top * TILE;
+    // Forge hearth, ingots and a woven carpet leading to the street.
+    box(door - 8, back + 17, 32, 14, 0x48293a);
+    box(door - 6, back + 19, 28, 10, 0x955151);
+    box(door - 2, back + 20, 20, 8, 0x301f32);
+    for (let i = 0; i < 8; i++) {
+      const h = 2 + (i * 5 + i * i) % 7;
+      box(door + i * 2, back + 28 - h, 2, h, 0xe6512e);
+      box(door + i * 2, back + 27, 2, 2, 0xffce62);
+    }
+    this.add.image(door + 8,back + 26,'light').setTint(0xff872d).setAlpha(0.42).setDepth(0.8).setBlendMode(Phaser.BlendModes.ADD);
+    box(door - 6,front - 49,28,48,0x672e41);
+    box(door - 5,front - 48,26,46,0xa84143);
+    for (const x of [door - 3, door + 18]) box(x,front - 47,1,44,0xf5b960);
+    for (const y of [front - 40,front - 25,front - 10]) {
+      for (let j=-4;j<=4;j++) box(door+8+j,y+Math.abs(j)-2,1,2,0xffc365);
+    }
+    for (const x of [left+7, right+7]) {
+      for (let y=back+16;y<front;y+=32) {
+        box(x-3,y,8,11,0x482635);
+        box(x-2,y+2,6,6,0xff963a);
+        box(x,y+2,2,6,0xffefa3);
+        box(x,y+10,2,3,0xc74036);
+      }
+    }
+    for (const x of [door-9, door+17]) {
+      box(x-1,front-2,10,19,0x492837);
+      box(x+1,front,6,15,0x256775);
+      box(x+2,front+3,4,5,0xffcf66);
+      box(x+3,front+2,2,7,0xffcf66);
+      box(x,front+14,8,1,0xffcf66);
+    }
+    for (let i=0;i<6;i++) box(door+2+(i%2)*7,front+15+i*2,6,2,0xc5ad80);
+  }
+
   create(): void {
     this.map = parseMap(HOME_MAP);
     this.fishing = new Fishing();
@@ -46,6 +182,10 @@ export class WorldScene extends ArenaScene {
     this.gateMotes = new Map();
     this.gateKey = '';
     this.setupArena(this.map, this.map.playerSpawn);
+    this.decorateForge();
+    dressMine(this);
+    this.drawLuckyStand();
+    this.createTown();
     let phase = 0;
     this.time.addEvent({ delay: 450, loop: true, callback: () => animateWater(this, (phase = (phase + 1) % 3)) });
     this.map.monsterSpawns.forEach((sp, i) => this.spawnMonster(sp, i % 2 === 0 ? 'slime' : 'wolf'));
@@ -100,6 +240,7 @@ export class WorldScene extends ArenaScene {
     this.bobber?.destroy();
     this.bobber = undefined;
     this.mining.release();
+    this.mineQuarter = 0;
   }
 
   /** Back from a gate: rest to full HP. After falling in it, the death screen opens here. */
@@ -117,14 +258,39 @@ export class WorldScene extends ArenaScene {
     }
     this.stopActivities();
     this.player.setVelocity(0, 0);
+    sfx('portal');
     s.save();
     this.scene.launch('dungeon', { gateId });
     this.scene.sleep();
   }
 
+  private healingMs = 0;
+
+  private healAtSpawn(delta: number): void {
+    const core = session().core;
+    const {x, y, hp} = this.player;
+    const near = (p: {x:number; y:number}) =>
+      Math.hypot(x - (p.x + 0.5)*TILE, y - (p.y + 0.5)*TILE) <= 3*TILE;
+    const active = near(this.map.playerSpawn) ||
+      HOME_SHRINES.some(sh => core.state.world.shrines.includes(sh.id) && near(sh));
+    const max = core.derivedStats().maxHp;
+    if (!active || hp <= 0 || hp >= max) {
+      this.healingMs = 0;
+      return;
+    }
+    this.healingMs += delta;
+    if (this.healingMs < 1000) return;
+    this.healingMs %= 1000;
+    const amount = Math.min(max - hp, Math.ceil(max / 10));
+    this.player.hp += amount;
+    this.fx.heal(x,y,amount);
+  }
+
   protected interact(input: InputSnapshot, delta: number, now: number): void {
     const s = session();
+    this.healAtSpawn(delta);
     this.mineBar.clear();
+    if (this.mining.progress === 0) this.mineQuarter = 0;
     this.refreshOres(now);
     this.refreshGates();
     this.refreshShrines();
@@ -139,10 +305,15 @@ export class WorldScene extends ArenaScene {
       const out = input.interact ? this.fishing.reel(now) : this.fishing.update(now);
       if (out.kind === 'bite' && this.bobber) {
         this.bobber.setY(this.bobber.y + 2);
+        sfx('bite');
         this.fx.splash(this.bobber.x, this.bobber.y, 4);
       }
-      if (out.kind === 'caught') s.send({ type: 'FishCaught', waitMs: out.waitMs });
+      if (out.kind === 'caught') {
+        s.send({ type: 'FishCaught', waitMs: out.waitMs });
+        sfx('catch');
+      }
       if (out.kind === 'missed') {
+        sfx('escape');
         s.send({ type: 'BiteMissed' });
         s.note(tr('note.gotAway'));
       }
@@ -153,6 +324,21 @@ export class WorldScene extends ArenaScene {
     }
 
     if (this.uiOpen) return;
+    for(const sign of this.signs){
+      const title=tr(`v.${sign.kind}`);
+      if(sign.label.text!==title)sign.label.setText(title);
+      if(Phaser.Math.Distance.Between(this.player.x,this.player.y,sign.x,sign.y)<=24 && this.player.y>448){
+        this.prompt='E  '+title;
+        if(input.interact)this.game.events.emit('openTown',sign.kind);
+        return;
+      }
+    }
+    if (this.drawLabel.text !== tr('shop.pray')) this.drawLabel.setText(tr('shop.pray'));
+    if (Phaser.Math.Distance.Between(this.player.x,this.player.y,DRAW_X,DRAW_Y) <= 26 && this.player.x < 4*TILE) {
+      this.prompt = tr('prompt.draw');
+      if (input.interact) this.game.events.emit('openDraw');
+      return;
+    }
     const shrine = this.nearbyShrine();
     if (shrine && !s.core.state.world.shrines.includes(shrine.id)) {
       this.prompt = tr('prompt.attune', { name: shrineName(shrine.id, shrine.name) });
@@ -172,6 +358,7 @@ export class WorldScene extends ArenaScene {
       this.prompt = tr('prompt.fish');
       if (input.interact) {
         this.fishing.cast(now);
+        sfx('fishCast');
         this.bobber = this.add.image((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, 'bobber').setDepth(3);
       }
     } else if (kind === 'ore') {
@@ -188,12 +375,17 @@ export class WorldScene extends ArenaScene {
           s.send({ type: 'OreMined' });
           this.ores.deplete(node.id, now);
           this.fx.chips((t.x + 0.5) * TILE, (t.y + 0.5) * TILE);
+          sfx('oreBreak');
         }
         const p = this.mining.progress;
+        const quarter = Math.floor(p * 4);
+        if (quarter > this.mineQuarter) sfx('mineTick');
+        this.mineQuarter = quarter;
         this.mineBar.fillStyle(0x000000, 0.6).fillRect(t.x * TILE, t.y * TILE - 5, TILE, 3);
         this.mineBar.fillStyle(0xd08a3c).fillRect(t.x * TILE, t.y * TILE - 5, TILE * p, 3);
       } else {
         this.mining.release();
+        this.mineQuarter = 0;
       }
     } else if (kind === 'anvil') {
       this.prompt = tr('prompt.anvil');
@@ -217,6 +409,7 @@ export class WorldScene extends ArenaScene {
   private attune(sh: Shrine): void {
     const s = session();
     if (!s.run(s.core.attuneShrine(sh.id)).ok) return;
+    sfx('attune');
     s.note(tr('note.attuned', { name: shrineName(sh.id, sh.name) }));
     s.save();
     this.fx.burst((sh.x + 0.5) * TILE, sh.y * TILE + 4, 0x7fe8ff);
@@ -254,7 +447,7 @@ export class WorldScene extends ArenaScene {
 
   protected mapMarkers(): MapMarker[] {
     const s = session();
-    const out: MapMarker[] = [{ x: this.map.anvil.x, y: this.map.anvil.y, kind: 'anvil' }];
+    const out: MapMarker[] = [{ x: this.map.anvil.x, y: this.map.anvil.y, kind: 'anvil' }, { ...DRAW_TILE, kind: 'draw' }];
     for (const o of this.map.oreNodes) out.push({ x: o.x, y: o.y, kind: this.ores.available(o.id, s.time) ? 'ore' : 'spent' });
     for (const g of s.core.state.world.gates) {
       const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
@@ -282,7 +475,7 @@ export class WorldScene extends ArenaScene {
     const attuned = session().core.state.world.shrines;
     const shrines = HOME_SHRINES.filter((sh) => attuned.includes(sh.id))
       .map((sh) => ({ x: (sh.x + 0.5) * TILE, y: sh.y * TILE + 8, radius: 36 }));
-    return [...super.lightSources(), ...gates, ...shrines];
+    return [...super.lightSources(), ...gates, ...shrines, { x: DRAW_X, y: DRAW_Y-10, radius: 43 }];
   }
 
   /** Draw a portal for each open gate; redraw when the list of gates changes. */

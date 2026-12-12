@@ -28,6 +28,7 @@ export type SkillModifier = 'Chain' | 'Lingering' | 'Piercing' | 'Quick';
 export interface AffixRoll { affixId: string; tier: TomeTier }
 
 export interface Gear {
+  plus?: number;
   id: string;
   baseId: string;
   name: string;
@@ -55,6 +56,7 @@ export interface PlayerState {
   level: number;
   xp: number;
   statPoints: number;
+  pendingSkills?: number;
   stats: Record<StatId, number>;
   rank: Rank;
   masteries: Record<ActivityId, Mastery>;
@@ -86,9 +88,11 @@ export interface Gate {
   trial: boolean;
 }
 
-export interface ActiveGate { gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
+export const FLOOR_COUNT = 5;
+export interface ActiveGate { floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
 export interface GameState {
+  jobs?: { day:number; counts:number[] };
   version: number;
   rngState: number;
   nextId: number;
@@ -99,7 +103,7 @@ export interface GameState {
   hotkeys: (string | null)[];
   inventory: Inventory;
   equipped: Record<GearSlot, string | null>;
-  loot: { pity: number; essence: number };
+  loot: { pity: number; essence: number; prayed?: boolean };
   world: {
     day: number;
     gates: Gate[];

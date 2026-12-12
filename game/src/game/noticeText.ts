@@ -1,14 +1,12 @@
 import type { Notice } from '../core/notices';
 import { BALANCE } from '../data/balance';
-import { DATA } from '../data';
+import { DATA, materialName } from '../data';
 import { hasKey, t, type MsgKey } from '../i18n';
 import { translateRefusal } from '../i18n/refusals';
 
 const ROMAN = ['', 'I', 'II', 'III'];
 
-export function materialName(id: string): string {
-  return [...DATA.fish, ...DATA.ores].find((c) => c.id === id)?.name ?? id;
-}
+export { materialName };
 
 /** "Keen II" for a tome or an affix roll. */
 export function tomeLabel(t: { affixId: string; tier: number }): string {
@@ -17,6 +15,33 @@ export function tomeLabel(t: { affixId: string; tier: number }): string {
 
 export function affixName(id: string): string {
   return DATA.affixes.find((a) => a.id === id)?.name ?? id;
+}
+
+/** Effects stored as fractions, shown as percentages. */
+const PERCENT_EFFECTS = new Set(['critChance', 'attackSpeed', 'slowOnHit', 'moveSpeed', 'lifesteal']);
+
+/** What an affix does at a tier, in the current language: "crit +6%". */
+export function affixEffectText(affixId: string, tier: number): string {
+  const def = DATA.affixes.find((a) => a.id === affixId);
+  if (!def) return '';
+  const raw = def.perTier * tier;
+  const v = PERCENT_EFFECTS.has(def.effect) ? Math.round(raw * 100) : Math.round(raw * 100) / 100;
+  return t(`fx.${def.effect}` as MsgKey, { v });
+}
+
+/** Where a material comes from, in the current language. */
+export function materialSource(id: string): string {
+  if (DATA.ores.some((o) => o.id === id)) return t('mat.fromMining');
+  if (DATA.fish.some((f) => f.id === id)) return t('mat.fromFishing');
+  if (DATA.supplies.some((x) => x.id === id)) return t('mat.fromAnvil');
+  return '';
+}
+
+/** A weapon kind ("sword") or gear slot ("armor") in the current language. */
+export function gearTypeWord(baseId: string): string {
+  const base = DATA.gearBases.find((b) => b.id === baseId);
+  if (!base) return '';
+  return base.weapon ? t(`weapon.${base.weapon}` as MsgKey) : t(`slot.${base.slot}` as MsgKey);
 }
 
 /** A rarity word in the current language. */

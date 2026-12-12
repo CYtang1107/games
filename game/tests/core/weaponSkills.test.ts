@@ -65,4 +65,23 @@ describe('weapon tags and signature skills', () => {
     expect(tallyKey({ type: 'WeaponHit', weapon: 'bow' })).toBe('hits.bow');
     expect(tallyKey({ type: 'GateLeft' })).toBeNull();
   });
+
+  it('names weapon skills from whole words, with no stray one-letter prefix', () => {
+    const words = new Set<string>(['Chain', 'Lingering', 'Piercing', 'Quick', 'Frost', 'Stone', 'Tide', 'Shadow']);
+    for (const kind of WEAPON_KINDS) {
+      for (const seed of [1, 7, 42]) {
+        const c = GameCore.newGame(seed);
+        c.handle({ type: 'OreMined' });
+        c.handle({ type: 'FishCaught', waitMs: 1 });
+        hits(c, kind, 700);
+        expect(c.state.skills.length).toBeGreaterThan(0);
+        for (const s of c.state.skills) {
+          expect(s.name).not.toMatch(/^\S\s/);
+          expect(s.name.endsWith(s.action)).toBe(true);
+          const prefix = s.name.slice(0, -s.action.length).trim();
+          for (const w of prefix ? prefix.split(' ') : []) expect(words.has(w)).toBe(true);
+        }
+      }
+    }
+  });
 });

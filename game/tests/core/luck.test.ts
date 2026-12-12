@@ -55,3 +55,18 @@ describe('the Luck stat', () => {
     expect(legendary / 6000).toBeLessThan(0.06);
   });
 });
+
+describe('Ascendant (all stats) and Luck', () => {
+  it('raises LUK like every other stat', async () => {
+    const { makeGear } = await import('../../src/core/items/gear');
+    const { GEAR_BASES } = await import('../../src/data/gear');
+    const plain = withLuk(0);
+    const st = newGameState(1);
+    st.inventory.gear.push(makeGear('w1', GEAR_BASES.find((b) => b.id === 'iron_sword')!, 'legendary', [{ affixId: 'ascendant', tier: 1 }]));
+    const core = new GameCore(st);
+    expect(core.equip('w1').ok).toBe(true);
+    // +2 all stats: PER +2 counts 2 Luck, LUK +2 counts 6.
+    expect(core.luck('combat') - plain.luck('combat')).toBe(8);
+    expect(core.legendaryBonus()).toBeCloseTo(0.1);
+  });
+});

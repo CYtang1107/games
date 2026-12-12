@@ -144,7 +144,7 @@ export class GameCore {
     const p = this.s.player;
     const b = this.gearBonuses();
     const mastery = activity ? p.masteries[activity].level : 0;
-    let luck = p.stats.per + BALANCE.luckPerLukPoint * (p.stats.luk ?? 0) + mastery + b.luck + b.allStats;
+    let luck = p.stats.per + b.allStats + BALANCE.luckPerLukPoint * this.luk() + mastery + b.luck;
     if (activity === 'fishing') luck += b.fishingLuck;
     if (activity === 'mining') luck += b.miningLuck;
     if (activity==='mining' || activity==='fishing') luck+=bonus(this.equippedItem('tool'));
@@ -153,7 +153,12 @@ export class GameCore {
 
   /** Extra Legendary weight from the LUK stat, passed to every rarity roll. */
   legendaryBonus(): number {
-    return Math.min((this.s.player.stats.luk ?? 0) * BALANCE.luckLegendaryPerPoint, BALANCE.maxLuckLegendary);
+    return Math.min(this.luk() * BALANCE.luckLegendaryPerPoint, BALANCE.maxLuckLegendary);
+  }
+
+  /** LUK with gear: all-stats affixes raise it like every other stat. */
+  private luk(): number {
+    return (this.s.player.stats.luk ?? 0) + this.gearBonuses().allStats;
   }
 
   /** The Lucky Draw's rarity chances in percent for this player. */
@@ -491,7 +496,7 @@ export class GameCore {
     const agi = p.agi + b.allStats;
     const vit = p.vit + b.allStats;
     const per = p.per + b.allStats;
-    const luk = (p.luk ?? 0) + b.allStats;
+    const luk = this.luk();
     return {
       maxHp: 100 + vit * 10 + b.maxHp,
       attack: 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0),

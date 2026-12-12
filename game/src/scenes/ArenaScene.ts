@@ -21,6 +21,7 @@ import { Controls, type InputSnapshot } from './controls';
 import { Fx } from './fx';
 import { Lighting, type Light } from './lighting';
 import { WeaponAttacks } from './weaponAttacks';
+import { WeaponSkills } from './weaponSkills';
 
 interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
 interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean; color: number }
@@ -57,6 +58,7 @@ export abstract class ArenaScene extends Phaser.Scene {
   /** False until setupArena has run, and after the scene starts leaving. */
   protected ready = false;
   private auras: Aura[] = [];
+  private weaponSkills!: WeaponSkills;
   private traps: Trap[] = [];
   private auraRing!: Phaser.GameObjects.Graphics;
   fx!: Fx;
@@ -163,6 +165,11 @@ export abstract class ArenaScene extends Phaser.Scene {
       hit: (m, amount, o, stats) => this.hitMonster(m, amount, o, stats),
       nearest: (p, range, exclude) => this.nearestTo(p, range, exclude),
     });
+    this.weaponSkills = new WeaponSkills(this, {
+      live: () => this.liveMonsters(),
+      hit: (m, amount, o, stats) => this.hitMonster(m, amount, o, stats),
+      nearest: (p, range, exclude) => this.nearestTo(p, range, exclude),
+    });
     this.lastLevel = session().core.state.player.level;
     this.physics.world.resume(); // in case the scene left during a hit-stop
 
@@ -224,6 +231,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.lastLevel = level;
     this.updateMonsters(delta, now, stats);
     this.updateEffects(now, stats);
+    this.weaponSkills.update(now, this.uiOpen);
     this.updateLighting();
     if (this.player.hp <= 0) this.fallDown();
   }
@@ -482,7 +490,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     }
     const skill = s.core.state.skills.find((k) => k.id === id);
     if (!skill || !s.cooldowns.ready(id, now)) return;
-    const plan = castPlan(skill, stats.attack);
+    const plan = castPlan(skill, stats.attack, s.core.equippedWeaponKind());
     s.cooldowns.start(id, now, plan.cooldownMs);
     // A cast that hits nothing does not level the skill; the cooldown still runs.
     const used = (hit: number) => { if (hit > 0) s.send({ type: 'SkillUsed', skillId: id }); };
@@ -543,6 +551,10 @@ export abstract class ArenaScene extends Phaser.Scene {
         sfx('skillTrap');
         break;
       }
+      default:
+        // The twelve signature weapon moves.
+        this.weaponSkills.cast(skill, plan, stats, skill.element === 'none' ? null : color, now);
+        break;
     }
   }
 

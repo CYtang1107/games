@@ -19,6 +19,8 @@ export interface HudState {
   boss: { name: string; hp: number; maxHp: number } | null;
   /** Arrows in the bag while a bow is equipped, else null. */
   arrows: number | null;
+  /** Ascension Tower floor and modifiers, or null outside the tower. */
+  tower?: string | null;
 }
 
 export interface MapMarker {

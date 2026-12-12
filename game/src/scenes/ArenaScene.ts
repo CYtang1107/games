@@ -8,6 +8,7 @@ import { sfx } from '../audio/player';
 import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { alert, damage, stagger, stepBrain } from '../game/combat';
+import { modEffects, type ModEffects } from '../core/tower';
 import { blockOutcome, STAGGER_MS } from '../game/guard';
 import { session, setPlayScene, type DeathInfo, type HudState, type MapMarker, type MapView } from '../game/runtime';
 import { readZoom } from '../game/zoom';
@@ -347,7 +348,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       const skill = id ? s.core.state.skills.find((k) => k.id === id) : undefined;
       if (!skill) return { slot, label: `${slot + 1}`, ready: 1, empty: true };
       const recipe=FUSIONS.find(r=>skill.source==='unique' && skill.name===r.name);
-      const cd = Math.max(castPlan(skill, 0, held).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0);
+      const cd = Math.max(castPlan(skill, 0, held).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0)*this.towerFx().cooldown;
       return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false, match: castPlan(skill, 0, held).affinity };
     });
     const boss = this.bossForHud();
@@ -358,6 +359,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       hotkeys,
       boss: boss && boss.active ? { name: boss.def.name, hp: Math.max(0, boss.hp), maxHp: boss.def.hp } : null,
       arrows: s.core.equippedWeaponKind() === 'bow' ? (s.core.state.inventory.materials.arrow ?? 0) : null,
+      tower: this.towerLine(),
     };
   }
 
@@ -398,7 +400,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     const s = session();
     const unaware = alert(m.brain);
     if (m.firstHitUnaware === null) m.firstHitUnaware = unaware;
-    const dealt = Math.max(1, Math.round(amount * (unaware ? (o.unawareBonus ?? 1) : 1) * (m.def.boss ? 1 + stats.bossDamage : 1)));
+    const dealt = Math.max(1, Math.round(amount * (unaware ? (o.unawareBonus ?? 1) : 1) * (m.def.boss ? 1 + stats.bossDamage : 1) * this.towerFx().dealt));
     const hpBefore = m.hp;
     m.firstDamageAt ??= s.time;
     m.hp -= dealt;
@@ -411,7 +413,8 @@ export abstract class ArenaScene extends Phaser.Scene {
         m.def.boss ? this.hurtAt < m.firstDamageAt! : undefined);
     }
     // Heal from the HP actually removed, so overkill on a weak monster does not over-heal.
-    if (stats.lifesteal > 0) this.player.hp = Math.min(stats.maxHp, this.player.hp + Math.round(Math.min(dealt, hpBefore) * stats.lifesteal));
+    const steal = stats.lifesteal + this.towerFx().leech;
+    if (steal > 0) this.player.hp = Math.min(stats.maxHp, this.player.hp + Math.round(Math.min(dealt, hpBefore) * steal));
     this.fx.hit(m.x, m.y, o.crit === true);
     this.fx.number(m.x, m.y - 6 * m.size, dealt, o.crit ? 'crit' : 'dealt');
     if (o.crit) this.fx.hitStop(70);
@@ -439,11 +442,15 @@ export abstract class ArenaScene extends Phaser.Scene {
   }
 
   protected movementFactor():number {return 1;}
+  /** Ascension Tower floor modifiers; none elsewhere. */
+  protected towerFx():ModEffects {return modEffects([]);}
+  /** The tower floor and its modifiers for the HUD, or null. */
+  protected towerLine():string|null {return null;}
   protected specialAttack(_m:Monster,_dt:number,_now:number,_stats:DerivedStats):boolean {return false;}
   private threat!:Phaser.GameObjects.Graphics;
 
   protected monsterHit(m:Monster,now:number,stats:DerivedStats,power=1):void {
-    const raw = damage(m.def.damage*power, stats.defense, false);
+    const raw = damage(m.def.damage*power*this.towerFx().taken, stats.defense, false);
     const g = blockOutcome(raw, this.player.guardSince, now);
     if (g.blocked && this.player.exposed(now)) {
       session().send({ type: 'Block', parry: g.parry });
@@ -465,6 +472,8 @@ export abstract class ArenaScene extends Phaser.Scene {
       sfx('hurt');
       this.fx.shake();
       this.fx.number(this.player.x, this.player.y - 10, taken, 'taken');
+      const leech = this.towerFx().leech;
+      if (leech > 0) m.hp = Math.min(m.def.hp, m.hp + Math.round(taken * leech));
     }
   }
 
@@ -481,7 +490,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       const d = dist(m, this.player);
       const reach = MONSTER_REACH * m.size;
       const { strikes } = stepBrain(m.brain, d, delta, reach, m.def.boss ? Infinity : MONSTER_AGGRO);
-      if (m.brain.state === 'chase') this.physics.moveToObject(m, this.player, MONSTER_SPEED * m.speedFactor(now));
+      if (m.brain.state === 'chase') this.physics.moveToObject(m, this.player, MONSTER_SPEED * m.speedFactor(now) * this.towerFx().monsterSpeed);
       else m.setVelocity(0, 0);
       if(m.brain.state==='telegraph'){
         this.threat.fillStyle(0xff4a34,0.19).fillCircle(m.x,m.y,reach+6);
@@ -554,7 +563,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     const plan = castPlan(skill, stats.attack, s.core.equippedWeaponKind());
     const fusion=FUSIONS.find(r=>r.name===skill.name && skill.source==='unique');
     const second=fusion?castPlan({...skill,action:fusion.extra},stats.attack):null;
-    s.cooldowns.start(id,now,second?Math.max(plan.cooldownMs,second.cooldownMs):plan.cooldownMs);
+    s.cooldowns.start(id,now,Math.round((second?Math.max(plan.cooldownMs,second.cooldownMs):plan.cooldownMs)*this.towerFx().cooldown));
     let counted=false;
     const used=(hit:number)=>{
       if(hit>0 && !counted){s.send({type:'SkillUsed',skillId:id}); counted=true;}

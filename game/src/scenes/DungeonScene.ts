@@ -8,6 +8,7 @@ import { reducedMotion } from './fx';
 import type { MonsterDef } from '../data/monsters';
 import type { DerivedStats } from '../core/GameCore';
 import { FLOOR_COUNT } from '../core/types';
+import { isBossFloor, modEffects, rollMods, towerDepth, towerScale, type ModEffects, type TowerMod } from '../core/tower';
 import { Rng } from '../core/rng';
 import { dressRooms, GEMS } from './stone';
 import Phaser from 'phaser';
@@ -376,6 +377,10 @@ export class DungeonScene extends ArenaScene {
   }
 
   private floor = 1;
+  /** Ascension Tower floor, 0 in an ordinary gate. `floor` is then the depth it looks like. */
+  private towerFloor = 0;
+  private mods: TowerMod[] = [];
+  private effects: ModEffects = modEffects([]);
   private gateSeed = 0;
   private nextPortal: Point | null = null;
   private chests: (Point & {kind:'cache'|'vault'; image:Phaser.GameObjects.Image})[] = [];
@@ -402,6 +407,7 @@ export class DungeonScene extends ArenaScene {
     this.sky=null; this.nextFlight=0; this.flights=0;
     if(this.sys.isActive())this.normalSpeed();
     this.gateId = data.gateId;
+    this.towerFloor = 0; this.mods = []; this.effects = modEffects([]);
     this.ready = false;
     this.boss = null;
     this.intro=null; this.barrier=null; this.time.paused=false;
@@ -434,7 +440,11 @@ export class DungeonScene extends ArenaScene {
       return;
     }
     const d = built.value;
-    this.floor = s.core.state.world.activeGate?.floor ?? 1;
+    const at = s.core.state.world.activeGate?.floor ?? 1;
+    this.towerFloor = gate.tower ? at : 0;
+    this.floor = this.towerFloor ? towerDepth(at) : at;
+    this.mods = this.towerFloor ? rollMods(d.seed, at) : [];
+    this.effects = modEffects(this.mods);
     this.trial = gate.trial && this.floor===1;
     this.gateSeed = gate.seed;
     this.events.once('shutdown',()=>this.normalSpeed());
@@ -462,11 +472,14 @@ export class DungeonScene extends ArenaScene {
         const spot = room.monsterSpots[i];
         const spawnId = `r${room.id}m${i}`;
         if (!def || !spot || (def.boss && bossDown) || this.run!.killed.includes(spawnId)) return;
+        if (def.boss && this.towerFloor && !isBossFloor(this.towerFloor)) return;
+        const ts = this.towerFloor ? towerScale(this.towerFloor) : null;
         const scale = 1 + (this.floor - 1) * 0.12;
+        const hpScale = ts ? ts.hp * this.effects.monsterHp : scale, dmgScale = ts ? ts.damage * this.effects.monsterDamage : scale;
         // B1 shows the gate's own rank boss; deeper floors keep the depth bosses.
         const depthBoss = def.boss && this.floor > 1;
-        const hp = Math.round(def.hp*scale);
-        const enemy = {...def, name:depthBoss?BOSS_NAMES[this.floor-1]!:def.name, hp:def.boss?trialHp(hp,this.trial):hp, damage:Math.round(def.damage*scale)};
+        const hp = Math.round(def.hp*hpScale);
+        const enemy = {...def, name:depthBoss?BOSS_NAMES[this.floor-1]!:def.name, hp:def.boss?trialHp(hp,this.trial):hp, damage:Math.round(def.damage*dmgScale)};
         const m = new Monster(this, enemy, { id: spawnId, ...spot }, (spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE, def.boss ? 2 : 1,depthBoss?'warden'+this.floor:undefined);
         this.monsters.add(m);
         if (def.boss) this.boss = m.setVisible(false);
@@ -477,18 +490,22 @@ export class DungeonScene extends ArenaScene {
       this.player.setPosition(this.boss.x,this.boss.y+48);
     }
     this.homePortal = { x: this.dmap.entrance.x, y: this.dmap.entrance.y - 3 };
-    this.add.image((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE, 'portal_home').setDepth(2);
-    this.fx.motes((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE + 4, 0x7fd0ff);
-    if (this.floor === 1 && !bossDown) s.note(tr(gate.trial ? 'note.trialIntro' : 'note.gateIntro', { rank: gate.rank }));
+    // The tower has no way back at the entrance: only the gold portal after a boss floor.
+    if (!this.towerFloor) this.add.image((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE, 'portal_home').setDepth(2);
+    if (!this.towerFloor) this.fx.motes((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE + 4, 0x7fd0ff);
+    if (this.towerFloor) {
+      if (!bossDown) s.note(tr(isBossFloor(this.towerFloor) ? 'tower.bossStart' : 'tower.start', { n: this.towerFloor }));
+      if (this.mods.length) s.note(tr('tower.mods', { list: this.modList() }));
+    } else if (this.floor === 1 && !bossDown) s.note(tr(gate.trial ? 'note.trialIntro' : 'note.gateIntro', { rank: gate.rank }));
     if (bossDown) this.openClearPortal();
-    else s.note(tr('depth.start',{n:this.floor}));
+    else if (!this.towerFloor) s.note(tr('depth.start',{n:this.floor}));
   }
 
   private discovery?: {x:number;y:number;kind:Encounter;art:Phaser.GameObjects.Container};
 
   private placeDiscovery(seed:number):void {
     this.discovery=undefined;
-    if(session().core.state.world.activeGate?.eventUsed)return;
+    if(session().core.state.world.activeGate?.eventUsed || (!this.effects.healing && encounter(seed)==='spring'))return;
     const room=new Rng(seed^0x2ca32).pick(this.dmap.rooms.filter(r=>r.kind==='normal'));
     const kind=encounter(seed);
     const c={spring:0x70f6ea,altar:0xff6b91,vein:0xffd066}[kind];
@@ -554,7 +571,7 @@ export class DungeonScene extends ArenaScene {
     this.leaving = true;
     this.ready = false;
     const max=s.core.derivedStats().maxHp;
-    s.gateRun(this.gateId).hp = Math.min(max,this.player.hp+Math.ceil(max*0.35));
+    s.gateRun(this.gateId).hp = Math.min(max,this.player.hp+(this.effects.healing?Math.ceil(max*0.35):0));
     s.save();
     sfx('portal');
     this.scene.restart({gateId:this.gateId});
@@ -574,12 +591,13 @@ export class DungeonScene extends ArenaScene {
   }
 
   protected mapTitle(): string {
+    if (this.towerFloor) return tr('map.titleTower', { n: this.towerFloor });
     const gate = session().core.state.world.gates.find((g) => g.id === this.gateId);
     return 'B'+this.floor+'/'+FLOOR_COUNT+'  '+(gate ? tr(gate.trial ? 'map.titleTrial' : 'map.titleGate', { rank: gate.rank }) : tr('map.titleGateUnknown'));
   }
 
   protected mapMarkers(): MapMarker[] {
-    const out: MapMarker[] = [{ ...this.homePortal, kind: 'portal' }];
+    const out: MapMarker[] = this.towerFloor ? [] : [{ ...this.homePortal, kind: 'portal' }];
     const opened = session().core.state.world.activeGate?.opened;
     for (const c of this.chests) if (!opened?.includes(c.kind)) out.push({x:c.x,y:c.y,kind:'chest'});
     if(this.runeChest && this.runeChest.seal.visible)out.push({x:this.runeChest.x,y:this.runeChest.y,kind:'chest'});
@@ -595,7 +613,20 @@ export class DungeonScene extends ArenaScene {
   }
 
   protected darkness(): number {
-    return DUNGEON_DARKNESS * 0.82;
+    return Math.min(0.97, DUNGEON_DARKNESS * 0.82 + this.effects.fog);
+  }
+
+  protected towerFx(): ModEffects {
+    return this.effects;
+  }
+
+  /** The modifier names, without their explanations. */
+  private modList(short = false): string {
+    return this.mods.map(m => tr(('tmod.' + m) as 'tmod.swift')).map(x => short ? x.split(/[（(]/)[0]!.trim() : x).join(', ');
+  }
+
+  protected towerLine(): string | null {
+    return this.towerFloor ? 'F' + this.towerFloor + (this.mods.length ? '  ' + this.modList(true) : '') : null;
   }
 
   /** Portals light their surroundings. */
@@ -644,7 +675,11 @@ export class DungeonScene extends ArenaScene {
       this.openClearPortal();
       this.refreshChests();
       const s=session();
-      s.note(tr(this.floor===FLOOR_COUNT ? 'depth.end' : 'depth.down'));
+      if (this.towerFloor) {
+        const r = s.core.clearTowerFloor();
+        if (r.ok) s.note(tr('tower.cleared', { n: r.value }));
+        s.note(tr('tower.bank'));
+      } else s.note(tr(this.floor===FLOOR_COUNT ? 'depth.end' : 'depth.down'));
       if (this.run) this.run.hp=this.player.hp;
       s.save();
     }
@@ -656,14 +691,15 @@ export class DungeonScene extends ArenaScene {
 
   private openClearPortal(): void {
     // Silent: on a boss kill the boss-death sound covers it, and re-entering a cleared gate should be quiet.
-    if (this.floor < FLOOR_COUNT) {
+    if (this.floor < FLOOR_COUNT || this.towerFloor) {
       this.nextPortal = { x:this.dmap.boss.x+4,y:this.dmap.boss.y };
       const p = this.add.image((this.nextPortal.x+0.5)*TILE,(this.nextPortal.y+0.5)*TILE,'gate').setDepth(2);
       this.fx.motes(p.x,p.y,0xc184ff);
     }
-    this.clearPortal = { ...this.dmap.boss };
+    // In the tower the exit (which banks the run) opens only after a boss floor.
+    this.clearPortal = !this.towerFloor || isBossFloor(this.towerFloor) ? { ...this.dmap.boss } : null;
     const labels = this.add.container(0,0).setDepth(3);
-    const label = (point:Point, key:'depth.exit'|'depth.next',color:string) => {
+    const label = (point:Point, key:'depth.exit'|'depth.next'|'tower.exit'|'tower.next',color:string) => {
       const tag = this.add.text((point.x+0.5)*TILE,(point.y+0.5)*TILE-12,tr(key),{
         fontFamily:'monospace',fontSize:'8px',color,backgroundColor:'#17132b',padding:{x:2,y:1},
       }).setOrigin(0.5,1);
@@ -672,8 +708,9 @@ export class DungeonScene extends ArenaScene {
       this.events.on('update',translate);
       tag.once('destroy',()=>this.events.off('update',translate));
     };
-    label(this.clearPortal,'depth.exit','#ffdf81');
-    if (this.nextPortal) label(this.nextPortal,'depth.next','#daa2ff');
+    if (this.clearPortal) label(this.clearPortal,this.towerFloor?'tower.exit':'depth.exit','#ffdf81');
+    if (this.nextPortal) label(this.nextPortal,this.towerFloor?'tower.next':'depth.next','#daa2ff');
+    if (!this.clearPortal) return;
     const img = this.add.image((this.clearPortal.x + 0.5) * TILE, (this.clearPortal.y + 0.5) * TILE, 'portal_clear').setDepth(2);
     this.tweens.add({ targets: img, alpha: 0.6, duration: 600, yoyo: true, repeat: -1 });
     this.fx.motes(img.x, img.y + 4, 0xffe08a);
@@ -693,6 +730,17 @@ export class DungeonScene extends ArenaScene {
     const s = session();
     const active = s.core.state.world.activeGate;
     if (!active) return;
+    // A tower floor without a boss is cleared by its last monster.
+    if (this.towerFloor && !active.bossKilled && !isBossFloor(this.towerFloor) && !this.liveMonsters().length) {
+      const r = s.core.clearTowerFloor();
+      if (r.ok) {
+        s.note(tr('tower.cleared', { n: r.value }));
+        sfx('portal');
+        this.openClearPortal();
+        this.refreshChests();
+        s.save();
+      }
+    }
     const chest=this.runeChest;
     if(chest.seal.visible && solved(active)){
       this.tweens.killTweensOf(chest.seal);
@@ -746,7 +794,7 @@ export class DungeonScene extends ArenaScene {
       return;
     }
     if (this.nextPortal && near(this.nextPortal)) {
-      this.prompt = tr('depth.descend',{n:this.floor+1});
+      this.prompt = this.towerFloor ? tr('tower.climb',{n:this.towerFloor+1}) : tr('depth.descend',{n:this.floor+1});
       if (input.interact) this.descend();
       return;
     }
@@ -755,7 +803,7 @@ export class DungeonScene extends ArenaScene {
       if (input.interact) this.leave('GateCleared');
       return;
     }
-    if (near(this.homePortal)) {
+    if (!this.towerFloor && near(this.homePortal)) {
       this.prompt = tr('prompt.home');
       if (input.interact) this.leave('GateLeft');
       return;

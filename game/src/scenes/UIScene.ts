@@ -97,6 +97,7 @@ export class UIScene extends Phaser.Scene {
   /** Arrow icon and count beside the hotkeys while a bow is equipped. */
   private arrowIcon!: Phaser.GameObjects.Image;
   private arrowText!: Phaser.GameObjects.Text;
+  private towerText!: Phaser.GameObjects.Text;
   /** System lines; `inPanel` marks lines that arrived while a panel was open. */
   private log: { text: string; at: number; inPanel?: boolean }[] = [];
   private logTick = 0;
@@ -189,6 +190,7 @@ export class UIScene extends Phaser.Scene {
     const ax = hkX(3) + HK_W + 6;
     this.arrowIcon = this.add.image(ax, HK_Y + HK_H / 2, 'icon_arrow').setOrigin(0, 0.5).setVisible(false);
     this.arrowText = this.add.text(ax + 17, HK_Y + 2, '', font()).setVisible(false);
+    this.towerText = this.add.text(8, HK_Y - 14, '', font()).setColor('#ffd98a').setVisible(false);
     this.panelLayer = this.add.container(0, 0).setDepth(10);
     this.focus = new PanelFocus(this, this.panelLayer);
     this.focusPanel = 'none';
@@ -417,6 +419,8 @@ export class UIScene extends Phaser.Scene {
       this.bars.fillStyle(0x132136).fillRect(hkX(0)-46,HK_Y,40,14).lineStyle(1,col).strokeRect(hkX(0)-46,HK_Y,40,14);
       this.soulText.setText('R '+(secs?secs+'s':'B'+soul)).setColor(secs?'#b1bdca':'#'+col.toString(16));
     }
+    this.towerText.setVisible(!!hud.tower && !open);
+    if (hud.tower && this.towerText.text !== hud.tower) this.towerText.setText(hud.tower);
     const showArrows = hud.arrows !== null;
     this.arrowIcon.setVisible(showArrows);
     this.arrowText.setVisible(showArrows);
@@ -878,6 +882,11 @@ export class UIScene extends Phaser.Scene {
   private drawBossList(rx: number, ry: number): void {
     const record = session().core.state.bossRecord;
     const met = BOSS_IDS.filter(id => record[id]);
+    const best = session().core.state.towerBest ?? 0;
+    if (best > 0) {
+      this.text(rx, ry, t('tower.best', { n: best }), '#ffe394');
+      ry += 12;
+    }
     if (!met.length) this.text(rx, ry, t('sys.noBosses'), '#a3b7cb');
     for (const id of met) {
       const e = record[id]!;

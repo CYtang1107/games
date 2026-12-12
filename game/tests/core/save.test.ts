@@ -484,3 +484,38 @@ describe('weapon tags in saves', () => {
     expect(importSave(JSON.stringify(bad)).ok).toBe(false);
   });
 });
+
+describe('the Luck stat in saves', () => {
+  it('upgrades a version 4 save with Luck at zero', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const old = newGameState(1) as any;
+    delete old.player.stats.luk;
+    old.player.stats.per = 9;
+    old.version = 4;
+    const r = importSave(JSON.stringify(old));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.version).toBe(SAVE_VERSION);
+    expect(r.value.player.stats).toEqual({ str: 5, agi: 5, vit: 5, per: 9, luk: 0 });
+  });
+
+  it('upgrades a version 1 save all the way, Luck included', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const old = newGameState(1) as any;
+    delete old.player.stats.luk;
+    delete old.world.shrines;
+    old.version = 1;
+    const r = importSave(JSON.stringify(old));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.player.stats.luk).toBe(0);
+  });
+
+  it('rejects a current save with Luck missing or invalid', () => {
+    for (const luk of [undefined, 'x', NaN]) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const s = newGameState(1) as any;
+      s.player.stats.luk = luk;
+      expect(importSave(JSON.stringify(s)).ok).toBe(false);
+    }
+  });
+});

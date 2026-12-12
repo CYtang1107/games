@@ -9,7 +9,7 @@ export type TagId = (typeof TAGS)[number];
 export const ACTIVITIES = ['combat', 'mining', 'fishing', 'smithing'] as const;
 export type ActivityId = (typeof ACTIVITIES)[number];
 
-export const STATS = ['str', 'agi', 'vit', 'per'] as const;
+export const STATS = ['str', 'agi', 'vit', 'per', 'luk'] as const;
 export type StatId = (typeof STATS)[number];
 
 export const RANKS = ['E', 'D', 'C', 'B', 'A', 'S'] as const;

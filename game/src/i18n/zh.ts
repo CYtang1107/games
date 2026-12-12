@@ -37,6 +37,7 @@ export const zh: Record<MsgKey, string> = {
   'stat.agi': '敏捷',
   'stat.vit': '体力',
   'stat.per': '感知',
+  'stat.luk': '幸运',
   'slot.weapon': '武器',
   'slot.armor': '护甲',
   'slot.tool': '工具',

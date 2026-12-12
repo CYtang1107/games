@@ -5,7 +5,7 @@ import {
   type ActivityId, type GameState, type Inventory, type Mastery, type TagId,
 } from './types';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** The shrine every game starts attuned to: the one by the house. */
 export const STARTING_SHRINE = 'home:house';
@@ -42,7 +42,7 @@ export function newGameState(seed: number, data: GameData = DATA): GameState {
       level: 1,
       xp: 0,
       statPoints: 0,
-      stats: { str: 5, agi: 5, vit: 5, per: 5 },
+      stats: { str: 5, agi: 5, vit: 5, per: 5, luk: 0 },
       rank: 'E',
       masteries,
     },

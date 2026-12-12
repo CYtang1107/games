@@ -37,6 +37,10 @@ export const MIGRATIONS: Record<number, Migration> = {
     const zero = { sword: 0, dagger: 0, axe: 0, spear: 0, hammer: 0, bow: 0 };
     return { ...s, behaviour: { ...s.behaviour, tags: { ...s.behaviour.tags, ...zero }, thresholdsHit: { ...s.behaviour.thresholdsHit, ...zero } } };
   },
+  // Version 5 added the Luck stat.
+  4: (s) => (s.player && typeof s.player === 'object' && s.player.stats && typeof s.player.stats === 'object'
+    ? { ...s, player: { ...s.player, stats: { ...s.player.stats, luk: 0 } } }
+    : s),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

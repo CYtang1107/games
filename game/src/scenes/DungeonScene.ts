@@ -1,3 +1,7 @@
+import { isSlider } from '../core/gates/slider';
+import { solved } from '../core/gates/runeLock';
+import { encounter, SOUL_NAMES, type Encounter } from '../core/awakening';
+import { loc } from './awakeningPanel';
 import { BOSS_NAMES, pattern, insideZone, type Zone } from '../game/patterns';
 import type { DerivedStats } from '../core/GameCore';
 import { FLOOR_COUNT } from '../core/types';
@@ -15,7 +19,8 @@ import { t as tr } from '../i18n';
 import { buildDungeonMap, type DungeonMap } from '../world/dungeonMap';
 import { tileAt, type Point } from '../world/map';
 import { revealed, roomAt } from '../world/mapView';
-import { ArenaScene } from './ArenaScene';
+import { BossEntrance, arenaBounds } from './bossEntrance';
+import { ArenaScene, type HitOptions } from './ArenaScene';
 import type { InputSnapshot } from './controls';
 import type { Light } from './lighting';
 
@@ -27,6 +32,90 @@ type Exit = 'GateLeft' | 'GateCleared' | 'GateFailed';
  * opens when the boss falls clears the gate. Falling loses the gate's loot.
  */
 export class DungeonScene extends ArenaScene {
+  private arena!: ReturnType<typeof arenaBounds>;
+  private barrier: Phaser.GameObjects.Graphics | null = null;
+  private intro: BossEntrance | null = null;
+  get introducingBoss(): boolean { return !!this.intro; }
+
+  private insideArena(p:Point):boolean {
+    const a=this.arena;
+    return p.x>=a.west+5 && p.x<=a.east-5 && p.y>=a.north+4 && p.y<=a.south-5;
+  }
+
+  private seal():void {
+    if (!this.boss || !this.run || this.barrier) return;
+    const c=GEMS[this.floor-1]!;
+    const g=this.barrier=this.add.graphics().setDepth(6);
+    for(const {x,y} of this.arena.doors) {
+      this.setTile(x,y,'rock');
+      const u=x*TILE,v=y*TILE;
+      g.fillStyle(0x211733).fillRect(u,v,16,16);
+      g.lineStyle(1,c,.55).strokeRect(u+1,v+1,14,14);
+      g.lineStyle(2,c).lineBetween(u,v+8,u+16,v+8).lineBetween(u+8,v,u+8,v+16);
+      g.fillStyle(0xfff1c8).fillRect(u+6,v+6,4,4);
+    }
+    this.tweens.add({targets:g, alpha:.68, duration:650, yoyo:true, repeat:-1});
+    this.run.sealed=true;
+    this.run.hp=this.player.hp;
+    this.revealRoom();
+    session().save();
+    this.player.setVelocity(0,0);
+    for (const m of super.liveMonsters()) m.setVelocity(0,0);
+    this.physics.world.pause();
+    this.time.paused=true;
+    this.intro=new BossEntrance(this,this.boss,this.floor);
+  }
+
+  private unseal():void {
+    if(!this.barrier)return;
+    if(this.run)delete this.run.sealed;
+    this.tweens.killTweensOf(this.barrier);
+    this.barrier.destroy();
+    this.barrier=null;
+    for(const {x,y} of this.arena.doors) {
+      this.setTile(x,y,'cave');
+      this.fx.burst(x*TILE+8,y*TILE+8,GEMS[this.floor-1]!);
+    }
+  }
+
+  protected liveMonsters():Monster[] {
+    if(this.intro)return [];
+    if(this.barrier && this.boss)return [this.boss];
+    return super.liveMonsters().filter(m=>m!==this.boss);
+  }
+
+  protected hitMonster(m:Monster, amount:number, o:HitOptions, stats:DerivedStats):void {
+    if(this.intro || (m===this.boss && !this.barrier))return;
+    super.hitMonster(m,amount,o,stats);
+  }
+
+  update(time:number,delta:number):void {
+    if(!this.ready || this.dead || !this.boss) return super.update(time,delta);
+    if(!this.barrier && !this.uiOpen && this.insideArena(this.player)) this.seal();
+    if(this.intro) {
+      this.controls.read();
+      if(this.intro.advance(delta)) {
+        this.intro=null;
+        this.boss.setVisible(true);
+        this.time.paused=false;
+        this.physics.world.resume();
+        this.player.grantInvuln(session().time,650);
+      }
+      this.updateLighting();
+      return;
+    }
+    super.update(time,delta);
+    // Keep dash, knockback and teleport displacement inside the sealed tiles.
+    if(this.barrier && this.boss) {
+      const a=this.arena;
+      for(const actor of [this.player,this.boss]) {
+        const pad=actor===this.boss?13:6;
+        actor.setPosition(Phaser.Math.Clamp(actor.x,a.west+pad,a.east-pad),
+          Phaser.Math.Clamp(actor.y,a.north+pad,a.south-pad-4));
+      }
+    }
+  }
+
   private specialClock=1200;
   private phaseTwo=false;
   private turn=0;
@@ -145,6 +234,7 @@ export class DungeonScene extends ArenaScene {
     this.gateId = data.gateId;
     this.ready = false;
     this.boss = null;
+    this.intro=null; this.barrier=null; this.time.paused=false;
     this.clearPortal = null;
     this.nextPortal = null;
     this.chests = [];
@@ -176,6 +266,7 @@ export class DungeonScene extends ArenaScene {
     const d = built.value;
     this.floor = s.core.state.world.activeGate?.floor ?? 1;
     this.dmap = buildDungeonMap(d);
+    this.arena=arenaBounds(this.dmap);
     this.setupArena(this.dmap, this.dmap.entrance);
     this.mapVersion = this.floor*10000;
     dressRooms(this,this.dmap,this.floor);
@@ -202,10 +293,13 @@ export class DungeonScene extends ArenaScene {
         const enemy = {...def, name:def.boss?BOSS_NAMES[this.floor-1]!:def.name, hp:Math.round(def.hp*scale), damage:Math.round(def.damage*scale)};
         const m = new Monster(this, enemy, { id: spawnId, ...spot }, (spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE, def.boss ? 2 : 1,def.boss?'warden'+this.floor:undefined);
         this.monsters.add(m);
-        if (def.boss) this.boss = m;
+        if (def.boss) this.boss = m.setVisible(false);
       });
     }
 
+    if (this.boss && this.run.sealed) {
+      this.player.setPosition(this.boss.x,this.boss.y+48);
+    }
     this.homePortal = { x: this.dmap.entrance.x, y: this.dmap.entrance.y - 3 };
     this.add.image((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE, 'portal_home').setDepth(2);
     this.fx.motes((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE + 4, 0x7fd0ff);
@@ -214,7 +308,50 @@ export class DungeonScene extends ArenaScene {
     else s.note(tr('depth.start',{n:this.floor}));
   }
 
+  private discovery?: {x:number;y:number;kind:Encounter;art:Phaser.GameObjects.Container};
+
+  private placeDiscovery(seed:number):void {
+    this.discovery=undefined;
+    if(session().core.state.world.activeGate?.eventUsed)return;
+    const room=new Rng(seed^0x2ca32).pick(this.dmap.rooms.filter(r=>r.kind==='normal'));
+    const kind=encounter(seed);
+    const c={spring:0x70f6ea,altar:0xff6b91,vein:0xffd066}[kind];
+    const x=room.center.x+2,y=room.center.y-2;
+    const art=this.add.container(x*TILE+8,y*TILE+8).setDepth(2.3);
+    const base=this.add.graphics();
+    base.fillStyle(0x221b35).fillEllipse(0,4,30,13).lineStyle(1,c).strokeEllipse(0,4,30,13);
+    base.fillStyle(0x564566).fillRect(-9,-2,18,8).fillStyle(c).fillRect(-9,-2,18,2);
+    const icon=this.add.graphics();
+    icon.fillStyle(c);
+    if(kind==='spring')icon.fillRect(-2,-16,4,12).fillRect(-6,-12,12,4);
+    else if(kind==='altar')icon.fillTriangle(-7,-13,7,-13,0,-4).fillTriangle(-7,-13,7,-13,0,-19);
+    else for(const dx of [-6,0,6])icon.fillTriangle(dx-4,-4,dx+4,-4,dx,dx===0?-20:-13);
+    icon.fillStyle(0xfffbd3).fillRect(-1,-13,2,4);
+    art.add([this.add.image(0,-6,'light').setTint(c).setAlpha(.5),base,icon]);
+    this.tweens.add({targets:icon,y:-4,duration:760,yoyo:true,repeat:-1});
+    this.discovery={x,y,kind,art};
+  }
+
+  private runeChest!: Point & { sprite:Phaser.GameObjects.Image; seal:Phaser.GameObjects.Container };
+
+  private placeRuneChest(seed:number):void {
+    const room=new Rng(seed^0x83472).pick(this.dmap.rooms.filter(r=>r.kind==='normal'));
+    const x=room.center.x-2,y=room.center.y+2;
+    const px=x*TILE+8,py=y*TILE+8,c=GEMS[this.floor-1]!;
+    const opened=solved(session().core.state.world.activeGate!);
+    const sprite=this.add.image(px,py,opened?'chest_open':'chest_locked').setDepth(2);
+    const seal=this.add.container(px,py-16).setDepth(3).setVisible(!opened);
+    const runes=this.add.graphics();
+    runes.fillStyle(0x11182f).fillRect(-7,-7,14,14).lineStyle(1,c).strokeRect(-7,-7,14,14);
+    for(let i=0;i<9;i++)runes.fillStyle(i===4?0xffffff:c).fillRect((i%3-1)*4-1,(Math.floor(i/3)-1)*4-1,2,2);
+    seal.add([this.add.image(0,0,'light').setTint(c).setAlpha(.45),runes]);
+    if(!opened)this.tweens.add({targets:seal,y:py-19,duration:800,yoyo:true,repeat:-1});
+    this.runeChest={x,y,sprite,seal};
+  }
+
   private placeTreasure(seed:number):void {
+    this.placeRuneChest(seed);
+    this.placeDiscovery(seed);
     const rng = new Rng(seed ^ 0x62a31);
     const room = rng.pick(this.dmap.rooms.filter(r => r.kind==='normal'));
     const cache = { x:room.center.x + rng.pick([-4,4]), y:room.center.y };
@@ -269,6 +406,8 @@ export class DungeonScene extends ArenaScene {
     const out: MapMarker[] = [{ ...this.homePortal, kind: 'portal' }];
     const opened = session().core.state.world.activeGate?.opened;
     for (const c of this.chests) if (!opened?.includes(c.kind)) out.push({x:c.x,y:c.y,kind:'chest'});
+    if(this.runeChest && this.runeChest.seal.visible)out.push({x:this.runeChest.x,y:this.runeChest.y,kind:'chest'});
+    if(this.discovery)out.push({x:this.discovery.x,y:this.discovery.y,kind:'shrine'});
     if (this.nextPortal) out.push({...this.nextPortal,kind:'deeper'});
     if (this.clearPortal) out.push({ ...this.clearPortal, kind: 'clear' });
     if (this.boss?.active) out.push({ ...this.dmap.boss, kind: 'boss' });
@@ -286,11 +425,11 @@ export class DungeonScene extends ArenaScene {
   /** Portals light their surroundings. */
   protected lightSources(): Light[] {
     const at = (p: Point, radius: number): Light => ({ x: (p.x + 0.5) * TILE, y: (p.y + 0.5) * TILE, radius });
-    return [...super.lightSources(), ...this.chests.map(c=>at(c,43)), ...this.dmap.rooms.map(r=>at(r.center,85)), at(this.homePortal, 40), ...(this.clearPortal ? [at(this.clearPortal, 56)] : [])];
+    return [...super.lightSources(), ...(this.barrier?[at(this.dmap.boss,158)]:[]), ...this.chests.map(c=>at(c,43)), ...this.dmap.rooms.map(r=>at(r.center,85)), at(this.homePortal, 40), ...(this.clearPortal ? [at(this.clearPortal, 56)] : [])];
   }
 
   protected bossForHud(): Monster | null {
-    return this.boss;
+    return this.barrier ? this.boss : null;
   }
 
   protected onMonsterDied(m: Monster): void {
@@ -298,6 +437,10 @@ export class DungeonScene extends ArenaScene {
     this.run?.killed.push(m.spawn.id);
     m.destroy();
     if (wasBoss) {
+      this.unseal();
+      const soul=SOUL_NAMES[this.floor-1]!;
+      session().note(soul+loc(' • Tab > Souls • R to cast',' • Tab > 灵魂 • R 释放',' • Tab > 魂 • Rで発動'));
+      this.fx.burst(m.x,m.y,GEMS[this.floor-1]!);
       this.clearSpecial();
       this.boss = null;
       this.openClearPortal();
@@ -352,6 +495,46 @@ export class DungeonScene extends ArenaScene {
     const s = session();
     const active = s.core.state.world.activeGate;
     if (!active) return;
+    const chest=this.runeChest;
+    if(chest.seal.visible && solved(active)){
+      this.tweens.killTweensOf(chest.seal);
+      chest.seal.setVisible(false);
+      chest.sprite.setTexture('chest_open');
+      this.fx.burst(chest.sprite.x,chest.sprite.y,GEMS[this.floor-1]!);
+      this.mapVersion++;
+    }
+    if(!solved(active) && near(chest)){
+      this.mining.release();
+      this.prompt=isSlider(active)?loc('[E] Sliding chest • order the tiles','[E] 滑块宝箱 • 按数字排序','[E] スライド宝箱 • 数字を並べよう'):loc('[E] Rune chest • light every gem','[E] 符文宝箱 • 点亮全部宝石','[E] ルーン宝箱 • 全ての石を灯そう');
+      if(input.interact)this.game.events.emit('openRunes');
+      return;
+    }
+    const event=this.discovery;
+    if(event && near(event)){
+      this.mining.release();
+      this.prompt='[E] '+{
+        spring:loc('Spring • Restore 50% HP','泉水 • 恢复50%生命','泉 • HP50%回復'),
+        altar:loc('Blood altar • Pay 20% max HP for a tier II tome','血祭坛 • 消耗20%最大生命换取二阶书','血の祭壇 • 最大HP20%で書 II'),
+        vein:loc('Rich vein • Silver +','富矿 • 银 +','鉱脈 • 銀 +')+(2+this.floor)
+      }[event.kind];
+      if(input.interact && this.run){
+        const result=s.core.explore(this.player.hp);
+        if(!result.ok){
+          s.run(result);
+          return;
+        }
+        s.run(result);
+        const diff=result.value.hp-this.player.hp;
+        this.run.hp=this.player.hp=result.value.hp;
+        if(diff>0)this.fx.heal(this.player.x,this.player.y,diff);
+        if(diff<0)this.fx.number(this.player.x,this.player.y,-diff,'taken');
+        this.fx.burst(event.art.x,event.art.y,0xffdd90);
+        this.tweens.killTweensOf(event.art.list);
+        event.art.destroy();this.discovery=undefined;this.mapVersion++;
+        this.prompt='';sfx('attune');s.save();
+      }
+      return;
+    }
     for (const c of this.chests) {
       if (!near(c) || active.opened?.includes(c.kind)) continue;
       this.mining.release();

@@ -1,3 +1,6 @@
+import { initialSlide, isSlider, slide } from './gates/slider';
+import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
+import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
 import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus } from './adventure';
 import { DATA, type GameData } from '../data';
 import { AFFIX_EFFECTS, type AffixEffect } from '../data/affixes';
@@ -27,7 +30,7 @@ import { trackUnique } from './skills/unique';
 import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from './state';
 import { assertValidData } from './validate';
 import {
-  FLOOR_COUNT, rarityIndex, rankIndex,
+  PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
   STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
   type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
@@ -186,7 +189,7 @@ export class GameCore {
   }
 
   // A separate seed keeps opening the panel and loading a save from rerolling loot.
-  skillOffers(): Skill[] {
+  skillOffers(): (Skill|{action:'Passive';name:Passive;level:number})[] {
     const { player, skills } = this.s;
     if (!player.pendingSkills) return [];
     const rng = new Rng(player.level - player.pendingSkills + 1);
@@ -213,12 +216,23 @@ export class GameCore {
     }
     const offers: Skill[] = [];
     while (pool.length && offers.length < 3) offers.push(pool.splice(rng.int(0,pool.length-1),1)[0]!);
+    const level=player.level-player.pendingSkills+1;
+    for(let offset=0;offset<PASSIVES.length;offset++){
+      const name=PASSIVES[(level-2+offset)%PASSIVES.length]!;
+      const rank=player.passives?.[name]??0;
+      if(rank<5)return [...offers.slice(0,2),{action:'Passive',name,level:rank+1}];
+    }
     return offers;
   }
 
   chooseSkill(index: number): Result {
     const offer = this.skillOffers()[index];
     if (!offer) return fail('Unknown skill.');
+    if(offer.action==='Passive'){
+      (this.s.player.passives??={})[offer.name]=offer.level;
+      this.s.player.pendingSkills=(this.s.player.pendingSkills??1)-1;
+      return ok(undefined);
+    }
     const owned = this.s.skills.find(sk => sk.id === offer.id);
     this.s.player.pendingSkills = (this.s.player.pendingSkills ?? 1) - 1;
     if (owned) {
@@ -280,10 +294,12 @@ export class GameCore {
     return true;
   }
 
-  trade(i:number):boolean {
+  trade(i:number,batches=1):boolean {
+    if(!Number.isSafeInteger(batches)||batches<1)return false;
     const offer=OFFERS[i];
     if (!offer || this.s.world.activeGate) return false;
-    const {id,qty,price}=offer;
+    const id=offer.id,qty=offer.qty*batches,price=offer.price*batches;
+    if(!Number.isSafeInteger(qty)||!Number.isSafeInteger(price))return false;
     const bag=this.s.inventory.materials;
     const total=(bag[id] ?? 0)+(price<0 ? qty : -qty);
     if (total<0 || this.s.loot.essence+price<0) return false;
@@ -422,12 +438,101 @@ export class GameCore {
   }
 
   /** Floor one retains the original gate seed for old saves. */
+  equipSoul(floor:number):boolean {
+    if (!this.s.souls?.includes(floor)) return false;
+    this.s.equippedSoul=floor;
+    return true;
+  }
+
+  fuse(index:number):Result {
+    const recipe=FUSIONS[index];
+    if(!recipe || !eligible(this.s.skills,recipe))return fail('Unknown skill.');
+    const {name,action,element,modifier}=recipe;
+    const notice=this.addSkill({name,action,element,modifier,source:'unique'});
+    return ok(undefined,[notice]);
+  }
+
+  runeBoard():number {
+    const active=this.s.world.activeGate;
+    if(!active)return 0;
+    if(active.runes!==undefined)return active.runes;
+    const gate=this.s.world.gates.find(g=>g.id===active.gateId);
+    return initialBoard(gate?.seed??0,active.floor??1);
+  }
+
+  slideBoard():string {
+    const active=this.s.world.activeGate;
+    if(!active || !isSlider(active))return '';
+    if(active.slider!==undefined)return active.slider;
+    const gate=this.s.world.gates.find(g=>g.id===active.gateId);
+    return initialSlide(gate?.seed??0);
+  }
+
+  resetRunes():void {
+    const active=this.s.world.activeGate;
+    if(!active || solved(active))return;
+    if(isSlider(active))delete active.slider;
+    else if(active.floor===4){
+      // Keep a legacy rune lock on its original ruleset even after Reset.
+      const gate=this.s.world.gates.find(g=>g.id===active.gateId);
+      active.runes=initialBoard(gate?.seed??0,4);
+      active.runeWide=true;
+    }else{delete active.runes;delete active.runeWide;}
+  }
+
+  turnRune(cell:number):Result<boolean> {
+    const active=this.s.world.activeGate;
+    if(!active || solved(active) || !Number.isInteger(cell) || cell<0 || cell>=boardSize(active)**2)return fail('Chest unavailable.');
+    const f=active.floor??1;
+    if(isSlider(active)){
+      const before=this.slideBoard(),after=slide(before,cell);
+      if(after===before)return fail('Chest unavailable.');
+      active.slider=after;
+    }else{
+      const size=boardSize(active);
+      active.runes=this.runeBoard()^flips(f,cell,size);
+      if(size===4)active.runeWide=true;
+    }
+    if(!solved(active))return ok(false);
+    const rewards=[this.gainMaterial('silver',f+2),this.gainTome(this.luck('combat'),f>=3?2:1)];
+    this.sync();
+    return ok(true,rewards);
+  }
+
+  explore(hp:number):Result<{event:Encounter;hp:number}> {
+    const gate=this.s.world.activeGate;
+    if(!gate || gate.eventUsed || !Number.isFinite(hp) || hp<=0)return fail('Encounter unavailable.');
+    const dungeon=this.dungeonFor(gate.gateId);
+    if(!dungeon.ok)return fail(dungeon.reason);
+    const event=encounter(dungeon.value.seed);
+    const max=this.derivedStats().maxHp;
+    const notices:Notice[]=[];
+    if(event==='spring'){
+      if(hp>=max)return fail('Already at full health.');
+      hp=Math.min(hp+Math.ceil(max*.5),max);
+    } else if(event==='altar'){
+      const cost=Math.ceil(max*.2);
+      if(hp<=cost)return fail('Not enough health.');
+      hp-=cost;
+      notices.push(this.gainTome(this.luck('combat'),2));
+    } else {
+      notices.push(this.gainMaterial('silver',2+(gate.floor??1)));
+    }
+    gate.eventUsed=true;
+    this.sync();
+    return ok({event,hp},notices);
+  }
+
   descend(): Result {
     const active = this.s.world.activeGate;
     if (!active?.bossKilled || (active.floor ?? 1) >= FLOOR_COUNT) return fail('No descent available.');
     active.floor = (active.floor ?? 1) + 1;
     active.bossKilled = false;
     active.opened = [];
+    delete active.eventUsed;
+    delete active.runes;
+    delete active.runeWide;
+    delete active.slider;
     return ok(undefined);
   }
 
@@ -464,11 +569,30 @@ export class GameCore {
     return ok(gear, [{ type: 'gearGained', gear: copyGear(gear), pending: false }]);
   }
 
+  prayTen():Result<Gear[]> {
+    const cost=PRAYER_COST*(this.s.loot.prayed?10:9);
+    if(this.s.loot.essence<cost)return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
+    const rewards:Gear[]=[];
+    const notices:Notice[]=[];
+    for(let i=0;i<10;i++){
+      const r=this.pray();
+      if(!r.ok)return r;
+      rewards.push(r.value);
+      notices.push(...r.notices);
+    }
+    return ok(rewards,notices);
+  }
+
   pray(): Result<Gear> {
     const cost = this.s.loot.prayed ? PRAYER_COST : 0;
     if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
     const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool'));
-    const rarity = rollRarity(this.rng, this.luck(), this.legendaryBonus());
+    const loot=this.s.loot;
+    const roll=rollRarity(this.rng, this.luck(), this.legendaryBonus());
+    const rarity=(loot.legendMisses??0)>=49?'legendary':
+      (loot.epicMisses??0)>=9 && roll!=='legendary'?'epic':roll;
+    loot.epicMisses=rarity==='legendary'||rarity==='epic'?0:(loot.epicMisses??0)+1;
+    loot.legendMisses=rarity==='legendary'?0:(loot.legendMisses??0)+1;
     const rolls = rollGearAffixes(base, rarity, this.data.affixes, this.rng);
     const gear = makeGear(newId(this.s, 'g'), base, rarity, rolls);
     this.s.loot.essence -= cost;
@@ -489,6 +613,7 @@ export class GameCore {
 
   /** Combat numbers for the game layer: base stats plus equipped gear. */
   derivedStats(): DerivedStats {
+    const passive=this.s.player.passives;
     const p = this.s.player.stats;
     const b = this.gearBonuses();
     const equippedBase = (slot: GearSlot) => this.equippedBase(slot);
@@ -498,11 +623,11 @@ export class GameCore {
     const per = p.per + b.allStats;
     const luk = this.luk();
     return {
-      maxHp: 100 + vit * 10 + b.maxHp,
+      maxHp: 100 + vit * 10 + b.maxHp + 15*(passive?.vitality??0),
       attack: 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0),
-      defense: bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense,
+      defense: bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0),
       attackSpeed: 1 + b.attackSpeed,
-      moveSpeed: 1 + agi * 0.01 + b.moveSpeed,
+      moveSpeed: 1 + agi * 0.01 + b.moveSpeed + .04*(passive?.stride??0),
       critChance: 0.05 + per * 0.005 + luk * BALANCE.critPerLuk + b.critChance,
       dodgeCooldownMs: Math.max(400, 1000 - agi * 10),
       lifesteal: b.lifesteal,
@@ -584,7 +709,13 @@ export class GameCore {
     const active = this.s.world.activeGate;
     if (active && m.boss) {
       const gate = this.s.world.gates.find((g) => g.id === active.gateId);
-      if (gate && gate.rank === m.rank) active.bossKilled = true;
+      if (gate && gate.rank === m.rank) {
+        active.bossKilled = true;
+        const floor = active.floor ?? 1;
+        const souls = this.s.souls ??= [];
+        if (!souls.includes(floor)) souls.push(floor);
+        this.s.equippedSoul ??= floor;
+      }
     }
     const luck = this.luck('combat');
     if (m.boss || this.rng.chance(BALANCE.gearDropChance)) {

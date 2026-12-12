@@ -1,3 +1,4 @@
+import { loc } from './awakeningPanel';
 import { JOBS, OFFERS, upgradeCost, salvageGear, MAX_PLUS, gearTitle, bonus } from '../core/adventure';
 import { sfx } from '../audio/player';
 import { t } from '../i18n';
@@ -7,7 +8,7 @@ import type { PanelKit } from './gearTab';
 import { gearIcon, materialIcon, RARITY_COLOR } from './itemIcons';
 
 export type TownPanel='merchant'|'board'|'upgrade';
-export interface SmithState { selected?:string; confirm?:string }
+export interface SmithState { selected?:string; confirm?:string; sell?:number; batches?:number }
 export function drawTown(kit:PanelKit, mode:TownPanel, state:SmithState) {
   const { scene,layer,text,redraw }=kit;
   const s=session(), core=s.core, st=core.state;
@@ -56,9 +57,28 @@ export function drawTown(kit:PanelKit, mode:TownPanel, state:SmithState) {
       layer.add(scene.add.image(x+12,y+11,materialIcon(id).texture));
       text(x+26,y+1,materialName(id)+' ×'+qty);
       text(x+26,y+12,t('v.own')+' '+have,muted,8);
-      button(x+116,y+3,84,t(buy?'shop.buy':'v.sell')+' '+(buy?'':'+')+price,()=>finish(core.trade(i)),buy?st.loot.essence>=-price:have>=qty);
+      button(x+116,y+3,84,t(buy?'shop.buy':'v.sell')+' '+(buy?'':'+')+price,()=>{
+        if(buy)finish(core.trade(i));
+        else{state.sell=i;state.batches=1;redraw();}
+      },buy?st.loot.essence>=-price:have>=qty);
     });
-    text(250,176,t('shop.hint'),muted);
+    const index=state.sell;
+    if(index===undefined)text(250,176,loc('Select a material to sell','选择要出售的材料','売る素材を選択'),muted);
+    else {
+      const o=OFFERS[index]!,max=Math.floor((st.inventory.materials[o.id]??0)/o.qty);
+      const n=Math.min(max,state.batches??1);
+      const set=(v:number)=>{state.batches=Math.min(max,Math.max(1,v));redraw();};
+      box(248,168,204,74,0x1d3047);
+      text(254,174,materialName(o.id)+' ×'+o.qty*n+'   →   +'+ess(o.price*n),gold);
+      button(254,190,28,'−',()=>set(n-1),n>1);
+      text(308,194,String(n)+' / '+max,mint).setOrigin(.5,0);
+      button(334,190,26,'+',()=>set(n+1),n<max);
+      button(364,190,36,'+10',()=>set(n+10),n<max);
+      button(404,190,41,loc('Max','最大','最大'),()=>set(max),n<max);
+      button(254,215,191,t('v.sell')+'  ×'+o.qty*n+'   /   +'+ess(o.price*n),()=>{
+        state.sell=undefined;finish(core.trade(index,n));
+      },n>0);
+    }
     return;
   }
   const bag=st.inventory.gear;

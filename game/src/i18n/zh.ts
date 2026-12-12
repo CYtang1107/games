@@ -41,6 +41,8 @@ export const zh: Record<MsgKey, string> = {
   'slot.weapon': '武器',
   'slot.armor': '护甲',
   'slot.tool': '工具',
+  'slot.helm': '头盔',
+  'slot.charm': '护符',
   'shrine.home:house': '家园',
   'shrine.home:riverside': '河畔',
   'shrine.home:cave': '洞口',

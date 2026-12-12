@@ -41,6 +41,8 @@ export const ja: Record<MsgKey, string> = {
   'slot.weapon': '武器',
   'slot.armor': '防具',
   'slot.tool': '道具',
+  'slot.helm': '兜',
+  'slot.charm': 'お守り',
   'shrine.home:house': '我が家',
   'shrine.home:riverside': '川辺',
   'shrine.home:cave': '洞窟口',

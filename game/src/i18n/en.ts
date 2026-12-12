@@ -39,6 +39,8 @@ export const en = {
   'slot.weapon': 'weapon',
   'slot.armor': 'armor',
   'slot.tool': 'tool',
+  'slot.helm': 'helm',
+  'slot.charm': 'charm',
   'shrine.home:house': 'Home',
   'shrine.home:riverside': 'Riverside',
   'shrine.home:cave': 'Cave Mouth',

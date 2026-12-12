@@ -5,7 +5,7 @@ import { DATA, type GameData } from '../data';
 import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
-import { PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
+import { GEAR_SLOTS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
 export interface SaveStore {
@@ -43,6 +43,12 @@ export const MIGRATIONS: Record<number, Migration> = {
   4: (s) => (s.player && typeof s.player === 'object' && s.player.stats && typeof s.player.stats === 'object'
     ? { ...s, player: { ...s.player, stats: { ...s.player.stats, luk: 0 } } }
     : s),
+  // Version 6 added the boss record and the helm and charm slots for boss sets.
+  5: (s) => ({
+    ...s,
+    bossRecord: {},
+    ...(s.equipped && typeof s.equipped === 'object' ? { equipped: { ...s.equipped, helm: null, charm: null } } : {}),
+  }),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,7 +86,7 @@ const isObj = (x: unknown): boolean => !!x && typeof x === 'object' && !Array.is
 
 const isStr = (x: unknown): x is string => typeof x === 'string';
 const isTier = (x: unknown): boolean => x === 1 || x === 2 || x === 3;
-const SLOTS: readonly string[] = ['weapon', 'armor', 'tool'];
+const SLOTS: readonly string[] = GEAR_SLOTS;
 const ACTIONS: readonly string[] = ['Strike', 'Dash', 'Burst', 'Aura', 'Trap',
   'Dash Strike', 'Blade Storm', 'Shadow Step', 'Fan of Knives', 'Whirlwind', 'Cleaver Throw',
   'Lance', 'Impale', 'Quake', 'Meteor Leap', 'Volley', 'Rain of Arrows'];
@@ -211,6 +217,10 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     if (s.souls !== undefined && (!Array.isArray(s.souls) || s.souls.some(id=>!Number.isInteger(id)||id<1||id>FLOOR_COUNT)
       || new Set(s.souls).size!==s.souls.length)) errors.push('Invalid souls.');
     if (s.equippedSoul!==undefined && !s.souls?.includes(s.equippedSoul)) errors.push('Unknown soul.');
+    const record: unknown = s.bossRecord;
+    if (!isObj(record) || Object.values(record as Record<string, unknown>).some((e) => !isObj(e)
+      || !Number.isInteger((e as { kills: unknown }).kills) || (e as { kills: number }).kills < 1
+      || ((e as { bestMs: unknown }).bestMs !== null && !isCount((e as { bestMs: unknown }).bestMs)))) errors.push('Invalid boss record.');
     const ranks=s.player.passives;
     if(ranks!==undefined && (!isObj(ranks)||Array.isArray(ranks)||Object.entries(ranks).some(([key,v])=>
       !PASSIVES.some(id=>id===key)||!Number.isInteger(v)||v<1||v>5)))errors.push('Invalid passive skills.');

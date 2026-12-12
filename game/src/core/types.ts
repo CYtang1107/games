@@ -22,7 +22,9 @@ export const rankIndex = (r: Rank): number => RANKS.indexOf(r);
 export const rarityIndex = (r: Rarity): number => RARITIES.indexOf(r);
 
 export type TomeTier = 1 | 2 | 3;
-export type GearSlot = 'weapon' | 'armor' | 'tool';
+/** Helm and charm hold boss set pieces only. */
+export type GearSlot = 'weapon' | 'armor' | 'tool' | 'helm' | 'charm';
+export const GEAR_SLOTS: readonly GearSlot[] = ['weapon', 'armor', 'tool', 'helm', 'charm'];
 export type SkillAction = 'Strike' | 'Dash' | 'Burst' | 'Aura' | 'Trap'
   // Signature moves, two per weapon kind (see SKILL_WEAPON).
   | 'Dash Strike' | 'Blade Storm' | 'Shadow Step' | 'Fan of Knives' | 'Whirlwind' | 'Cleaver Throw'
@@ -104,6 +106,8 @@ export const FLOOR_COUNT = 5;
 export interface ActiveGate { slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
 export interface GameState {
+  /** Kills and fastest kill time per boss id (see core/bosses.ts). */
+  bossRecord: Record<string, { kills: number; bestMs: number | null }>;
   souls?: number[];
   equippedSoul?: number;
   jobs?: { day:number; counts:number[] };

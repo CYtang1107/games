@@ -84,3 +84,36 @@ export async function connectAccount(timeoutMs = 10_000): Promise<Account | null
     return null;
   }
 }
+
+/** Asks Claude for JSON. Rejects { code, message }: 'not_granted', 'rate_limited', or others. */
+export interface Sampler {
+  json(input: string, signal: AbortSignal): Promise<unknown>;
+}
+interface SampleNs {
+  json(input: string, opts: { signal?: AbortSignal; modelTier?: 'quick' | 'default' | 'complex'; cache?: boolean }): Promise<unknown>;
+}
+
+let ai: Promise<Sampler | null> | null = null;
+
+/**
+ * The page's way to ask Claude (the 'sample' capability), or null: offline, not on claude.ai, or not granted.
+ * Asked once per visit and never rejects. Calls use the quick model tier.
+ */
+export function connectAi(timeoutMs = 15_000): Promise<Sampler | null> {
+  ai ??= (async () => {
+    try {
+      let c = host();
+      for (let waited = 0; !c && waited < 2000; waited += 100) {
+        await sleep(100);
+        c = host();
+      }
+      if (!c) return null;
+      const got = (await Promise.race([c.use('sample'), sleep(timeoutMs).then(() => null)])) as SampleNs | null;
+      if (!got || typeof got.json !== 'function') return null;
+      return { json: (input: string, signal: AbortSignal) => got.json(input, { signal, modelTier: 'quick' }) };
+    } catch {
+      return null;
+    }
+  })();
+  return ai;
+}

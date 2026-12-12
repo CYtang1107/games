@@ -17,6 +17,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   hp: number;
   private look!: Look;
   readonly facing = new Phaser.Math.Vector2(0, 1);
+  /** The pad's right stick is aiming: the hero faces it and the bow shoots straight that way. */
+  aiming = false;
   private attackReadyAt = 0;
   private dodgeReadyAt = 0;
   private dodgeStartedAt = 0;
@@ -159,6 +161,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       v.normalize();
       this.facing.copy(v);
     }
+    this.aiming = !frozen && input.aim !== null;
+    if (this.aiming) this.facing.set(input.aim!.x, input.aim!.y);
     v.scale(PLAYER_SPEED * stats.moveSpeed * speedFactor * (this.guardSince !== null ? GUARD_SPEED : 1));
     this.setVelocity(v.x, v.y);
   }

@@ -16,7 +16,7 @@ const game = new Phaser.Game({
   backgroundColor: '#1d2b1f',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade', arcade: { debug: false } },
-  input: { activePointers: 3 },
+  input: { activePointers: 3, gamepad: true },
   scene: [BootScene, TitleScene, WorldScene, DungeonScene, UIScene, FishingScene],
 });
 

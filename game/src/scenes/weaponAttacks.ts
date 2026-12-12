@@ -469,6 +469,8 @@ export class WeaponAttacks {
 
   private aimTarget(range: number): Monster | null {
     const p = this.scene.player;
+    // Aiming with the right stick overrides auto-aim: the shot flies where the stick points.
+    if (p.aiming) return null;
     return autoAim(p, this.facing(), this.host.live(), range, this.spec.ranged?.coneDeg ?? 70);
   }
 

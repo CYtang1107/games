@@ -425,6 +425,7 @@ export const en = {
   'sys.noBosses': 'None defeated yet.',
   'slot.short.helm': 'Helm',
   'slot.short.charm': 'Charm',
+  'note.padOn': 'Controller detected. Start opens the System panel, Back the map.',
 } as const;
 
 export type MsgKey = keyof typeof en;

@@ -426,4 +426,5 @@ export const zh: Record<MsgKey, string> = {
   'sys.noBosses': '尚未击败任何首领。',
   'slot.short.helm': '头盔',
   'slot.short.charm': '护符',
+  'note.padOn': '检测到手柄。Start 打开系统面板，Back 打开地图。',
 };

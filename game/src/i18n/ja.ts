@@ -426,4 +426,5 @@ export const ja: Record<MsgKey, string> = {
   'sys.noBosses': 'まだ倒したボスはいない。',
   'slot.short.helm': '兜',
   'slot.short.charm': 'お守り',
+  'note.padOn': 'コントローラーを検出しました。Start でシステム画面、Back でマップ。',
 };

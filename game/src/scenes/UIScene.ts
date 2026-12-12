@@ -38,6 +38,9 @@ import type { Skill } from '../core/types';
 import type { RecipeDef } from '../data/recipes';
 import { BOSS_SETS } from '../data/bossSets';
 import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
+import { PadEdges, type PadButton } from '../game/padMap';
+import { firstPadSighting, setLastInput } from '../game/inputMode';
+import { readPad } from './pad';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
@@ -114,6 +117,7 @@ export class UIScene extends Phaser.Scene {
   private mapVersion = -1;
   private mapPlay: PlayScene | null = null;
   private bigMap: { x: number; y: number; scale: number } | null = null;
+  private readonly padEdges = new PadEdges();
 
   constructor() {
     super('ui');
@@ -167,6 +171,9 @@ export class UIScene extends Phaser.Scene {
       .on('pointerdown', () => { if (this.panel === 'none' || this.panel === 'map') this.toggle('map'); });
 
     const kb = this.input.keyboard!;
+    // Any key or mouse press switches the keys help back to keyboard labels.
+    kb.on('keydown', () => setLastInput('keys'));
+    this.input.on('pointerdown', () => setLastInput('keys'));
     kb.addKey('TAB').on('down', () => this.toggle('system'));
     kb.addKey('I').on('down', () => this.toggle('system'));
     kb.addKey('M').on('down', () => this.toggle('map'));
@@ -362,6 +369,18 @@ export class UIScene extends Phaser.Scene {
       touch.mapPressed = false;
       this.toggle('map');
     }
+    this.updatePad();
+  }
+
+  /** Start opens the System panel, Back the map, B closes a panel. */
+  private updatePad(): void {
+    const pad = readPad(this);
+    const just = this.padEdges.update(pad?.held ?? new Set<PadButton>());
+    if (!pad) return;
+    if (firstPadSighting()) session().note(t('note.padOn'));
+    if (just.has('Start')) this.toggle('system');
+    else if (just.has('Back')) this.toggle('map');
+    else if (just.has('B') && this.panel !== 'none') this.toggle(this.panel);
   }
 
   private bar(x: number, y: number, w: number, h: number, frac: number, color: number): void {

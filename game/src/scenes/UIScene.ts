@@ -37,6 +37,7 @@ import { skillNamer } from './startGame';
 import type { Skill } from '../core/types';
 import type { RecipeDef } from '../data/recipes';
 import { BOSS_SETS } from '../data/bossSets';
+import { AchievementToast } from './achievementToast';
 import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
 import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
 import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
@@ -104,6 +105,7 @@ export class UIScene extends Phaser.Scene {
   private statusList: 'skills' | 'bosses' = 'skills';
   private choiceReady = 0;
   private panel: Panel = 'none';
+  private toast!: AchievementToast;
   private market: MarketState = { index: 0 };
   private smith: SmithState = {};
   private recipeIndex = 0;
@@ -169,6 +171,7 @@ export class UIScene extends Phaser.Scene {
     this.status = this.add.text(8, 22, '', font());
     this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...font(), color: '#ffb0b0', backgroundColor: '#10192e' }).setOrigin(0.5, 0);
     this.promptText = this.add.text(VIEW_W / 2, VIEW_H - 40, '', { ...font(10), color: '#ffe08a' }).setOrigin(0.5);
+    this.toast = new AchievementToast(this);
     this.logText = this.add.text(8, VIEW_H - 50, '', { ...font(), fontFamily: 'monospace', resolution: textRes(), wordWrap: { width: 300, useAdvancedWrap: true } }).setOrigin(0, 1).setDepth(15);
     this.hotkeyText = [0, 1, 2, 3].map((i) => {
       const t = this.add.text(hkX(i) + 3, HK_Y + 2, '', font()).setDepth(1);
@@ -359,6 +362,9 @@ export class UIScene extends Phaser.Scene {
       if (line) this.log.push({ text: t('log.system', { line }), at: time, inPanel: open });
       if (n.type !== 'xp') this.panelDirty = true;
     }
+    this.toast.push(s.takeUnlocks());
+    // Never over the map or the death screen: the toast waits until they close.
+    this.toast.update(this.game.loop.delta, this.panel === 'map' || this.panel === 'death');
     this.log = this.log.filter((l) => time - l.at < LOG_LIFE_MS).slice(-LOG_LINES);
     // Over a panel only the newest line from that panel shows, on one line in the strip below the frame,
     // so refusals stay readable without covering the panel. Older lines wait for the panel to close.

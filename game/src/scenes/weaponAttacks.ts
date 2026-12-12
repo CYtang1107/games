@@ -235,6 +235,8 @@ export class WeaponAttacks {
       hit.push(m);
       this.host.hit(m, damage(stats.attack * mult, 0, crit), { slow, crit, knockback: o.knockback }, stats);
     }
+    // One event per attack that hit, however many monsters it hit: it grows the weapon's tag.
+    if (hit.length > 0 && this.kind !== 'none') session().send({ type: 'WeaponHit', weapon: this.kind });
     // Tempest (chainHit): each point also strikes one more nearby monster for half damage.
     for (let i = 0; i < stats.chainHit && first; i++) {
       const next = this.host.nearest(first, 60, hit);

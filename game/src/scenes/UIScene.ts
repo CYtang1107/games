@@ -26,6 +26,11 @@ import { materialIcon, recipeIcon, type Icon } from './itemIcons';
 import { drawMarkers, MARKER_COLORS, paintMap } from './mapPainter';
 import { restartWith } from './restart';
 import { cloudOn } from '../platform/cloudSave';
+import { readAiOn, writeAiOn } from '../game/aiSkills';
+import { SKILL_WEAPON } from '../data/skillParts';
+import { gearIcon } from './itemIcons';
+import { skillNamer } from './startGame';
+import type { Skill } from '../core/types';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
@@ -85,6 +90,8 @@ export class UIScene extends Phaser.Scene {
   private clock!: Phaser.GameObjects.Text;
   private keysHidden = false;
   private audio: AudioSettings = readAudio({ getItem: () => null });
+  /** The page can ask Claude, so the AI names toggle shows. */
+  private aiAvailable = false;
   private minimap!: Phaser.GameObjects.Image;
   private minimapBox!: Phaser.GameObjects.Rectangle;
   private mapMarks!: Phaser.GameObjects.Graphics;
@@ -111,6 +118,11 @@ export class UIScene extends Phaser.Scene {
     this.mapPlay = null;
     this.bigMap = null;
     this.audio = readAudio(session().saveStore);
+    void skillNamer()?.available().then((on) => {
+      if (on === this.aiAvailable) return;
+      this.aiAvailable = on;
+      this.panelDirty = true;
+    });
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', font());
     this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...font(), color: '#ffb0b0', backgroundColor: '#10192e' }).setOrigin(0.5, 0);
@@ -286,6 +298,8 @@ export class UIScene extends Phaser.Scene {
       this.bars.fillStyle(0x10192e, 0.94).fillRect(hkX(i), HK_Y, HK_W, HK_H);
       if (!h.empty) this.bars.fillStyle(0x7fd0ff, h.ready >= 1 ? 0.45 : 0.2).fillRect(hkX(i), HK_Y, HK_W * Phaser.Math.Clamp(h.ready, 0, 1), HK_H);
       this.hotkeyText[i]!.setText(h.label).setColor(h.empty ? '#a5bed1' : '#e8f5e0');
+      // A gold dot: the equipped weapon matches this signature move (+30% power).
+      if (h.match) this.bars.fillStyle(0xffd75a).fillRect(hkX(i) + HK_W - 4, HK_Y + 1, 3, 3);
     });
     const showArrows = hud.arrows !== null;
     this.arrowIcon.setVisible(showArrows);
@@ -489,6 +503,10 @@ export class UIScene extends Phaser.Scene {
         case 'Aura': g.strokeCircle(x,79,9).fillStyle(col).fillCircle(x,79,3); break;
         case 'Trap': g.strokeTriangle(x-9,86,x,70,x+9,86).lineBetween(x,78,x,83); break;
         case 'Burst': for(let j=0;j<8;j++) g.lineBetween(x,79,x+10*Math.cos(j*Math.PI/4),79+10*Math.sin(j*Math.PI/4)); break;
+        default: {
+          const weapon = SKILL_WEAPON[sk.action];
+          if (weapon) this.panelLayer.add(this.icon(x, 79, gearIcon(`copper_${weapon}`)));
+        }
       }
       const plan = castPlan(sk,attack);
       const description = t(`move.${sk.action}` as MsgKey);
@@ -661,7 +679,10 @@ export class UIScene extends Phaser.Scene {
     this.skillPage = Math.min(this.skillPage,pages-1);
     for (const sk of st.skills.slice(this.skillPage*8, this.skillPage*8+8)) {
       const slot = st.hotkeys.indexOf(sk.id);
-      this.text(rx, ry, t('sys.skillRow', { name: sk.name.slice(0, 22), level: sk.level }), slot >= 0 ? '#e8f5e0' : '#a8b8c8');
+      const weapon = SKILL_WEAPON[sk.action];
+      if (weapon) this.panelLayer.add(this.icon(rx + 4, ry + 5, gearIcon(`copper_${weapon}`), 0.6));
+      const row = this.text(rx + 10, ry, t('sys.skillRow', { name: [...sk.name].slice(0, 22).join(''), level: sk.level }), slot >= 0 ? '#e8f5e0' : '#a8b8c8');
+      this.skillTipOn(row, sk);
       for (let i = 0; i < BALANCE.hotkeySlots; i++) {
         this.panelLayer.add(this.button(rx + 172 + i * 16, ry, i === slot ? `(${i + 1})` : `[${i + 1}]`, () => {
           s.run(s.core.setHotkey(i, sk.id));
@@ -679,7 +700,40 @@ export class UIScene extends Phaser.Scene {
     this.text(rx, Math.max(ry + 8, 160), t('sys.loot', { tomes: st.inventory.tomes.length, essence: st.loot.essence, pity: st.loot.pity, limit: BALANCE.pityLimit }), '#a3b7cb');
     this.text(VIEW_W - 28, VIEW_H - 74, t(cloudOn() ? 'sys.cloudOn' : 'sys.cloudOff'), '#a3b7cb', 8).setOrigin(1, 0);
     this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 62, t('sys.saveData'), () => this.openSaveData()).setOrigin(1, 0));
+    if (this.aiAvailable) {
+      const on = readAiOn(s.saveStore);
+      this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 86, t('sys.ai', { state: t(on ? 'sys.aiOn' : 'sys.aiOff') }), () => {
+        writeAiOn(s.saveStore, !on);
+        this.drawPanel();
+      }).setOrigin(1, 0));
+    }
     this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 50, t('ui.language', { name: LANG_NAMES[getLang()] }), () => this.cycleLang()).setOrigin(1, 0));
+  }
+
+  /** Hover (or tap) a skill row to see what it does and, for an AI-named skill, why it was earned. */
+  private skillTipOn(row: Phaser.GameObjects.Text, sk: Skill): void {
+    let tip: Phaser.GameObjects.Text | null = null;
+    const hide = () => { tip?.destroy(); tip = null; };
+    const show = () => {
+      if (tip) return;
+      const lines = [sk.description ?? t(`move.${sk.action}` as MsgKey)];
+      if (sk.why) lines.push(t('sys.skillWhy', { why: sk.why }));
+      // Claude's text is plain Phaser text: never markup.
+      tip = this.add.text(row.x, row.y + 11, lines.join('\n'), {
+        ...font(8), color: '#e8f5e0', backgroundColor: '#0c1424', padding: { x: 3, y: 2 },
+        wordWrap: { width: 230, useAdvancedWrap: true },
+      }).setDepth(30);
+      this.panelLayer.add(tip);
+    };
+    row.setInteractive({ useHandCursor: true })
+      .on('pointerover', show).on('pointerout', hide)
+      .on('pointerdown', () => (tip ? hide() : show()));
+  }
+
+  /** Text of the skill tooltip shown now, or null. For the e2e test. */
+  skillTipText(): string | null {
+    const tip = this.panelLayer.list.find((o) => o instanceof Phaser.GameObjects.Text && o.depth === 30) as Phaser.GameObjects.Text | undefined;
+    return tip?.text ?? null;
   }
 
   private openSaveData(): void {

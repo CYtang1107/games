@@ -1,6 +1,7 @@
 import type { ActionEvent } from '../core/events';
 import { GameCore } from '../core/GameCore';
 import type { Notice, Result } from '../core/notices';
+import type { Skill } from '../core/types';
 import { loadSave, writeSave, type SaveStore } from '../core/save';
 import { t } from '../i18n';
 import { Cooldowns } from './skillCast';
@@ -33,6 +34,8 @@ export type BootResult =
  * times kills, autosaves, and queues notices for the UI.
  */
 export class Session {
+  /** Called with each newly gained generated skill (so it can be named), whichever session is running. */
+  static onSkillGained: ((skill: Skill) => void) | null = null;
   private elapsed = 0;
   private lastKillAt: number | null = null;
   private sinceSave = 0;
@@ -177,6 +180,9 @@ export class Session {
 
   private watch(notices: Notice[]): void {
     if (notices.some((n) => n.type === 'trialAvailable')) this.trialPending = true;
+    for (const n of notices) {
+      if (n.type === 'skillUnlocked' && n.skill.source === 'generated') Session.onSkillGained?.(n.skill);
+    }
   }
 
   save(): boolean {

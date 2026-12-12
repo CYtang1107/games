@@ -325,11 +325,12 @@ export abstract class ArenaScene extends Phaser.Scene {
   hud(): HudState {
     const s = session();
     const now = s.time;
+    const held = s.core.equippedWeaponKind();
     const hotkeys = s.core.state.hotkeys.map((id, slot) => {
       const skill = id ? s.core.state.skills.find((k) => k.id === id) : undefined;
       if (!skill) return { slot, label: `${slot + 1}`, ready: 1, empty: true };
-      const cd = castPlan(skill, 0).cooldownMs;
-      return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false };
+      const plan = castPlan(skill, 0, held);
+      return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / plan.cooldownMs, empty: false, match: plan.affinity };
     });
     const boss = this.bossForHud();
     return {

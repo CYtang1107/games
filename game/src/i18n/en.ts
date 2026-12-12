@@ -35,6 +35,7 @@ export const en = {
   'stat.agi': 'Agility',
   'stat.vit': 'Vitality',
   'stat.per': 'Perception',
+  'stat.luk': 'Luck',
   'slot.weapon': 'weapon',
   'slot.armor': 'armor',
   'slot.tool': 'tool',

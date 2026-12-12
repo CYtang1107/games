@@ -45,11 +45,3 @@ export function canBuyTome(essence: number, affixId: string, affixes: readonly A
 
 export const equipmentPrice = (tier: number): number => tier === 1 ? 4 : 9;
 export const PRAYER_COST = 3;
-// Weights sum to 100 so the shop can show them directly.
-export const PRAYER_ODDS = [
-  { item: 'common', weight: 50 },
-  { item: 'uncommon', weight: 30 },
-  { item: 'rare', weight: 15 },
-  { item: 'epic', weight: 4 },
-  { item: 'legendary', weight: 1 },
-] as const;

@@ -37,6 +37,7 @@ export const ja: Record<MsgKey, string> = {
   'stat.agi': '敏捷',
   'stat.vit': '体力',
   'stat.per': '感覚',
+  'stat.luk': '運',
   'slot.weapon': '武器',
   'slot.armor': '防具',
   'slot.tool': '道具',

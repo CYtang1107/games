@@ -42,7 +42,7 @@ export function newGameState(seed: number, data: GameData = DATA): GameState {
       level: 1,
       xp: 0,
       statPoints: 0,
-      stats: { str: 5, agi: 5, vit: 5, per: 5 },
+      stats: { str: 5, agi: 5, vit: 5, per: 5, luk: 0 },
       rank: 'E',
       masteries,
     },

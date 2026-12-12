@@ -11,8 +11,8 @@ const LOW_RARITIES: readonly Rarity[] = ['common', 'uncommon'];
  * Rolls a tome's rarity. Each miss (Common/Uncommon) adds pityStepPct to the
  * Rare-or-better chance; the pityLimit-th roll since the last hit is guaranteed.
  */
-export function rollTomeRarity(loot: { pity: number }, luck: number, rng: Rng): Rarity {
-  const w = rarityWeights(luck);
+export function rollTomeRarity(loot: { pity: number }, luck: number, rng: Rng, legendaryBonus = 0): Rarity {
+  const w = rarityWeights(luck, legendaryBonus);
   const guaranteed = loot.pity >= BALANCE.pityLimit - 1;
   const baseHigh = (w.rare + w.epic + w.legendary) / 100;
   const chance = guaranteed ? 1 : Math.min(1, baseHigh + (loot.pity * BALANCE.pityStepPct) / 100);

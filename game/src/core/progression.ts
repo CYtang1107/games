@@ -25,6 +25,7 @@ export function addPlayerXp(p: PlayerState, amount: number): Notice[] {
   while (p.level < BALANCE.maxLevel && p.xp >= xpToNext(p.level)) {
     p.xp -= xpToNext(p.level);
     p.level += 1;
+    p.pendingSkills = (p.pendingSkills ?? 0) + 1;
     p.statPoints += BALANCE.statPointsPerLevel;
     notices.push({ type: 'levelUp', level: p.level });
     const next = nextRank(p.rank);

@@ -13,6 +13,7 @@ export const GATE_RUN_KEY = 'ascent.gateRun';
 
 /** What has happened inside one gate so far, so a reload does not reset the dungeon. */
 export interface GateRun {
+  floor?: number;
   gateId: string;
   /** Spawn ids of monsters already killed. */
   killed: string[];
@@ -140,8 +141,11 @@ export class Session {
 
   /** Progress inside a gate: the one in memory, else the stored one for this gate, else a fresh one. */
   gateRun(gateId: string): GateRun {
-    if (this.curRun?.gateId === gateId) return this.curRun;
-    this.curRun = this.loadRun(gateId) ?? { gateId, killed: [], mined: [], hp: null, visited: [] };
+    const floor = this.core.state.world.activeGate?.floor ?? 1;
+    if (this.curRun?.gateId === gateId && (this.curRun.floor ?? 1) === floor) return this.curRun;
+    const saved = this.loadRun(gateId);
+    this.curRun = saved && (saved.floor ?? 1) === floor ? saved : { gateId, killed: [], mined: [], hp: null, visited: [] };
+    if (floor > 1) this.curRun.floor = floor;
     return this.curRun;
   }
 
@@ -165,7 +169,7 @@ export class Session {
       const hp = typeof r.hp === 'number' && Number.isFinite(r.hp) ? r.hp : null;
       // Runs saved before rooms were tracked have no list: nothing explored yet.
       const visited = Array.isArray(r.visited) && r.visited.every((v) => Number.isInteger(v)) ? (r.visited as number[]) : [];
-      return { gateId, killed: r.killed, mined: r.mined, hp, visited };
+      return { gateId, killed: r.killed, mined: r.mined, hp, visited, ...(r.floor ? { floor: r.floor } : {}) };
     } catch {
       return null;
     }

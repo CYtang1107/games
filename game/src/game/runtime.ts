@@ -15,12 +15,14 @@ export interface HudState {
   prompt: string;
   hotkeys: HotkeyView[];
   boss: { name: string; hp: number; maxHp: number } | null;
+  /** Arrows in the bag while a bow is equipped, else null. */
+  arrows: number | null;
 }
 
 export interface MapMarker {
   x: number;
   y: number;
-  kind: 'gate' | 'trial' | 'anvil' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off';
+  kind: 'chest' | 'deeper' | 'gate' | 'trial' | 'anvil' | 'draw' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off';
 }
 
 /** What the map shows of the scene the player is in. All positions are in tiles. */
@@ -48,7 +50,10 @@ export interface DeathInfo {
 /** What the UI needs from whichever scene the player is in (home or a gate). */
 export interface PlayScene {
   readonly player?: { hp: number };
+  /** True from the moment HP hits 0 until the player respawns. */
+  readonly dead?: boolean;
   uiOpen: boolean;
+  pauseForChoice(paused: boolean): void;
   hud(): HudState;
   mapView(): MapView;
   /** Set the world camera's zoom. The HUD stays at 1×. */

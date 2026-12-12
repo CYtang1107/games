@@ -22,3 +22,13 @@ export const ORES: CatchDef[] = [
   { id: 'silver', name: 'Silver Ore', tier: 2, weight: 10, masteryRequired: 10, xp: 20 },
   { id: 'mythril', name: 'Mythril Ore', tier: 3, weight: 2, masteryRequired: 20, xp: 45 },
 ];
+
+/** Materials that are made rather than caught. */
+export interface SupplyDef {
+  id: string;
+  name: string;
+}
+
+export const SUPPLIES: SupplyDef[] = [
+  { id: 'arrow', name: 'Arrow' },
+];

@@ -34,19 +34,20 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
 
   constructor(
     scene: Phaser.Scene, readonly def: MonsterDef, readonly spawn: NamedPoint, x: number, y: number,
-    readonly size = 1,
+    readonly size = 1, skin?:string,
   ) {
     super(scene, x, y, 'dungeon', (LOOKS[def.id] ?? FALLBACK).frame);
     const look = LOOKS[def.id] ?? FALLBACK;
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.hp = def.hp;
-    this.baseTint = look.tint ?? null;
+    if(skin)this.setTexture(skin);
+    this.baseTint = skin ? null : look.tint ?? null;
     this.setScale(size);
     this.setDepth(4);
     (this.body as Phaser.Physics.Arcade.Body).setSize(12, 10).setOffset(2, 6);
     this.restTint();
-    this.look = new Look(this, look.crown === true);
+    this.look = new Look(this, !skin && look.crown === true);
   }
 
   /** Hit feedback: a white flash and a shove away from the attacker. */
@@ -90,6 +91,8 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   protected preUpdate(time: number, delta: number): void {
     super.preUpdate(time, delta);
     this.look.update(delta);
+    if(this.brain.state==='telegraph') this.setAngle(this.flipX ? 13 : -13);
+    if(this.brain.state==='strike') this.setAngle(this.flipX ? -21 : 21);
   }
 
   destroy(fromScene?: boolean): void {

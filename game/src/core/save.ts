@@ -1,8 +1,9 @@
+import { JOBS, MAX_PLUS } from './adventure';
 import { DATA, type GameData } from '../data';
 import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
-import { ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
+import { FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
 export interface SaveStore {
@@ -74,6 +75,7 @@ const MODIFIERS: readonly (string | null)[] = ['Chain', 'Lingering', 'Piercing',
 
 function checkGearList(errors: string[], label: string, list: Gear[]): void {
   for (const g of list) {
+    if (g.plus !== undefined && (!Number.isInteger(g.plus) || g.plus<0 || g.plus>MAX_PLUS)) errors.push('Invalid enhancement.');
     if (!isStr(g.baseId) || !isStr(g.name) || !SLOTS.includes(g.slot) || !(RARITIES as readonly string[]).includes(g.rarity)) {
       errors.push(`${label} ${g.id} is invalid.`);
     } else if (!Array.isArray(g.affixes) || g.affixes.some((r) => !isObj(r) || !isStr(r.affixId) || !isTier(r.tier))) {
@@ -187,7 +189,13 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     for (const k of ['xp', 'level', 'statPoints'] as const) {
       if (isNum(s.player[k]) && s.player[k] < 0) errors.push(`player.${k} is negative.`);
     }
+    const pending = s.player.pendingSkills;
+    if (pending !== undefined && (!Number.isInteger(pending) || pending < 0 || pending >= s.player.level))
+      errors.push('Invalid pending skill count.');
     checkNumbers(errors, 'loot', s.loot, ['essence', 'pity']);
+    if (s.jobs !== undefined && (!s.jobs || !Number.isInteger(s.jobs.day) || !Array.isArray(s.jobs.counts) ||
+      s.jobs.counts.length!==JOBS.length || s.jobs.counts.some((v,i)=>!Number.isInteger(v)||v< -1||v>JOBS[i]!.target))) errors.push('Invalid job progress.');
+    if (s.loot.prayed !== undefined && typeof s.loot.prayed !== 'boolean') errors.push('Invalid prayer flag.');
     checkNumbers(errors, 'world', s.world, ['day']);
     for (const [k, v] of [['nextId', s.nextId], ['rngState', s.rngState]] as const) {
       if (!isCount(v)) errors.push(`${k} is not a valid number.`);
@@ -212,6 +220,8 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
       if (!isObj(gate) || !isObj(gate.loot) || typeof gate.bossKilled !== 'boolean') {
         errors.push('world.activeGate is invalid.');
       } else {
+        if (gate.floor !== undefined && (!Number.isInteger(gate.floor) || gate.floor < 1 || gate.floor > FLOOR_COUNT)) errors.push('Invalid dungeon floor.');
+        if (gate.opened !== undefined && (!Array.isArray(gate.opened) || gate.opened.some(k => k !== 'cache' && k !== 'vault'))) errors.push('Invalid chest data.');
         lootOk = checkEntries(errors, 'activeGate.loot.gear', gate.loot.gear) && checkEntries(errors, 'activeGate.loot.tomes', gate.loot.tomes);
       }
     }

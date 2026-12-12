@@ -1,0 +1,66 @@
+import { expect, test } from '@playwright/test';
+
+test('five floors, locked vaults, persistent treasure and final exit', async ({page}) => {
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const url='/src/game/runtime.ts';
+  await page.goto('/');
+  await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
+  await page.evaluate(async url=>{
+    const s=(await import(url)).session();
+    const w=(globalThis as any).ascentGame.scene.getScene('world');
+    w.enterGate(s.core.state.world.gates[0].id,false);
+  },url);
+  const interact = async (key:string)=>{
+    await page.evaluate(key=>{
+      const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+      const p=d.chests.find((c:any)=>c.kind===key) ?? d[key];
+      d.player.setPosition(p.x*16+8,p.y*16+8);
+      d.player.grantInvuln(0,999999);
+    },key);
+    await page.waitForTimeout(150);
+    await page.keyboard.press('e',{delay:120});
+    await page.waitForTimeout(170);
+  };
+  const active=()=>page.evaluate(async url=>(await import(url)).session().core.state.world.activeGate,url);
+  for(let i=1;i<=5;i++){
+    await page.waitForFunction(i=>{
+      const d=(globalThis as any).ascentGame?.scene.getScene('dungeon');
+      return d?.ready && d.floor===i;
+    },i);
+    await interact('cache');
+    await interact('vault');
+    expect((await active()).opened).toEqual(['cache']);
+    await page.evaluate(async url=>{
+      const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+      d.hitMonster(d.boss,99999,{},(await import(url)).session().core.derivedStats());
+    },url);
+    // Boss XP may earn one or more picks. Finish each before opening the vault.
+    const pending = () => page.evaluate(async url =>
+      (await import(url)).session().core.state.player.pendingSkills ?? 0, url);
+    for (let n=await pending(); n>0; n--) {
+      await page.waitForFunction(()=>{
+        const game=(globalThis as any).ascentGame;
+        const ui=game.scene.getScene('ui');
+        return game.scene.isPaused('dungeon') && ui.panel==='choice' && ui.time.now>=ui.choiceReady;
+      });
+      await page.mouse.click(188,398);
+      await expect.poll(pending).toBe(n-1);
+    }
+    await interact('vault');
+    const a=await active();
+    expect(a.opened).toEqual(['cache','vault']);
+    expect(a.loot.gear).toHaveLength(i*2);
+    if(i===2){
+      await page.reload();
+      await page.waitForFunction(()=>!!(globalThis as any).ascentGame?.scene.getScene('dungeon')?.nextPortal);
+      await interact('vault');
+      expect((await active()).loot).toEqual(a.loot);
+    }
+    if(i===5) expect(await page.evaluate(()=>(globalThis as any).ascentGame.scene.getScene('dungeon').nextPortal)).toBeNull();
+    await interact(i===5?'clearPortal':'nextPortal');
+  }
+  expect(await active()).toBeNull();
+  expect(await page.evaluate(async url=>(await import(url)).session().core.state.inventory.gear.length,url)).toBe(10);
+  expect(errors).toEqual([]);
+});

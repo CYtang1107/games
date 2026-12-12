@@ -1,3 +1,5 @@
+import { paintStone } from './stone';
+import { paintVillage } from './village';
 import Phaser from 'phaser';
 import { ART, ART_KEYS, FOAM_E, FOAM_N, FOAM_S, FOAM_W, type ArtOp } from '../world/tileArt';
 
@@ -13,14 +15,15 @@ const WATER_KEYS = ART_KEYS.filter((k) => k.startsWith('water'));
 type Ctx = CanvasRenderingContext2D;
 
 function drawWater(ctx: Ctx, x: number, mask: number, phase: number): void {
-  ctx.fillStyle = '#2f6fa8';
+  ctx.fillStyle = '#236c91';
   ctx.fillRect(x, 0, T, T);
-  ctx.fillStyle = '#3a7cb6';
-  ctx.fillRect(x, 6, T, 4);
-  // Ripples slide sideways a little each phase, so the river shimmers.
-  ctx.fillStyle = '#8cc4ec';
-  for (const row of [3, 8, 12]) ctx.fillRect(x + ((row * 5 + phase * 3) % 12), row, 4, 1);
-  ctx.fillStyle = '#d8eef8';
+  for (const [dx, y, width] of [[0, 3, 7], [6, 5, 10], [1, 11, 9], [10, 13, 6]] as const) {
+    ctx.fillStyle = '#2883a0';
+    ctx.fillRect(x + dx, y, width, 2);
+    ctx.fillStyle = y === 5 || y === 11 ? '#70caca' : '#38a6b2';
+    ctx.fillRect(x + dx + (y + phase) % 3, y, width - 4, 1);
+  }
+  ctx.fillStyle = '#b5f2df';
   if (mask & FOAM_N) ctx.fillRect(x, 0, T, 2);
   if (mask & FOAM_S) ctx.fillRect(x, T - 2, T, 2);
   if (mask & FOAM_W) ctx.fillRect(x, 0, 2, T);
@@ -88,6 +91,33 @@ export function bakeArtTiles(scene: Phaser.Scene): void {
   const ctx = tex.getContext();
   ART_KEYS.forEach((k, i) => {
     paint(scene, ctx, ART[k]!, i * T, 0);
+    // Colour-grade the static scenery once, leaving sprites and UI at full contrast.
+    if (!k.startsWith('water')) {
+      const tile = ctx.getImageData(i * T, 0, T, T);
+      const pixels = tile.data;
+      for (let p = 0; p < pixels.length; p += 4) {
+        const r = pixels[p]!, g = pixels[p + 1]!, b = pixels[p + 2]!;
+        const green = g > r && g > b;
+        pixels[p] = green ? r * 0.64 + 5 : r * 0.9 + 6;
+        pixels[p + 1] = g * 0.86 + 6;
+        pixels[p + 2] = b * 0.79 + (green ? 38 : 32);
+      }
+      ctx.putImageData(tile, i * T, 0);
+    }
+    if (k === 'grass') {
+      ctx.fillStyle = '#69b783';
+      ctx.fillRect(i * T + 3, 4, 2, 1);
+      ctx.fillRect(i * T + 12, 11, 1, 1);
+    }
+    if (k === 'planks' || k === 'anvil') {
+      ctx.fillStyle = '#f2bb8555';
+      for (let y = 0; y < 16; y += 4) ctx.fillRect(i * T, y, 16, 1);
+      ctx.fillStyle = '#5e3b4855';
+      ctx.fillRect(i * T + 2, 6, 4, 1);
+      ctx.fillRect(i * T + 10, 10, 3, 1);
+    }
+    paintVillage(ctx, k, i * T);
+    paintStone(ctx,k,i*T);
     tex.add(k, 0, i * T, 0, T, T);
   });
   tex.refresh();

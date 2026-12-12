@@ -38,7 +38,9 @@ describe('rollGear', () => {
   it('only drops weapons or armor up to the given tier', () => {
     for (let seed = 1; seed < 100; seed++) {
       const g = rollGear('g1', GEAR_BASES, 1, 0, AFFIXES, new Rng(seed));
-      expect(['copper_sword', 'copper_armor']).toContain(g.baseId);
+      const base = GEAR_BASES.find((b) => b.id === g.baseId)!;
+      expect(base.tier).toBe(1);
+      expect(['weapon', 'armor']).toContain(base.slot);
     }
   });
 });

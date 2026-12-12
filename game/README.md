@@ -5,7 +5,7 @@ Design: `../docs/superpowers/specs/2026-12-11-skill-leveling-rpg-design.md`.
 
 ## Status
 
-Plan 1 (rules core) and Plan 2 (the playable game: home region, gates, skills, tomes, save data) are done.
+Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tomes, save data), Plan 3 (sound) and Plan 4 (Gear tab and weapon types) are done.
 
 ## Commands (run in this folder)
 
@@ -38,6 +38,7 @@ Plan 1 (rules core) and Plan 2 (the playable game: home region, gates, skills, t
 - **Controls list.** A list of the keys sits under the minimap. **H** hides or shows it (remembered in this browser). It is not shown on touch screens, which have labelled buttons.
 - **Clock.** The in-game time sits under the minimap (each 20-minute day runs 06:00 to 06:00; blue at night). It stands still inside gates.
 - **Languages.** English, Simplified Chinese and Japanese. The game starts in your browser's language; switch with the Language button in the System panel (Tab). Menus and messages are translated; monster, item and skill names stay in English.
+- **Sound and music.** Retro chiptune made in code (no audio files): day, night, gate and boss themes that cross-fade, and a sound for every action. Music and Effects volume are in the System panel; N mutes. Sound starts after your first click or key press.
 - **Zoom.** The world is drawn at 1.5× by default. The mouse wheel or **+** / **-** switches between 1×, 1.5× and 2×; the HUD and panels never zoom. The choice is kept in this browser.
 - **Dying and shrines.** At 0 HP the screen fades and **YOU DIED** names what beat you. Pick an attuned shrine to wake beside it with full HP and 2 seconds of safety. Press **E** at a waystone to attune to it: the home region has Home (attuned from the start), Riverside and Cave Mouth, and future towns and villages add their own. Dying costs nothing extra; falling in a gate still loses that gate's loot.
 - **Reduced motion.** With *reduce motion* switched on in the system settings, the screen does not shake and hits do not pause the game.
@@ -49,6 +50,21 @@ Plan 1 (rules core) and Plan 2 (the playable game: home region, gates, skills, t
 - A blocked hit does a quarter of its damage. Raise the shield just before a hit lands (within 0.2 s) to **parry**: no damage, and the monster reels for a second.
 - Blocking builds the **Guard** behaviour (1 per block, 3 per parry), which can unlock Stone Auras and Quick Strikes.
 
+## Weapons and gear
+
+- **Six weapon types**, each made in copper and iron at the anvil (iron needs Smithing 5): sword, dagger, axe, spear, hammer and bow. Bare hands punch.
+- **Tap** attack (Space, J, left click or ATK) to strike at once. **Hold** it for a quarter second or more: a charge bar fills under you and you move at half speed; let go for the weapon's hold attack. Guarding, rolling or opening a panel cancels a charge.
+  - Sword: slash; hold for a **dash slash** that cuts through everything on the way and cannot be hit.
+  - Dagger: quick **double stab** with extra crit; hold to **throw 3 knives** in a fan.
+  - Axe: wide **cleave**; hold for a **tornado spin** that hits all around while held. Spin for 3 s and you get dizzy for half a second.
+  - Spear: long **thrust**; hold for a **long thrust** with more reach and knockback.
+  - Hammer: heavy **smash**; hold for a **jump and ground slam** that grows with the charge, stuns and cracks the ground.
+  - Bow: fires on release. A short press is a **quick shot**, a long one a **charged shot** that flies further, hits harder and at full charge goes through 3 enemies. Shots aim at the nearest enemy ahead (a marker shows it while you draw).
+- **Arrows.** Every shot uses one arrow. 1 copper makes 20 arrows at the anvil. The arrow count shows beside the hotkeys while a bow is equipped.
+- Crit, Frostbite, Tempest and Vampiric work with every weapon, and attack speed shortens every cooldown. Effects take the weapon's rarity colour; legendary weapons add gold motes. The equipped weapon is drawn in your hand.
+- **Gear tab.** The System panel (Tab) has two tabs, Status and Gear. Gear shows your character with three equipment slots (click a slot to take the item off), your stats, the bag (click an item to equip it; hover for a tooltip that compares it with what you wear), your materials with names and counts, your tomes, and Essence and pity. On a touch screen the first tap shows the tooltip and a second tap acts.
+- The anvil's Craft tab shows each recipe's picture and the materials it needs (have/need).
+
 ## How it fits together
 
 - `src/data/` â€” tables: affixes, gear, recipes, fish, ores, monsters, tag rules, skill parts,
@@ -57,10 +73,12 @@ Plan 1 (rules core) and Plan 2 (the playable game: home region, gates, skills, t
   - `handle(event)` for things that happen in the world (kills, dodges, catches, gates) and
     `advanceDay(spawnPointIds)` return `Notice[]` for the System window
   - commands for UI actions (`craft`, `applyTome`, `combineTomes`, `salvageTome`, `buyTome`,
-    `equip`, `setHotkey`, `allocateStat`, `dungeonFor`) return a `Result`: on failure
+    `equip`, `unequip`, `spendArrow`, `setHotkey`, `allocateStat`, `dungeonFor`) return a `Result`: on failure
     `{ ok: false, reason }`, on success `{ ok: true, value, notices }`
   - read helpers: `state` (read-only view), `snapshot()` (deep copy for saving), `derivedStats()`,
-    `luck(activity)`, `gearBonuses()`
+    `luck(activity)`, `gearBonuses()`, `equippedWeaponKind()`
+- `src/game/weapons.ts` - weapon attack rules (tap and hold specs, hit shapes, charge, auto-aim), pure and tested;
+  `src/scenes/weaponAttacks.ts` runs them in the play scene.
 - `src/core/save.ts`:
   - `writeSave(localStorage, core.snapshot())` alternates two slots; `loadSave(localStorage)` returns
     `{ state, notices }`. If `state` is null and there are notices (damaged saves, or a save from a

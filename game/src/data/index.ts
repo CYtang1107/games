@@ -1,5 +1,5 @@
 import { AFFIXES, type AffixDef } from './affixes';
-import { FISH, ORES, type CatchDef } from './catches';
+import { FISH, ORES, SUPPLIES, type CatchDef, type SupplyDef } from './catches';
 import { GEAR_BASES, type GearBase } from './gear';
 import { MONSTERS, type MonsterDef } from './monsters';
 import { RECIPES, type RecipeDef } from './recipes';
@@ -13,6 +13,8 @@ export interface GameData {
   recipes: RecipeDef[];
   fish: CatchDef[];
   ores: CatchDef[];
+  /** Materials made at the anvil (arrows). */
+  supplies: SupplyDef[];
   monsters: MonsterDef[];
   skillParts: Record<TagId, TagParts>;
   uniqueSkills: UniqueSkillDef[];
@@ -24,7 +26,13 @@ export const DATA: GameData = {
   recipes: RECIPES,
   fish: FISH,
   ores: ORES,
+  supplies: SUPPLIES,
   monsters: MONSTERS,
   skillParts: SKILL_PARTS,
   uniqueSkills: UNIQUE_SKILLS,
 };
+
+/** A material's English name (fish, ore or made supply), or the id if unknown. */
+export function materialName(id: string, d: GameData = DATA): string {
+  return [...d.fish, ...d.ores, ...d.supplies].find((c) => c.id === id)?.name ?? id;
+}

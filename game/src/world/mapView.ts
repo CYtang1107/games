@@ -3,8 +3,8 @@ import type { TileKind } from './map';
 
 /** Map colour of each tile kind. */
 export const MAP_COLORS: Readonly<Record<TileKind, number>> = {
-  grass: 0x4c8a3c, tree: 0x24502a, water: 0x2f6fa8, bridge: 0x9a7445, rock: 0x4a3a34,
-  cave: 0xc8955c, ore: 0xd08a3c, wall: 0x7a5a3a, floor: 0xb08a5a, anvil: 0xff9a40,
+  grass: 0x4c8a3c, tree: 0x24502a, water: 0x2f6fa8, bridge: 0x9a7445, rock: 0x353449,
+  cave: 0x807c9b, ore: 0xd08a3c, wall: 0x7a5a3a, floor: 0xb08a5a, anvil: 0xff9a40,
 };
 
 /** Colour of map tiles not yet seen. */

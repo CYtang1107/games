@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { DerivedStats } from '../core/GameCore';
+import { sfx } from '../audio/player';
 import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { alert, damage, stagger, stepBrain } from '../game/combat';
@@ -9,7 +10,7 @@ import { readZoom } from '../game/zoom';
 import { shrineName, t as tr } from '../i18n';
 import { castPlan, distToSegment, skillShort, type CastPlan } from '../game/skillCast';
 import {
-  ATTACK_RADIUS, ATTACK_REACH, DEATH_FADE_MS, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_SPEED,
+  DEATH_FADE_MS, DODGE_SPEED, LOW_HP, MONSTER_AGGRO, MONSTER_REACH, MONSTER_SPEED,
   PERFECT_DODGE_MS, RESPAWN_FADE_MS, TILE,
 } from '../game/tuning';
 import { isSolid, SOLID_KINDS, TILE_KINDS, tileAt, type Grid, type Point, type TileKind } from '../world/map';
@@ -19,10 +20,11 @@ import { ART_INDEX, ART_TEXTURE } from './artTiles';
 import { Controls, type InputSnapshot } from './controls';
 import { Fx } from './fx';
 import { Lighting, type Light } from './lighting';
+import { WeaponAttacks } from './weaponAttacks';
 
 interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
 interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean; color: number }
-interface HitOptions { slow?: { ms: number; factor: number }; knockback?: number; unawareBonus?: number; crit?: boolean }
+export interface HitOptions { slow?: { ms: number; factor: number }; knockback?: number; unawareBonus?: number; crit?: boolean }
 
 const ELEMENT_COLOR: Record<string, number> = { Frost: 0x9ad0ff, Stone: 0xc8a070, Tide: 0x4aa0e0, Shadow: 0x9a70d0, none: 0xffffff };
 const dist = (a: Point, b: Point) => Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
@@ -44,6 +46,14 @@ export abstract class ArenaScene extends Phaser.Scene {
   prompt = '';
   /** True while a UI panel is open: the player and monsters stop. */
   uiOpen = false;
+
+  pauseForChoice(paused: boolean): void {
+    if (paused) this.scene.pause();
+    else {
+      this.skipInput = true;
+      this.scene.resume();
+    }
+  }
   /** False until setupArena has run, and after the scene starts leaving. */
   protected ready = false;
   private auras: Aura[] = [];
@@ -60,6 +70,8 @@ export abstract class ArenaScene extends Phaser.Scene {
   private skipInput = false;
   private spawnPoint: Point = { x: 0, y: 0 };
   private torches: { x: number; y: number; glow: Phaser.GameObjects.Image }[] = [];
+  /** Weapon taps, charges, hold attacks and projectiles. */
+  weapons!: WeaponAttacks;
 
   /** A monster died and the kill was reported. Destroy it, or schedule a respawn. */
   protected abstract onMonsterDied(m: Monster): void;
@@ -134,6 +146,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.controls = new Controls(this);
     this.monsters = this.physics.add.group();
     this.physics.add.collider(this.monsters, this.layer);
+    this.threat=this.add.graphics().setDepth(2.8);
     this.auraRing = this.add.graphics().setDepth(3);
     this.lighting = new Lighting(this, this.darkColor());
     this.torches = torchSpots(grid).map((p) => {
@@ -145,6 +158,11 @@ export abstract class ArenaScene extends Phaser.Scene {
     });
 
     this.fx = new Fx(this);
+    this.weapons = new WeaponAttacks(this, {
+      live: () => this.liveMonsters(),
+      hit: (m, amount, o, stats) => this.hitMonster(m, amount, o, stats),
+      nearest: (p, range, exclude) => this.nearestTo(p, range, exclude),
+    });
     this.lastLevel = session().core.state.player.level;
     this.physics.world.resume(); // in case the scene left during a hit-stop
 
@@ -186,13 +204,15 @@ export abstract class ArenaScene extends Phaser.Scene {
     // Guarding: slow, and no attacks, rolls or casts until the guard comes down.
     const guarding = !this.uiOpen && input.guard && !this.player.dodging(now);
     this.player.setGuard(guarding, now);
-    this.player.steer(input, stats, now, this.uiOpen);
-
-    if (!this.uiOpen && !guarding) {
-      if (input.dodge && this.player.tryDodge(now, stats)) this.fx.dust(this.player.x, this.player.y);
-      if (input.attack && this.player.tryAttack(now, stats)) this.swing(stats);
-      if (input.skill !== null) this.castSkill(input.skill, stats, now);
+    // A roll this frame cancels any charge, so check it before the weapon runs.
+    const rolling = !this.uiOpen && !guarding && !this.weapons.dizzy(now) && input.dodge && this.player.tryDodge(now, stats);
+    if (rolling) {
+      this.fx.dust(this.player.x, this.player.y);
+      sfx('roll');
     }
+    const w = this.weapons.update(input, stats, now, { canAct: !this.uiOpen && !guarding && !this.player.dodging(now), paused: this.uiOpen });
+    this.player.steer(input, stats, now, this.uiOpen || w.frozen, w.speed*this.movementFactor());
+    if (!this.uiOpen && !guarding && !w.frozen && input.skill !== null) this.castSkill(input.skill, stats, now);
     const dodge = this.player.finishedDodge(now);
     // Only a roll with a monster nearby counts, so rolling in an empty field does not farm Evasion.
     if (dodge && this.monsterNear(MONSTER_AGGRO)) s.send({ type: 'Dodge', perfect: dodge.perfect });
@@ -252,6 +272,8 @@ export abstract class ArenaScene extends Phaser.Scene {
   /** HP reached 0: everything stops, the player topples and the view fades; then the scene decides what follows. */
   private fallDown(): void {
     this.dead = true;
+    sfx('death');
+    this.weapons.cancel();
     this.prompt = '';
     for (const m of this.liveMonsters()) m.setVelocity(0, 0);
     this.player.fall();
@@ -287,6 +309,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.player.rise(s.time, s.core.derivedStats().maxHp);
     this.lastHitBy = null;
     this.dead = false;
+    sfx('wake');
     this.skipInput = true;
     this.physics.world.resume();
     this.cameras.main.centerOn(this.player.x, this.player.y);
@@ -315,6 +338,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       prompt: this.prompt,
       hotkeys,
       boss: boss && boss.active ? { name: boss.def.name, hp: Math.max(0, boss.hp), maxHp: boss.def.hp } : null,
+      arrows: s.core.equippedWeaponKind() === 'bow' ? (s.core.state.inventory.materials.arrow ?? 0) : null,
     };
   }
 
@@ -349,34 +373,6 @@ export abstract class ArenaScene extends Phaser.Scene {
 
   // ---- combat ----
 
-  private swing(stats: DerivedStats): void {
-    const f = this.player.facing;
-    const cx = this.player.x + f.x * ATTACK_REACH;
-    const cy = this.player.y + f.y * ATTACK_REACH;
-    const fx = this.add.image(cx, cy, 'swing').setDepth(6).setRotation(Math.atan2(f.y, f.x));
-    this.time.delayedCall(90, () => fx.destroy());
-
-    const hit: Monster[] = [];
-    let first: Point | null = null;
-    // Frostbite (slowOnHit) slows by its value, up to 60%.
-    const slow = stats.slowOnHit > 0 ? { ms: 1500, factor: 1 - Math.min(0.6, stats.slowOnHit) } : undefined;
-    for (const m of this.liveMonsters()) {
-      if (Phaser.Math.Distance.Between(cx, cy, m.x, m.y) > ATTACK_RADIUS + 6 * m.size) continue;
-      const crit = Math.random() < stats.critChance;
-      if (crit) session().send({ type: 'CriticalHit' });
-      first ??= { x: m.x, y: m.y };
-      hit.push(m);
-      this.hitMonster(m, damage(stats.attack, 0, crit), { slow, crit }, stats);
-    }
-    // Tempest (chainHit): each point also strikes one more nearby monster for half damage.
-    for (let i = 0; i < stats.chainHit && first; i++) {
-      const next = this.nearestTo(first, 60, hit);
-      if (!next) break;
-      hit.push(next);
-      this.hitMonster(next, Math.max(1, Math.round(stats.attack / 2)), { slow }, stats);
-    }
-  }
-
   /** Damage one monster: alert it, flash, shove, slow, heal from Vampiric, and report a kill. */
   protected hitMonster(m: Monster, amount: number, o: HitOptions, stats: DerivedStats): void {
     if (!m.active) return;
@@ -399,7 +395,9 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.fx.number(m.x, m.y - 6 * m.size, dealt, o.crit ? 'crit' : 'dealt');
     if (o.crit) this.fx.hitStop(70);
     else if (m.def.boss) this.fx.hitStop(40);
+    sfx(o.crit ? 'crit' : 'hit');
     if (m.hp <= 0) {
+      sfx(m.def.boss ? 'bossDie' : 'monsterDie');
       this.fx.puff(m.x, m.y);
       this.onMonsterDied(m);
     }
@@ -419,39 +417,55 @@ export abstract class ArenaScene extends Phaser.Scene {
     return best;
   }
 
+  protected movementFactor():number {return 1;}
+  protected specialAttack(_m:Monster,_dt:number,_now:number,_stats:DerivedStats):boolean {return false;}
+  private threat!:Phaser.GameObjects.Graphics;
+
+  protected monsterHit(m:Monster,now:number,stats:DerivedStats,power=1):void {
+    const raw = damage(m.def.damage*power, stats.defense, false);
+    const g = blockOutcome(raw, this.player.guardSince, now);
+    if (g.blocked && this.player.exposed(now)) {
+      session().send({ type: 'Block', parry: g.parry });
+      sfx(g.parry ? 'parry' : 'block');
+      this.fx.hit(this.player.x + this.player.facing.x * 6, this.player.y + this.player.facing.y * 4, g.parry);
+      if (g.parry) {
+        stagger(m.brain, STAGGER_MS);
+        m.staggerUntil = now + STAGGER_MS;
+        this.fx.hitStop(60);
+      }
+    }
+    const taken = g.taken > 0 ? this.player.struck(now, g.taken) : 0;
+    if (taken > 0) {
+      this.lastHitBy = m.def.name;
+      session().send({ type: 'DamageTaken', amount: taken });
+      sfx('hurt');
+      this.fx.shake();
+      this.fx.number(this.player.x, this.player.y - 10, taken, 'taken');
+    }
+  }
+
   private updateMonsters(delta: number, now: number, stats: DerivedStats): void {
     if (this.uiOpen) {
       for (const m of this.liveMonsters()) m.setVelocity(0, 0);
       return;
     }
+    this.threat.clear();
     // While rolling, the player moves away fast, so a strike is judged over the roll's reach too.
     const rollReach = this.player.dodging(now) ? (DODGE_SPEED * PERFECT_DODGE_MS) / 1000 : 0;
     for (const m of this.liveMonsters()) {
+      if(this.specialAttack(m,delta,now,stats))continue;
       const d = dist(m, this.player);
       const reach = MONSTER_REACH * m.size;
       const { strikes } = stepBrain(m.brain, d, delta, reach);
       if (m.brain.state === 'chase') this.physics.moveToObject(m, this.player, MONSTER_SPEED * m.speedFactor(now));
       else m.setVelocity(0, 0);
+      if(m.brain.state==='telegraph'){
+        this.threat.fillStyle(0xff4a34,0.19).fillCircle(m.x,m.y,reach+6);
+        this.threat.lineStyle(1,0xff946c).strokeCircle(m.x,m.y,reach+6);
+      }
       m.showState(now);
       if (strikes && d <= reach + 6 + rollReach) {
-        const raw = damage(m.def.damage, stats.defense, false);
-        const g = blockOutcome(raw, this.player.guardSince, now);
-        if (g.blocked && this.player.exposed(now)) {
-          session().send({ type: 'Block', parry: g.parry });
-          this.fx.hit(this.player.x + this.player.facing.x * 6, this.player.y + this.player.facing.y * 4, g.parry);
-          if (g.parry) {
-            stagger(m.brain, STAGGER_MS);
-            m.staggerUntil = now + STAGGER_MS;
-            this.fx.hitStop(60);
-          }
-        }
-        const taken = g.taken > 0 ? this.player.struck(now, g.taken) : 0;
-        if (taken > 0) {
-          this.lastHitBy = m.def.name;
-          session().send({ type: 'DamageTaken', amount: taken });
-          this.fx.shake();
-          this.fx.number(this.player.x, this.player.y - 10, taken, 'taken');
-        }
+        this.monsterHit(m,now,stats);
       }
     }
   }
@@ -484,12 +498,14 @@ export abstract class ArenaScene extends Phaser.Scene {
         const cy = py + f.y * plan.reach;
         this.flashShape((g) => g.fillStyle(color, 0.45).fillCircle(cx, cy, plan.radius));
         this.fx.burst(cx, cy, color);
+        sfx('skillArc');
         used(this.hitWhere((m) => hits(m, cx, cy, plan.radius), plan, stats));
         break;
       }
       case 'circle':
         this.flashShape((g) => g.lineStyle(3, color, 0.8).strokeCircle(px, py, plan.radius));
         this.fx.burst(px, py, color);
+        sfx('skillCircle');
         used(this.hitWhere((m) => hits(m, px, py, plan.radius), plan, stats));
         break;
       case 'line': {
@@ -509,11 +525,13 @@ export abstract class ArenaScene extends Phaser.Scene {
         this.player.grantInvuln(now, 300);
         this.flashShape((g) => g.lineStyle(plan.radius, color, 0.35).lineBetween(px, py, ex, ey));
         this.fx.burst(ex, ey, color);
+        sfx('skillLine');
         used(this.hitWhere((m) => distToSegment(m.x, m.y, px, py, ex, ey) <= plan.radius + 6 * m.size, plan, stats));
         break;
       }
       case 'aura':
         this.auras.push({ until: now + plan.durationMs, nextTick: now, plan, skillId: id, counted: false });
+        sfx('skillAura');
         this.fx.burst(px, py, color);
         break;
       case 'trap': {
@@ -521,6 +539,7 @@ export abstract class ArenaScene extends Phaser.Scene {
         const y = py + f.y * plan.reach;
         const sprite = this.add.image(x, y, 'trap').setDepth(2).setTint(color);
         this.traps.push({ x, y, until: now + plan.durationMs, plan, sprite, skillId: id, counted: false, color });
+        sfx('skillTrap');
         break;
       }
     }

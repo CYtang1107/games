@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Gear, Skill } from '../../src/core/types';
-import { noticeText } from '../../src/game/noticeText';
+import { affixEffectText, gearTypeWord, materialSource, noticeText } from '../../src/game/noticeText';
 
 const skill: Skill = {
   id: 's1', name: 'Quick Shadow Dash', source: 'generated', action: 'Dash',
@@ -33,5 +33,23 @@ describe('noticeText', () => {
   it('falls back to the raw id for unknown materials and affixes', () => {
     expect(noticeText({ type: 'materialGained', materialId: 'mystery', qty: 2, pending: false })).toBe('+2 mystery');
     expect(noticeText({ type: 'tomeGained', tome: { id: 't2', affixId: 'gone', tier: 1 }, pending: false })).toBe('Got a tome: gone I.');
+  });
+});
+
+describe('gear tooltip words', () => {
+  it('describes affix effects, as percentages where they are fractions', () => {
+    expect(affixEffectText('keen', 2)).toBe('crit +6%');
+    expect(affixEffectText('sturdy', 1)).toBe('DEF +3');
+    expect(affixEffectText('tempest', 1)).toBe('chains to 1 more');
+    expect(affixEffectText('nope', 1)).toBe('');
+  });
+  it('says where each material comes from', () => {
+    expect(materialSource('copper')).toBe('Found by mining');
+    expect(materialSource('carp')).toBe('Caught by fishing');
+    expect(materialSource('arrow')).toBe('Made at the anvil');
+  });
+  it('names weapon kinds and other slots', () => {
+    expect(gearTypeWord('iron_spear')).toBe('spear');
+    expect(gearTypeWord('copper_armor')).toBe('armor');
   });
 });

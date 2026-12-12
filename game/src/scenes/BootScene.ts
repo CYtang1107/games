@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { installAudio } from '../audio/player';
+import { readAudio } from '../audio/settings';
 import { initLang, measureString, px, t, textRes } from '../i18n';
 import { noticeText } from '../game/noticeText';
 import { session, setSession } from '../game/runtime';
@@ -27,6 +29,7 @@ export class BootScene extends Phaser.Scene {
     const { store, persistent } = safeStore();
     // Before any notice text is made: the saved choice, else the browser's language.
     initLang(store, navigator.languages?.length ? navigator.languages : [navigator.language]);
+    installAudio(readAudio(store));
     const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
     const boot = Session.boot(store, seed);
     if (boot.kind === 'ready') {

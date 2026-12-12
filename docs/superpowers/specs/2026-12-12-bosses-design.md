@@ -15,8 +15,9 @@ Today every rank-gate boss uses the floor-1 pattern of the Jade Guardian, and is
 
 ## 2. The entrance and the finish
 
-- **Entrance:** on entering the boss room, a name banner with the rank shows for about 1.5 s. A wide boss health bar sits at the top of the screen, extending the existing `bossForHud`. A roar sound plays and the camera shakes. Player control is not taken away.
-- **Finish:** the killing blow gives a short slow motion (about 0.4 s at 30% speed), a gold burst and the `bossDie` sound.
+The user's PR #6 added `BossEntrance` (`src/scenes/bossEntrance.ts`): a name banner, a sealed arena and a camera move. Reuse it for rank-gate bosses as well, with the boss's own name and rank on the banner. Only the finish is new: the killing blow gives a short slow motion (about 0.4 s at 30% speed), a gold burst and the `bossDie` sound.
+
+Depth bosses also give a castable soul on their first kill (PR #6, `awakening.ts`). Trophies and boss sets (section 4) come on top of that and don't replace souls.
 
 ## 3. A third phase for the final boss
 

@@ -42,7 +42,7 @@ player took no damage since the first blow on that boss.
 ## Save
 
 `SAVE_VERSION` 6 -> 7. Migration 6 adds `achievements: {}`. Validation rejects a
-non-object or a non-positive or non-finite time; unknown ids are dropped quietly
+non-object or a non-positive or non-finite time; unknown ids are kept and ignored
 (an id may be retired). The save syncs to the cloud with everything else.
 
 ## Retroactive unlocks
@@ -53,11 +53,12 @@ count. Session shows one line: "N achievements recognised" (en/zh/ja).
 
 ## Toast
 
-A 220 x 44 panel slides in from the top right: the icon in a gold frame, the
+A 150 x 28 panel (the view is 480 x 270) slides in from the top right: the icon in a gold frame, the
 name, and "Achievement unlocked". A soft two-note chime plays (synth, like the
 other sounds). Toasts queue and show one at a time for about 3.2 s. The panel sits
-at y 62, under the top-right HUD and clear of the boss HP bar (top centre). It is
-hidden, and the queue waits, while the map or death screen is open.
+at y 74, under the minimap and clear of the boss HP bar (top centre). It is
+hidden, and the queue waits, while any panel (the map and death screen included) or a
+boss entrance is up, so it never covers a panel's controls.
 
 ## System tab "Achievements"
 

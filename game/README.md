@@ -119,6 +119,14 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - All of this is kept in the browser (`ascent.keys`, `ascent.display`, with `ascent.audio` and `ascent.lang`), never in the save, and changes nothing in play. A stored fullscreen choice is applied on the first click or key press (browsers need one).
 - Code: `src/game/padMap.ts` (pad buttons, stick dead zone, menu repeat), `src/game/bindings.ts` (bindings and their checks), `src/game/focusNav.ts` (which button the focus moves to), `src/game/prefs.ts` (display choices); `src/scenes/SettingsScene.ts`, `src/scenes/panelFocus.ts`, `src/scenes/pad.ts`. `e2e/settings.spec.ts` rebinds a key, toggles fullscreen and drives a fake pad.
 
+## Achievements
+
+- 36 achievements cover combat, every boss and the depths, rank ups, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Rank achievements above D (and the C to S rank bosses) join the list on their own when the rank cap rises.
+- An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
+- System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
+- The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
+- Unlocks are kept in the save (version 7, `achievements`: id to unlock time) and sync to the cloud with it. An older save unlocks what it already proves quietly on load and shows one line, "N achievements recognised".
+
 ## How it fits together
 
 - `src/data/` — tables: affixes, gear, recipes, fish, ores, monsters, tag rules, skill parts,

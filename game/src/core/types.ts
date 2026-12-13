@@ -123,6 +123,7 @@ export interface GameState {
   loot: { pity: number; essence: number; prayed?: boolean; epicMisses?:number; legendMisses?:number };
   world: {
     day: number;
+    started?: boolean;
     gates: Gate[];
     activeGate: ActiveGate | null;
     /** Shrines the player has attuned to and can respawn at, as `region:name` ids. */

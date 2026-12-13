@@ -4,7 +4,10 @@ type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 type EmitterConfig = Phaser.Types.GameObjects.Particles.ParticleEmitterConfig;
 
 /** True when the system asks for less motion: then there is no screen shake and no hit-stop. */
+let lowMotion=false;
+export function setLowMotion(value:boolean){lowMotion=value;}
 export function reducedMotion(): boolean {
+  if(lowMotion)return true;
   return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
 
@@ -14,7 +17,7 @@ const FONT = { fontFamily: 'monospace', stroke: '#000000', strokeThickness: 2, r
 export class Fx {
   /** Scene-clock time until which the arena holds still (hit-stop). */
   stopUntil = 0;
-  private readonly calm = reducedMotion();
+  private get calm(){return reducedMotion();}
   private readonly sparks: Emitter;
   private readonly dustCloud: Emitter;
   private readonly drops: Emitter;

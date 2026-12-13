@@ -1,3 +1,6 @@
+import { setLowMotion } from './fx';
+import { objective,journal } from './journey';
+import { goal,bearing } from '../game/journey';
 import { drawRuneLock } from './runePanel';
 import { awakeningPanel,loc } from './awakeningPanel';
 import { GEMS } from './stone';
@@ -57,11 +60,16 @@ const KEY_LINES: readonly [string, MsgKey][] = [
   ['1-4', 'keys.skills'], ['Tab', 'keys.system'], ['M', 'keys.map'], ['Wheel', 'keys.zoom'], ['N', 'keys.mute'], ['H', 'keys.hide'],
 ];
 
-type Panel ='runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
+type Panel ='pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
 type AnvilTab = 'craft' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
 export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive';
 
 export class UIScene extends Phaser.Scene {
+  private guide!:Phaser.GameObjects.Text;
+  private guideArrow!:Phaser.GameObjects.Triangle;
+  private guideOn=true;
+  private calm=false;
+  private saving='';
   private bars!: Phaser.GameObjects.Graphics;
   private status!: Phaser.GameObjects.Text;
   private soulText!: Phaser.GameObjects.Text;
@@ -129,6 +137,11 @@ export class UIScene extends Phaser.Scene {
       this.aiAvailable = on;
       this.panelDirty = true;
     });
+    this.calm=session().saveStore.getItem('ascent.calm')==='1';
+    this.guideOn=session().saveStore.getItem('ascent.guide')!=='0';
+    this.guide=this.add.text(5,38,'',{...font(),color:'#ffdc96',backgroundColor:'#102137',padding:{left:17,right:5,top:2,bottom:2}}).setInteractive({useHandCursor:true});
+    this.guide.on('pointerdown',()=>{if(this.panel==='none')this.toggle('pause');});
+    this.guideArrow=this.add.triangle(13,44,0,0,9,4,0,8,0x6de2cb).setOrigin(.5);
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', font());
     this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...font(), color: '#ffb0b0', backgroundColor: '#10192e' }).setOrigin(0.5, 0);
@@ -183,7 +196,12 @@ export class UIScene extends Phaser.Scene {
         // Storage is full or blocked: the choice just is not remembered.
       }
     });
-    kb.addKey('ESC').on('down', () => { if (this.panel !== 'none') this.toggle(this.panel); });
+    kb.addKey('ESC').on('down', () => this.toggle(this.panel==='none'?'pause':this.panel));
+    const pauseOnBlur=()=>{
+      if(location.protocol==='ascent:' && this.scene.isActive() && this.panel==='none' && !playScene()?.dead)this.toggle('pause');
+    };
+    this.game.events.on('blur',pauseOnBlur);
+    this.events.once('shutdown',()=>this.game.events.off('blur',pauseOnBlur));
     // Zoom the world (not the HUD): + / - (with or without the numpad) or the mouse wheel, only during play.
     const zoomBy = (dir: 1 | -1) => {
       if (playScene()?.introducingBoss) return;
@@ -279,10 +297,10 @@ export class UIScene extends Phaser.Scene {
     const open = this.panel !== 'none';
     // Anchored at its bottom edge so long lines grow upward, never over the prompt or hotkeys.
     this.logText.setPosition(8, open ? VIEW_H - 22 : VIEW_H - 50);
-    this.logText.setBackgroundColor(open ? '#0c1424' : '');
-    this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
+    this.logText.setBackgroundColor(open ? '#0c1424' : 'rgba(7,15,33,0.7)');
+    this.logText.setText(this.log.slice(open ? -2 : -3).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -326,7 +344,7 @@ export class UIScene extends Phaser.Scene {
     this.arrowText.setVisible(showArrows);
     if (showArrows) this.arrowText.setText(String(hud.arrows)).setColor(hud.arrows === 0 ? '#ff8080' : '#e8f5e0');
 
-    this.updateMap(play, time);
+    this.updateMap(play, time, !!hud.boss);
     this.keysText.setVisible(!play.introducingBoss && !touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
     const floorKeys = ['depth.b1','depth.b2','depth.b3','depth.b4','depth.b5'] as const;
@@ -353,7 +371,7 @@ export class UIScene extends Phaser.Scene {
     this.bars.fillStyle(0xffffff, 0.36).fillRect(x, y, length, 1);
   }
 
-  private updateMap(play: PlayScene, time: number): void {
+  private updateMap(play: PlayScene, time: number, boss:boolean): void {
     const view = play.mapView();
     if (play !== this.mapPlay || view.version !== this.mapVersion) {
       this.mapPlay = play;
@@ -365,6 +383,15 @@ export class UIScene extends Phaser.Scene {
       if (this.panel === 'map') this.drawPanel();
     }
     // Panels cover the middle of the screen; the minimap hides under them instead of poking over a corner.
+    const guide=this.guideOn && !touch.active && !play.introducingBoss && this.panel==='none' && !boss;
+    this.guide.setVisible(guide);
+    this.guideArrow.setVisible(false);
+    if(guide){
+      const id=goal(session().core.state);
+      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):null;
+      this.guide.setText(objective(id)+(target?'   '+target.tiles:'')+'    [Esc]');
+      if(target)this.guideArrow.setVisible(true).setRotation(target.angle);
+    }
     const shown = !play.introducingBoss && this.panel === 'none';
     this.minimapBox.setVisible(shown);
     this.minimap.setVisible(shown);
@@ -413,6 +440,12 @@ export class UIScene extends Phaser.Scene {
 
   private toggle(p: Panel): void {
     if (playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
+    if(this.panel==='pause' && p!=='pause')return;
+    if(p==='pause'){
+      if(playScene()?.dead)return;
+      this.saving='';
+      playScene()?.pauseForChoice(this.panel!=='pause');
+    }
     if(this.panel==='runes' && p!=='runes')return;
     if(p==='runes'){
       this.runeHint=false;
@@ -437,7 +470,45 @@ export class UIScene extends Phaser.Scene {
     writeAudio(session().saveStore, a);
     setAudioSettings(a);
     if (note) session().note(t(note));
-    if (this.panel === 'system') this.drawPanel();
+    if (this.panel === 'system' || this.panel==='pause') this.drawPanel();
+  }
+
+  private drawPause():void {
+    const k=this.panelKit(),s=session(),st=s.core.state;
+    const pref=(name:string,value:boolean)=>{
+      try{s.saveStore.setItem('ascent.'+name,value?'1':'0');}catch{ /* session only */ }
+      this.drawPanel();
+    };
+    const on=(v:boolean)=>v?loc('On','开','オン'):loc('Off','关','オフ');
+    k.text(29,25,loc('PAUSED   /   JOURNEY','暂停   /   冒险记录','一時停止   /   冒険記録'),'#8ae7d9',10);
+    k.text(34,50,objective(goal(st)),'#ffda87',9);
+    k.layer.add(this.add.rectangle(208,141,1,186,0x375169));
+    k.button(34,69,loc('[ Resume • Esc ]','[ 继续 • Esc ]','[ 再開 • Esc ]'),()=>this.toggle('pause'));
+    k.button(34,87,loc('[ Save ]','[ 保存 ]','[ セーブ ]'),()=>{
+      this.saving=s.save()?loc('Saved','已保存','保存済み'):loc('Save failed','保存失败','保存失敗');
+      this.drawPanel();
+    });
+    k.text(110,87,this.saving,'#9dc7de');
+    for(const [i,key] of (['music','sfx'] as const).entries()){
+      const y=108+i*16;
+      k.text(34,y,t(key==='music'?'sys.music':'sys.sfx',{v:Math.round(this.audio[key]*100)}));
+      for(const d of [-1,1] as const)k.button(158+d*13,y,d===1?'[+]':'[-]',()=>this.changeAudio({...this.audio,[key]:stepVolume(this.audio[key],d)}));
+    }
+    k.button(34,141,loc('Mute','静音','消音')+'  '+on(this.audio.muted),()=>this.changeAudio({...this.audio,muted:!this.audio.muted}));
+    k.button(34,157,loc('Reduce motion','减少动态效果','動きを抑える')+'  '+on(this.calm),()=>{
+      this.calm=!this.calm;setLowMotion(this.calm);pref('calm',this.calm);
+    });
+    k.button(34,173,loc('Guide','引导','ガイド')+'  '+on(this.guideOn),()=>{this.guideOn=!this.guideOn;pref('guide',this.guideOn);});
+    k.button(34,189,t('ui.language',{name:LANG_NAMES[getLang()]}),()=>this.cycleLang());
+    k.button(34,207,loc('[ Save & title ]','[ 保存并回主菜单 ]','[ 保存してタイトルへ ]'),()=>{
+      if(s.save())location.reload();
+      else{this.saving=loc('Save failed','保存失败','保存失敗');this.drawPanel();}
+    });
+    if(location.protocol==='ascent:')k.button(34,224,loc('[ Save & quit ]','[ 保存并退出 ]','[ 保存して終了 ]'),()=>{
+      if(s.save())window.close();
+      else{this.saving=loc('Save failed','保存失败','保存失敗');this.drawPanel();}
+    });
+    journal(k,st);
   }
 
   private drawPanel(): void {
@@ -462,7 +533,8 @@ export class UIScene extends Phaser.Scene {
       frame.fillRect(x, y, x === 20 ? 10 : -10, 1).fillRect(x, y, 1, y === 20 ? 10 : -10);
     }
     this.panelLayer.add(frame);
-    if(this.panel==='runes')drawRuneLock(this.panelKit(),this.runeHint,v=>{this.runeHint=v;this.drawPanel();});
+    if(this.panel==='pause')this.drawPause();
+    else if(this.panel==='runes')drawRuneLock(this.panelKit(),this.runeHint,v=>{this.runeHint=v;this.drawPanel();});
     else if (this.panel === 'system') this.drawSystem();
     else if (this.panel === 'map') this.drawMapPanel();
     else if (this.panel === 'draw') {

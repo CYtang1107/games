@@ -1,3 +1,4 @@
+import { setLowMotion } from './fx';
 import Phaser from 'phaser';
 import { installAudio } from '../audio/player';
 import { readAudio } from '../audio/settings';
@@ -23,6 +24,7 @@ export class BootScene extends Phaser.Scene {
     const { store, persistent } = safeStore();
     // Before any notice text is made: the saved choice, else the browser's language.
     initLang(store, navigator.languages?.length ? navigator.languages : [navigator.language]);
+    setLowMotion(store.getItem('ascent.calm')==='1');
     installAudio(readAudio(store));
     const seed = Math.floor(Math.random() * 2_000_000_000) + 1;
     // The title screen makes the session: it may first swap in the player's cloud save.

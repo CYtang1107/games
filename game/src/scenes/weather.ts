@@ -5,8 +5,9 @@ import { reducedMotion } from './fx';
 // A single screen-space layer. Scene time owns the timer and all particles are procedural.
 export function outdoors(scene:Phaser.Scene,clock:()=>number){
   const layer=scene.add.graphics().setScrollFactor(0).setDepth(21);
-  const calm=reducedMotion();
+
   scene.time.addEvent({delay:50,loop:true,callback:()=>{
+    const calm=reducedMotion();
     const day=clock();
     const t=calm?0:scene.time.now/1000;
     const season=Math.floor(day*5)%5;

@@ -107,6 +107,18 @@ export class GameCore {
   advanceDay(spawnPointIds: string[]): Notice[] {
     const w = this.s.world;
     w.day += 1;
+    return this.openDailyGates(spawnPointIds);
+  }
+
+  firstGates(spawnPointIds:string[]):Notice[]{
+    const w=this.s.world;
+    if(w.day!==1 || w.started || w.activeGate || w.gates.length || !spawnPointIds.length)return [];
+    w.started=true;
+    return this.openDailyGates(spawnPointIds);
+  }
+
+  private openDailyGates(spawnPointIds:string[]):Notice[]{
+    const w=this.s.world;
     const activeId = w.activeGate?.gateId;
     w.gates = w.gates.filter((g) => g.trial || g.id === activeId);
     const used = new Set(w.gates.map((g) => g.spawnPointId));

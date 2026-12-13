@@ -207,7 +207,7 @@ export class WorldScene extends ArenaScene {
 
     const s = session();
     s.setGateSpawns(this.map.gateSpawns.map((g) => g.id));
-    s.note(tr(this.sys.game.device.input.touch ? 'note.welcomeTouch' : 'note.welcomeKeys'));
+    if(this.sys.game.device.input.touch)s.note(tr('note.welcomeTouch'));
     const active = s.core.state.world.activeGate;
     if (active) {
       s.note(tr('note.backInGate'));

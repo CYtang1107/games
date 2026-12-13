@@ -122,6 +122,7 @@ describe('Session days and gates', () => {
     const store = memoryStore();
     const s = new Session(GameCore.newGame(3), store);
     s.setGateSpawns(spawns);
+    expect(s.core.state.world.day).toBe(1);
     expect(s.core.state.world.gates.length).toBeGreaterThan(0);
     expect(s.drain().some((n) => n.type === 'gateOpened')).toBe(true);
     expect(store.getItem(SAVE_KEYS.latest)).not.toBeNull();

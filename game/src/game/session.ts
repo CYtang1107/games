@@ -66,6 +66,7 @@ export class Session {
   /** Start a new game and save it at once. */
   static fresh(store: SaveStore, seed: number): Session {
     const s = new Session(GameCore.newGame(seed), store);
+    try{store.setItem(DAY_CLOCK_KEY,'0');}catch{ /* save reports storage errors */ }
     s.save();
     return s;
   }
@@ -132,7 +133,10 @@ export class Session {
     const saved = Number(this.store.getItem(DAY_CLOCK_KEY));
     if (Number.isFinite(saved) && saved > 0) this.dayElapsed = Math.min(saved, DAY_MS);
     const w = this.core.state.world;
-    if (w.day === 1 && !w.activeGate && w.gates.length === 0) this.newDay();
+    if (w.day===1 && !w.started && !w.activeGate && w.gates.length===0){
+      this.queue.push(...this.core.firstGates(ids));
+      this.save();
+    }
   }
 
   /** End the day: GameCore replaces the ordinary gates (and opens a trial gate when one is due). */

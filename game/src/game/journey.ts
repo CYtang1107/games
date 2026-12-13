@@ -1,0 +1,33 @@
+import type { GameState } from '../core/types';
+import type { MapView,MapMarker } from './runtime';
+
+export function goal(state:Readonly<GameState>){
+  const gate=state.world.activeGate;
+  if(gate){
+    if(!gate.bossKilled)return 'guardian';
+    if(!gate.opened?.includes('vault'))return 'vault';
+    return (gate.floor??1)===5?'bank':'choice';
+  }
+  if(!state.loot.prayed && !state.inventory.gear.length)return 'draw';
+  if(!state.equipped.weapon && state.inventory.gear.some(g=>g.slot==='weapon'))return 'equip';
+  if(!state.equipped.armor && state.inventory.gear.some(g=>g.slot==='armor'))return 'armor';
+  if(!state.tally?.kills)return 'combat';
+  if(state.world.gates.some(g=>g.trial))return 'trial';
+  return state.world.gates.length?'gate':'rest';
+}
+
+export function bearing(view:MapView,kind:MapMarker['kind']){
+  const dx=(m:MapMarker)=>m.x+.5-view.player.x,dy=(m:MapMarker)=>m.y+.5-view.player.y;
+  const distance=(m:MapMarker)=>Math.hypot(dx(m),dy(m));
+  const target=view.markers.filter(m=>m.kind===kind).sort((a,b)=>distance(a)-distance(b))[0];
+  if(!target)return null;
+  return {angle:Math.atan2(dy(target),dx(target)),tiles:Math.round(distance(target))};
+}
+
+export function medals(state:Readonly<GameState>){
+  const counts=state.tally??{};
+  return [
+    [counts.kills??0,25],[counts.parries??0,5],[counts.ore??0,10],[counts.fish??0,5],
+    [counts.crafts??0,3],[state.skills.length,6],[state.souls?.length??0,5],
+  ] as const;
+}

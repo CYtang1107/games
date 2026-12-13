@@ -1,3 +1,5 @@
+import { loc } from './awakeningPanel';
+import { summit } from './summit';
 import Phaser from 'phaser';
 import { sfx } from '../audio/player';
 import type { Notice } from '../core/notices';
@@ -5,7 +7,7 @@ import type { SaveStore } from '../core/save';
 import { noticeText } from '../game/noticeText';
 import { session } from '../game/runtime';
 import { Session } from '../game/session';
-import { VIEW_H, VIEW_W } from '../game/tuning';
+import { VIEW_W } from '../game/tuning';
 import { getLang, LANG_NAMES, measureString, nextLang, px, setLang, t, textRes } from '../i18n';
 import { connectAccount, type Account } from '../platform/claude';
 import {
@@ -161,32 +163,13 @@ export class TitleScene extends Phaser.Scene {
       this.offlineOffered = true;
       this.redraw();
     });
-    void connectAccount().then((a) => this.onAccount(a));
+    if(location.protocol==='ascent:')this.time.delayedCall(1,()=>this.onAccount(null));
+    else void connectAccount().then((a) => this.onAccount(a));
   }
 
   private drawBackground(): void {
-    const g = this.add.graphics();
-    const steps = 18;
-    for (let i = 0; i < steps; i++) {
-      const c = Phaser.Display.Color.Interpolate.ColorWithColor(
-        Phaser.Display.Color.ValueToColor(0x0b0f1e), Phaser.Display.Color.ValueToColor(0x24314a), steps - 1, i,
-      );
-      g.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b), 1);
-      g.fillRect(0, Math.floor((VIEW_H * i) / steps), VIEW_W, Math.ceil(VIEW_H / steps) + 1);
-    }
-    // Fixed stars (a seeded pattern, so every visit looks the same), a few of them twinkling.
-    const rnd = new Phaser.Math.RandomDataGenerator(['ascent']);
-    for (let i = 0; i < 70; i++) {
-      const star = this.add.rectangle(rnd.between(0, VIEW_W), rnd.between(0, VIEW_H - 60), 1, 1, 0xdfe8ff, rnd.realInRange(0.25, 0.9));
-      if (i % 7 === 0) this.tweens.add({ targets: star, alpha: 0.1, duration: rnd.between(900, 2200), yoyo: true, repeat: -1 });
-    }
-    // The ground and the hero standing on it.
-    g.fillStyle(0x10161f, 1);
-    g.fillRect(0, VIEW_H - 22, VIEW_W, 22);
-    g.fillStyle(0x2b3a2a, 1);
-    g.fillRect(0, VIEW_H - 22, VIEW_W, 2);
-    const hero = this.add.image(VIEW_W - 64, VIEW_H - 22, 'dungeon', DUNGEON.player).setOrigin(0.5, 1).setScale(4);
-    this.tweens.add({ targets: hero, y: hero.y - 3, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    summit(this);
+    this.add.image(400,228,'dungeon',DUNGEON.player).setOrigin(.5,1).setScale(2.5);
   }
 
   /** Rebuild every piece of text: after a phase change, a new selection or a language switch. */
@@ -201,18 +184,20 @@ export class TitleScene extends Phaser.Scene {
     title.setShadow(2, 2, '#1a0f00', 0, false, true);
 
     if (this.phase === 'broken') {
+      add(this.add.rectangle(CX,133,460,116,0x0b1428,.97));
       const lines = this.brokenNotices.map(noticeText).filter((x): x is string => x !== null);
       add(this.add.text(16, 76, [t('boot.header'), ...lines].join('\n'), {
         ...font(9), wordWrap: { width: VIEW_W - 32, useAdvancedWrap: true },
       }));
     } else if (this.phase === 'pick') {
+      add(this.add.rectangle(CX,148,462,150,0x0b1428,.96));
       this.drawPick(add);
       return;
     } else {
-      add(this.add.text(CX, 78, t('title.tagline'), font(9, '#b8c6d8')).setOrigin(0.5));
+      add(this.add.text(CX, 78, t('title.tagline'), {...font(9, '#a9e5dd'),align:'center',wordWrap:{width:178,useAdvancedWrap:true}}).setOrigin(0.5));
       if (this.phase === 'confirm') {
         add(this.add.text(CX, 124, t('title.confirmNew'), {
-          ...font(10, '#ffe08a'), align: 'center', wordWrap: { width: VIEW_W - 80, useAdvancedWrap: true },
+          ...font(10, '#ffe08a'), align: 'center', wordWrap: { width: 176, useAdvancedWrap: true },
         }).setOrigin(0.5));
       } else {
         this.accountLines(add);
@@ -226,6 +211,9 @@ export class TitleScene extends Phaser.Scene {
       const chosen = i === this.sel && item.enabled;
       const color = !item.enabled ? '#5a6470' : chosen ? '#ffffff' : '#ffe08a';
       const label = chosen ? `> ${item.label} <` : item.label;
+      if(chosen){
+        add(this.add.rectangle(CX,top+i*18+6,166,17,0x265159).setStrokeStyle(1,0x79d4c9));
+      }
       const txt = add(this.add.text(CX, top + i * 18, label, font(11, color)).setOrigin(0.5, 0));
       if (item.enabled) {
         txt.setInteractive({ useHandCursor: true });
@@ -240,7 +228,7 @@ export class TitleScene extends Phaser.Scene {
           this.press();
         });
       }
-      if (item.aside) add(this.add.text(CX + txt.width / 2 + 10, top + i * 18 + 2, item.aside, font(9, '#8fa3b8')));
+      if (item.aside) add(this.add.text(CX, 141, item.aside, font(9, '#c0dbdc')).setOrigin(.5));
     });
   }
 
@@ -250,7 +238,8 @@ export class TitleScene extends Phaser.Scene {
       return;
     }
     if (!this.account) {
-      add(this.add.text(CX, 112, t('title.offline'), font(9, '#a3b7cb')).setOrigin(0.5));
+      const message=location.protocol==='ascent:'?loc('Local save  •  F11 Fullscreen','本地存档  •  F11 全屏','ローカル保存  •  F11 全画面'):t('title.offline');
+      add(this.add.text(CX, 112, message, {...font(9, '#c5cede'),align:'center',wordWrap:{width:175,useAdvancedWrap:true}}).setOrigin(0.5));
       return;
     }
     // The name is shown as plain text only, and never stored.

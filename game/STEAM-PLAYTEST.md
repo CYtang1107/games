@@ -48,6 +48,10 @@ The 29-second cut uses the actual renderer, game controls, menus, sound effects 
 
 On Windows x64, run `npm run build:windows` from game. Run `node desktop/check.cjs Ascent-win64-XXXXXX` with the printed folder name. Ship the whole folder as one depot with Ascent.exe at the root. Keep bundled notices. Each build uses a fresh directory. The desktop origin is ascent://game and the saves live in the Electron user profile, separate from browser saves. F11 or Alt+Enter toggles fullscreen. Escape pauses during exploration and fighting. Press 1, 2 or 3 to choose a skill card or a path. On the desktop title screen, click a hero slot or press its number before starting. Slot 1 preserves the original local save. Each slot has its own recovery, clock and dungeon state. Language and sound settings are shared.
 
+### Hand off a test build
+
+Run `npm run check:media` after recording the game. From PowerShell inside the game folder, run `.\desktop\package-playtest.ps1 -Build Ascent-win64-XXXXXX` with the actual folder name. Use only a freshly built directory. The script packages the whole folder, includes the English and Chinese quick start, and writes separate player and store ZIPs under `output/playwright/release-XXXXXX`. It compares every archived file with its source using SHA-256. Use the included SHA256SUMS.txt to check transfers. Give testers the Windows ZIP only.
+
 Before public release
 
 - Confirm the product name and artwork rights. Sign the final Windows executable and check the icon at taskbar size. Review the generated store capsule and library artwork against current Steamworks templates.

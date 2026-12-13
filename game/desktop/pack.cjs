@@ -6,6 +6,7 @@ const target=fs.mkdtempSync(path.resolve('Ascent-win64-'));
 const app=path.join(target,'resources','app');
 fs.cpSync(path.dirname(electron),target,{recursive:true,filter:p=>path.basename(p)!=='default_app.asar'});
 fs.renameSync(path.join(target,'electron.exe'),path.join(target,'Ascent.exe'));
+require('./brand.cjs')(path.join(target,'Ascent.exe'));
 fs.mkdirSync(app,{recursive:true});
 fs.copyFileSync('desktop/main.cjs',path.join(app,'main.cjs'));
 fs.writeFileSync(path.join(app,'package.json'),JSON.stringify({name:'ascent',productName:'Ascent',main:'main.cjs',version:require('../package.json').version}));

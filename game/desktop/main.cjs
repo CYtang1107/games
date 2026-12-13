@@ -10,7 +10,7 @@ async function localAsset(request){
   const url=new URL(request.url);
   const file=url.pathname.slice(1);
   const type=mime[path.extname(file)];
-  if(url.host!=='game'||!type||! /^(index\.html|(art|assets)\/[a-zA-Z0-9_.-]+)$/.test(file))
+  if(url.host!=='game'||!type||! /^(index\.html|ascent\.png|(art|assets)\/[a-zA-Z0-9_.-]+)$/.test(file))
     return new Response(null,{status:404});
   try{
     return new Response(await fs.readFile(path.join(root,file)),{headers:{
@@ -27,7 +27,7 @@ else{
     protocol.handle('ascent',localAsset);
     session.defaultSession.setPermissionRequestHandler((_wc,_permission,reply)=>reply(false));
     win=new BrowserWindow({
-      useContentSize:true,width:1280,height:720,minWidth:720,minHeight:450,
+      icon:path.join(root,'ascent.png'),useContentSize:true,width:1280,height:720,minWidth:720,minHeight:450,
       backgroundColor:'#091126',show:false,title:'Ascent',
       webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,devTools:false},
     });

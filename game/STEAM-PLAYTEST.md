@@ -40,7 +40,7 @@ On Windows x64, run `npm run build:windows` from game. Run `node desktop/check.c
 
 Before public release
 
-- Confirm the product name and artwork rights. Replace the default desktop executable icon. Prepare original store capsule and library artwork.
+- Confirm the product name and artwork rights. Sign the final Windows executable and check the icon at taskbar size. Prepare original store capsule and library artwork.
 - Test with first-time players. Observe without coaching. Record time to first equip, first kill, first gate, first extraction and whether players can explain the two portal colors. Ask what made them want to continue or quit.
 - Test clean install, update over an older save, offline restart, alt-tab in combat and fishing, low-resolution UI and language coverage. Check each language before claiming support. The desktop game uses local saves. Do not list Steam Cloud, Steam achievements, full controller support or Deck verification without separate integration and testing.
 - Upload privately in Steamworks. Test a fresh installation from the Steam library on a second computer. Verify launch, saves, overlay, audio and exit. Complete the content survey accurately, including any applicable generated content disclosures. Confirm actual supported features and minimum hardware before publishing.

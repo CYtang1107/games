@@ -560,7 +560,7 @@ export class GameCore {
   }
 
   descend(path?:GatePath): Result {
-    if(path!==undefined && !PATHS.includes(path))return fail('Invalid path.');
+    if(path!==undefined && !PATHS.includes(path))return fail('No descent available.');
     const active = this.s.world.activeGate;
     if (!active?.bossKilled || (active.floor ?? 1) >= FLOOR_COUNT) return fail('No descent available.');
     active.floor = (active.floor ?? 1) + 1;

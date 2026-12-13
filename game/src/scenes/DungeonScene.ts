@@ -137,7 +137,7 @@ export class DungeonScene extends ArenaScene {
       this.finalPhase=this.phaseTwo=true;
       this.turn=0;
       m.def.name=BOSS_NAMES[this.floor-1]+'  III';
-      session().note(tr('v.phase')+' • '+m.def.name);
+      session().note(loc('Phase III','第三阶段','第3形態')+' • '+BOSS_NAMES[this.floor-1]);
       this.fx.burst(m.x,m.y,0xff8652);
       this.fx.hitStop(110);
       this.specialClock=450;
@@ -147,7 +147,7 @@ export class DungeonScene extends ArenaScene {
       this.fx.burst(m.x,m.y,GEMS[this.floor-1]!);
       m.def.name+='  II';
       this.specialClock=Math.min(this.specialClock,500);
-      session().note(tr('v.phase')+' • '+m.def.name);
+      session().note(tr('v.phase')+' • '+BOSS_NAMES[this.floor-1]);
     }
     if(!this.zones.length && (!close || m.brain.state==='telegraph' || m.staggerUntil>now))return false;
     this.specialClock-=dt;

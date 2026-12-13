@@ -30,9 +30,8 @@ it('keeps a path for one floor, persists it and pays the final wager from the va
 
 function enter() {
   const core = GameCore.newGame(678);
-  core.state.nextId=2; // g1 is already reserved for this fixture's gate.
-  core.state.world.gates.push({id:'g1', seed:44, rank:'E', trial:false, spawnPointId:'a'});
-  core.handle({type:'GateEntered',gateId:'g1'});
+  core.state.world.gates.push({id:'gate1', seed:44, rank:'E', trial:false, spawnPointId:'a'});
+  core.handle({type:'GateEntered',gateId:'gate1'});
   return core;
 }
 
@@ -40,7 +39,7 @@ it('preserves original gates, locks chests and enforces increasing rarity floors
   const core=enter();
   const seeds=new Set<number>();
   for (let n=1;n<=FLOOR_COUNT;n++) {
-    const d=core.dungeonFor('g1');
+    const d=core.dungeonFor('gate1');
     if (!d.ok) throw Error(d.reason);
     seeds.add(d.value.seed);
     if (n===1) expect(d.value.seed).toBe(44);

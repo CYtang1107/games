@@ -1,3 +1,5 @@
+import { PATHS,type GatePath } from '../core/types';
+import { drawPaths,pathName } from './paths';
 import { setLowMotion } from './fx';
 import { objective,journal } from './journey';
 import { goal,bearing } from '../game/journey';
@@ -60,11 +62,18 @@ const KEY_LINES: readonly [string, MsgKey][] = [
   ['1-4', 'keys.skills'], ['Tab', 'keys.system'], ['M', 'keys.map'], ['Wheel', 'keys.zoom'], ['N', 'keys.mute'], ['H', 'keys.hide'],
 ];
 
-type Panel ='pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
+type Panel ='path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
 type AnvilTab = 'craft' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
 export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive';
 
 export class UIScene extends Phaser.Scene {
+  private enterPath?: (path:GatePath)=>void;
+  private pickPath(path:GatePath){
+    if(this.panel!=='path'||!this.enterPath)return;
+    const enter=this.enterPath;
+    this.toggle('path');
+    enter(path);
+  }
   private guide!:Phaser.GameObjects.Text;
   private guideArrow!:Phaser.GameObjects.Triangle;
   private guideOn=true;
@@ -214,6 +223,14 @@ export class UIScene extends Phaser.Scene {
     for (const k of ['PLUS', 'NUMPAD_ADD']) kb.addKey(k).on('down', () => zoomBy(1));
     for (const k of ['MINUS', 'NUMPAD_SUBTRACT']) kb.addKey(k).on('down', () => zoomBy(-1));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => { if (dy !== 0) zoomBy(dy < 0 ? 1 : -1); });
+    const choosePath=(enter:(path:GatePath)=>void)=>{
+      if(this.panel!=='none')return;
+      this.enterPath=enter;
+      this.toggle('path');
+    };
+    this.game.events.on('choosePath',choosePath);
+    this.events.once('shutdown',()=>this.game.events.off('choosePath',choosePath));
+    ['ONE','TWO','THREE'].forEach((id,i)=>kb.addKey(id).on('down',()=>this.pickPath(PATHS[i]!)));
     const openTown = (which:'merchant'|'board') => this.toggle(which);
     this.game.events.on('openTown',openTown);
     this.events.once('shutdown',()=>this.game.events.off('openTown',openTown));
@@ -300,7 +317,7 @@ export class UIScene extends Phaser.Scene {
     this.logText.setBackgroundColor(open ? '#0c1424' : 'rgba(7,15,33,0.7)');
     this.logText.setText(this.log.slice(open ? -2 : -3).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='path' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -389,7 +406,8 @@ export class UIScene extends Phaser.Scene {
     if(guide){
       const id=goal(session().core.state);
       const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):null;
-      this.guide.setText(objective(id)+(target?'   '+target.tiles:'')+'    [Esc]');
+      const path=session().core.state.world.activeGate?.path;
+      this.guide.setText((path?pathName(path)+' • ':'')+objective(id)+(target?'   '+target.tiles:'')+'    [Esc]');
       if(target)this.guideArrow.setVisible(true).setRotation(target.angle);
     }
     const shown = !play.introducingBoss && this.panel === 'none';
@@ -440,6 +458,11 @@ export class UIScene extends Phaser.Scene {
 
   private toggle(p: Panel): void {
     if (playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
+    if(this.panel==='path' && p!=='path')return;
+    if(p==='path'){
+      if(this.panel==='path')this.enterPath=undefined;
+      playScene()?.pauseForChoice(this.panel!=='path');
+    }
     if(this.panel==='pause' && p!=='pause')return;
     if(p==='pause'){
       if(playScene()?.dead)return;
@@ -533,7 +556,8 @@ export class UIScene extends Phaser.Scene {
       frame.fillRect(x, y, x === 20 ? 10 : -10, 1).fillRect(x, y, 1, y === 20 ? 10 : -10);
     }
     this.panelLayer.add(frame);
-    if(this.panel==='pause')this.drawPause();
+    if(this.panel==='path')drawPaths(this.panelKit(),path=>this.pickPath(path));
+    else if(this.panel==='pause')this.drawPause();
     else if(this.panel==='runes')drawRuneLock(this.panelKit(),this.runeHint,v=>{this.runeHint=v;this.drawPanel();});
     else if (this.panel === 'system') this.drawSystem();
     else if (this.panel === 'map') this.drawMapPanel();

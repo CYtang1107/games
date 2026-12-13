@@ -4,7 +4,7 @@ import { encounter, SOUL_NAMES, type Encounter } from '../core/awakening';
 import { loc } from './awakeningPanel';
 import { BOSS_NAMES, pattern, insideZone, type Zone } from '../game/patterns';
 import type { DerivedStats } from '../core/GameCore';
-import { FLOOR_COUNT } from '../core/types';
+import { FLOOR_COUNT, RECOVERY, type GatePath } from '../core/types';
 import { Rng } from '../core/rng';
 import { lastStand } from '../game/patterns';
 import { dressRooms, GEMS } from './stone';
@@ -387,13 +387,13 @@ export class DungeonScene extends ArenaScene {
     }
   }
 
-  private descend():void {
+  private descend(path:GatePath):void {
     const s=session();
-    if (this.leaving || !s.core.descend().ok) return;
+    if (this.leaving || !s.core.descend(path).ok) return;
     this.leaving = true;
     this.ready = false;
     const max=s.core.derivedStats().maxHp;
-    s.gateRun(this.gateId).hp = Math.min(max,this.player.hp+Math.ceil(max*0.35));
+    s.gateRun(this.gateId).hp = Math.min(max,this.player.hp+Math.ceil(max*RECOVERY[path]));
     s.save();
     sfx('portal');
     this.scene.restart({gateId:this.gateId});
@@ -564,7 +564,7 @@ export class DungeonScene extends ArenaScene {
     }
     if (this.nextPortal && near(this.nextPortal)) {
       this.prompt = tr('depth.descend',{n:this.floor+1});
-      if (input.interact) this.descend();
+      if (input.interact)this.game.events.emit('choosePath',(path:GatePath)=>this.descend(path));
       return;
     }
     if (this.clearPortal && near(this.clearPortal)) {

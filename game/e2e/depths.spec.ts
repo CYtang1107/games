@@ -98,6 +98,18 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     }
     if(i===5) expect(await page.evaluate(()=>(globalThis as any).ascentGame.scene.getScene('dungeon').nextPortal)).toBeNull();
     await interact(i===5?'clearPortal':'nextPortal');
+    if(i<5){
+      const atChoice=()=>page.waitForFunction(()=>(globalThis as any).ascentGame.scene.getScene('ui').panel==='path');
+      await atChoice();
+      if(i===1){
+        await page.keyboard.press('Escape',{delay:100});
+        expect((await active()).floor??1).toBe(1);
+        await interact('nextPortal');
+        await atChoice();
+      }
+      await page.keyboard.press(String(Math.min(i,3)),{delay:100});
+      await expect.poll(async()=> (await active()).path).toBe(['haven','storm','wager','wager'][i-1]);
+    }
   }
   expect(await active()).toBeNull();
   expect(await page.evaluate(async url=>(await import(url)).session().core.state.inventory.gear.length,url)).toBe(15);

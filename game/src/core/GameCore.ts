@@ -32,7 +32,7 @@ import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from '
 import { assertValidData } from './validate';
 import {
   PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
-  STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
+  PATHS, type GatePath, STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
   type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
 
@@ -559,11 +559,13 @@ export class GameCore {
     return ok({event,hp},notices);
   }
 
-  descend(): Result {
+  descend(path?:GatePath): Result {
+    if(path!==undefined && !PATHS.includes(path))return fail('Invalid path.');
     const active = this.s.world.activeGate;
     if (!active?.bossKilled || (active.floor ?? 1) >= FLOOR_COUNT) return fail('No descent available.');
     active.floor = (active.floor ?? 1) + 1;
     active.bossKilled = false;
+    active.path=path;
     active.opened = [];
     delete active.eventUsed;
     delete active.runes;
@@ -582,7 +584,8 @@ export class GameCore {
     if (kind === 'vault') {
       const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool'));
       const rolled = rollRarity(this.rng, luck, this.legendaryBonus());
-      const minimum = floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
+      const minimum = active.path==='wager' ? (floor===FLOOR_COUNT?'legendary':'epic')
+        : floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
       const rarity = rarityIndex(rolled) < rarityIndex(minimum) ? minimum : rolled;
       notices.push(this.gainGear(makeGear(newId(this.s,'g'),base,rarity,rollGearAffixes(base,rarity,this.data.affixes,this.rng))));
     } else {
@@ -649,6 +652,7 @@ export class GameCore {
 
   /** Combat numbers for the game layer: base stats plus equipped gear. */
   derivedStats(): DerivedStats {
+    const path=this.s.world.activeGate?.path;
     const passive=this.s.player.passives;
     const p = this.s.player.stats;
     const b = this.gearBonuses();
@@ -661,14 +665,14 @@ export class GameCore {
     return {
       maxHp: 100 + vit * 10 + b.maxHp + 15*(passive?.vitality??0),
       attack: 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0),
-      defense: bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0),
+      defense: (path==='haven'?4:0) + bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0),
       attackSpeed: 1 + b.attackSpeed,
       moveSpeed: 1 + agi * 0.01 + b.moveSpeed + .04*(passive?.stride??0),
       critChance: 0.05 + per * 0.005 + luk * BALANCE.critPerLuk + b.critChance,
       dodgeCooldownMs: Math.max(400, 1000 - agi * 10),
       lifesteal: b.lifesteal,
       slowOnHit: b.slowOnHit,
-      chainHit: b.chainHit,
+      chainHit: b.chainHit+(path==='storm'?1:0),
     };
   }
 

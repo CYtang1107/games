@@ -102,7 +102,10 @@ export interface Gate {
 }
 
 export const FLOOR_COUNT = 5;
-export interface ActiveGate { slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
+export const PATHS=['haven','storm','wager'] as const;
+export type GatePath=typeof PATHS[number];
+export const RECOVERY:Record<GatePath,number>={haven:.6,storm:.35,wager:0};
+export interface ActiveGate { path?:GatePath; slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
 export interface GameState {
   souls?: number[];

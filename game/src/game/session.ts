@@ -66,6 +66,7 @@ export class Session {
   /** Start a new game and save it at once. */
   static fresh(store: SaveStore, seed: number): Session {
     const s = new Session(GameCore.newGame(seed), store);
+    s.endGateRun();
     try{store.setItem(DAY_CLOCK_KEY,'0');}catch{ /* save reports storage errors */ }
     s.save();
     return s;

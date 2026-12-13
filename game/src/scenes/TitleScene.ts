@@ -20,7 +20,8 @@ import { DUNGEON } from '../world/tileArt';
 import { startGame } from './startGame';
 
 /** When the browser save was last written (ms since epoch), for the save cards. Not part of the cloud bundle. */
-export const LOCAL_SAVED_AT_KEY = 'ascent.savedAt';
+import { HEROES,heroStore,selectedHero,SLOT_KEY,LOCAL_SAVED_AT_KEY,type HeroSlot } from '../platform/profiles';
+export { LOCAL_SAVED_AT_KEY };
 
 const READ_TIMEOUT_MS = 10_000;
 const RETRY_READ_MS = 30_000;
@@ -98,6 +99,9 @@ export class TitleScene extends Phaser.Scene {
   /** Public for the e2e tests. */
   phase: TitlePhase = 'checking';
   private args!: TitleData;
+  private root!: SaveStore;
+  private hero:HeroSlot=1;
+  private readonly desktop=typeof location!=='undefined' && location.protocol==='ascent:';
   /** The store the session uses: the browser store, watched so cloud uploads follow saves. */
   private sessionStore!: SaveStore;
   private account: Account | null = null;
@@ -122,7 +126,9 @@ export class TitleScene extends Phaser.Scene {
   }
 
   init(data: TitleData): void {
-    this.args = data;
+    this.root=data.store;
+    this.hero=this.desktop?selectedHero(this.root):1;
+    this.args={...data,store:heroStore(this.root,this.hero)};
     this.phase = 'checking';
     this.account = null;
     this.saver = null;
@@ -135,7 +141,7 @@ export class TitleScene extends Phaser.Scene {
     this.sel = 0;
   }
 
-  create(): void {
+  private bindStore():void {
     const raw = this.args.store;
     this.sessionStore = watchStore(raw, () => {
       try {
@@ -145,11 +151,28 @@ export class TitleScene extends Phaser.Scene {
       }
       this.saver?.markDirty();
     });
+  }
+
+  private selectHero(id:HeroSlot):void{
+    if(!this.desktop || this.settled || (this.phase!=='ready' && this.phase!=='broken'))return;
+    this.hero=id;
+    this.args.store=heroStore(this.root,id);
+    this.bindStore();
+    try{this.root.setItem(SLOT_KEY,String(id));}catch{ /* selection still works until restart */ }
+    this.setPhase('ready');
+  }
+
+  create():void {
+    this.bindStore();
     this.drawBackground();
     this.layer = this.add.container(0, 0);
     this.redraw();
 
     const kb = this.input.keyboard;
+    if(this.desktop){
+      HEROES.forEach((slot,i)=>kb?.on('keydown-'+['ONE','TWO','THREE'][i],()=>this.selectHero(slot)));
+      kb?.on('keydown-ESC',()=>{if(this.phase==='confirm'||this.phase==='broken')this.setPhase('ready');});
+    }
     kb?.on('keydown-UP', () => this.move(-1));
     kb?.on('keydown-DOWN', () => this.move(1));
     kb?.on('keydown-LEFT', () => this.move(-1));
@@ -163,7 +186,7 @@ export class TitleScene extends Phaser.Scene {
       this.offlineOffered = true;
       this.redraw();
     });
-    if(location.protocol==='ascent:')this.time.delayedCall(1,()=>this.onAccount(null));
+    if(this.desktop)this.time.delayedCall(1,()=>this.onAccount(null));
     else void connectAccount().then((a) => this.onAccount(a));
   }
 
@@ -196,6 +219,7 @@ export class TitleScene extends Phaser.Scene {
     } else {
       add(this.add.text(CX, 78, t('title.tagline'), {...font(9, '#a9e5dd'),align:'center',wordWrap:{width:178,useAdvancedWrap:true}}).setOrigin(0.5));
       if (this.phase === 'confirm') {
+        if(this.desktop)add(this.add.text(CX,97,loc('Hero slot ','角色存档 ','セーブ枠 ')+this.hero,font(9,'#ff988a')).setOrigin(.5));
         add(this.add.text(CX, 124, t('title.confirmNew'), {
           ...font(10, '#ffe08a'), align: 'center', wordWrap: { width: 176, useAdvancedWrap: true },
         }).setOrigin(0.5));
@@ -238,7 +262,21 @@ export class TitleScene extends Phaser.Scene {
       return;
     }
     if (!this.account) {
-      const message=location.protocol==='ascent:'?loc('Local save  •  F11 Fullscreen','本地存档  •  F11 全屏','ローカル保存  •  F11 全画面'):t('title.offline');
+      if(this.desktop){
+        const label=loc('Hero slots','角色存档','セーブ枠');
+        add(this.add.text(CX,97,label+'     /     F11 '+loc('Fullscreen','全屏','全画面'),font(8,'#aec3df')).setOrigin(.5));
+        HEROES.forEach((id,i)=>{
+          const x=CX+(i-1)*60, active=this.hero===id;
+          const summary=bundleFromStore(heroStore(this.root,id),0)?.summary;
+          const line=summary?(summary.level?'Lv '+summary.level:'?'):loc('Empty','空','空き');
+          const card=add(this.add.rectangle(x,117,55,20,active?0x205856:0x182741)
+            .setStrokeStyle(1,active?0x7cead7:0x435774).setInteractive({useHandCursor:true}));
+          card.on('pointerdown',()=>this.selectHero(id));
+          add(this.add.text(x,117,id+'  '+line,font(8,active?'#fff3bf':'#bed3e7')).setOrigin(.5));
+        });
+        return;
+      }
+      const message=t('title.offline');
       add(this.add.text(CX, 112, message, {...font(9, '#c5cede'),align:'center',wordWrap:{width:175,useAdvancedWrap:true}}).setOrigin(0.5));
       return;
     }

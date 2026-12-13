@@ -230,7 +230,10 @@ export class UIScene extends Phaser.Scene {
     };
     this.game.events.on('choosePath',choosePath);
     this.events.once('shutdown',()=>this.game.events.off('choosePath',choosePath));
-    ['ONE','TWO','THREE'].forEach((id,i)=>kb.addKey(id).on('down',()=>this.pickPath(PATHS[i]!)));
+    ['ONE','TWO','THREE'].forEach((id,i)=>kb.addKey(id).on('down',()=>{
+      if(this.panel==='choice')this.pickSkill(i);
+      else this.pickPath(PATHS[i]!);
+    }));
     const openTown = (which:'merchant'|'board') => this.toggle(which);
     this.game.events.on('openTown',openTown);
     this.events.once('shutdown',()=>this.game.events.off('openTown',openTown));
@@ -622,6 +625,7 @@ export class UIScene extends Phaser.Scene {
         .on('pointerout',()=>card.setFillStyle(0x14253c))
         .on('pointerdown',()=>this.pickSkill(i));
       this.panelLayer.add(card);
+      if(!touch.active)label(x-56,66,'['+(i+1)+']',ink,20,9);
       const g = this.add.graphics();
       this.panelLayer.add(g);
       g.fillStyle(col,0.13).fillCircle(x,79,19).lineStyle(1,col).strokeCircle(x,79,16);

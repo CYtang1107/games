@@ -15,6 +15,20 @@ async function visit(reopen){
     await win.waitForTimeout(2300);
     assert.equal(await win.evaluate(()=>location.protocol),'ascent:');
     if(reopen)assert.equal(await win.evaluate(()=>localStorage.getItem('ascent.guide')),'0');
+    if(reopen){
+      const original=await win.evaluate(()=>localStorage.getItem(localStorage.getItem('ascent.save.latest')));
+      await win.keyboard.press('2',{delay:100});
+      await win.waitForFunction(()=>localStorage.getItem('ascent.activeHero')==='2',null,{timeout:5000});
+      await win.keyboard.press('Enter',{delay:120});
+      await win.waitForFunction(()=>!!localStorage.getItem('hero2.ascent.save.latest'),null,{timeout:6000});
+      assert.equal(await win.evaluate(()=>localStorage.getItem(localStorage.getItem('ascent.save.latest'))),original);
+      await win.reload();
+      await win.waitForSelector('canvas');
+      await win.waitForTimeout(1900);
+      await win.keyboard.press('1',{delay:100});
+      await win.waitForFunction(()=>localStorage.getItem('ascent.activeHero')==='1',null,{timeout:5000});
+      console.log('Verified separate hero saves and switching back to the original profile');
+    }
     await win.keyboard.press('Enter',{delay:120});
     await win.waitForFunction(()=>!!localStorage.getItem('ascent.save.latest'),null,{timeout:9000});
     await win.waitForTimeout(500);

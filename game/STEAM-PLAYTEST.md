@@ -25,14 +25,24 @@ Run `npm ci` with Node 24 LTS, then `npm run dev -- --host 127.0.0.1 --port 5217
 
 Suggested first five screenshots in order are battle, descent, river, dungeon and village. Keep skill and guardian as alternatives. Check all eight for text and framing on a small display.
 
-| Seconds | Gameplay footage to record |
+## Reproduce the media kit
+
+Use Node 24 LTS, Edge, FFmpeg and FFprobe. Run these commands from the game folder after `npm ci`.
+
+1. Run `npm run art:steam` to produce the four store capsules, library artwork, transparent logo and icons in `output/playwright/steam-art`. The generator draws original pixel art at each aspect ratio.
+2. With the development server running on port 5217 as above, run `node desktop/capture.cjs` for screenshots. Use the seven gameplay images in `output/playwright/store`. The title screen is reference material.
+3. Run `npm run trailer`. It starts a separate local Vite server and uses a disposable Edge profile. The script steps the game at 60 Hz, captures every second frame at native resolution and assembles `output/playwright/Ascent-Gameplay.mp4` at 1920×1080 and 30 fps. FFmpeg scales the pixels by 4 without smoothing. To remix existing takes, run `node desktop/mix.mjs`.
+4. Run `npm run check:media` to verify dimensions, alpha, video format and audio timing. Review the result in a player before submitting.
+
+The 29-second cut uses the actual renderer, game controls, menus, sound effects and synthesized music. It is a montage. The capture script seeds random rolls, equips test gear, positions the hero, starts the Jade Guardian near its last phase and skips to the fifth floor for the final shot. It leaves out one consecutive skill selection. No recorded save or development hook is shipped with the game.
+
+| Time | Sequence |
 | --- | --- |
-| 0–4 | Dodge between the final volley circles and land a three-hit finisher. |
-| 4–9 | Open the vault. Show the two portals, then the healing and loot choices. |
-| 9–16 | Pick High stakes, cut to solving a lock and fighting the next guardian. |
-| 16–22 | Escape with loot. Equip a relic and show its effect in combat. |
-| 22–27 | Cut from a hammer slam to the bobber splash. Reel in a fish. |
-| 27–32 | Return to the final guardian and finish on the game title. |
+| 0–7 s | Jade Guardian entrance, dodge, combat and defeat |
+| 7–14 s | Skill choice, vault and the decision to risk another floor |
+| 14–19 s | Frost Queen and the village |
+| 19–23 s | First-person cast and reeling |
+| 23–29 s | Ancient Golden Dragon and title |
 
 ## Windows build and launch gates
 
@@ -40,7 +50,7 @@ On Windows x64, run `npm run build:windows` from game. Run `node desktop/check.c
 
 Before public release
 
-- Confirm the product name and artwork rights. Sign the final Windows executable and check the icon at taskbar size. Prepare original store capsule and library artwork.
+- Confirm the product name and artwork rights. Sign the final Windows executable and check the icon at taskbar size. Review the generated store capsule and library artwork against current Steamworks templates.
 - Test with first-time players. Observe without coaching. Record time to first equip, first kill, first gate, first extraction and whether players can explain the two portal colors. Ask what made them want to continue or quit.
 - Test clean install, update over an older save, offline restart, alt-tab in combat and fishing, low-resolution UI and language coverage. Check each language before claiming support. The desktop game uses local saves. Do not list Steam Cloud, Steam achievements, full controller support or Deck verification without separate integration and testing.
 - Upload privately in Steamworks. Test a fresh installation from the Steam library on a second computer. Verify launch, saves, overlay, audio and exit. Complete the content survey accurately, including any applicable generated content disclosures. Confirm actual supported features and minimum hardware before publishing.

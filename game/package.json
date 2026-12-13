@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "check:media": "node desktop/verify-media.mjs",
+    "art:steam": "node desktop/art.cjs",
+    "trailer": "node desktop/trailer.mjs && node desktop/mix.mjs",
     "build:windows": "npm run build && node desktop/pack.cjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

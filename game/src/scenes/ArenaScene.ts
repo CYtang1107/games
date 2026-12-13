@@ -229,6 +229,16 @@ export abstract class ArenaScene extends Phaser.Scene {
     // Only a roll with a monster nearby counts, so rolling in an empty field does not farm Evasion.
     if (dodge && this.monsterNear(MONSTER_AGGRO)) s.send({ type: 'Dodge', perfect: dodge.perfect });
 
+    if(dodge?.perfect && s.core.equippedItem('armor')?.rarity==='legendary'){
+      const target=this.nearestTo(this.player,84,[]);
+      if(target){
+        const echo=this.add.image(this.player.x,this.player.y,this.player.texture.key,this.player.frame.name)
+          .setTint(0xba84ff).setAlpha(0.8).setDepth(5).setFlipX(target.x<this.player.x);
+        this.tweens.add({targets:echo,x:target.x,y:target.y,alpha:0,duration:200,onComplete:()=>echo.destroy()});
+        this.fx.burst(target.x,target.y,0xab75ff);
+        this.hitMonster(target,stats.attack*1.5,{},stats);
+      }
+    }
     this.interact(input, delta, now);
     if (!this.ready) return; // interact() may have started leaving the scene
     const level = s.core.state.player.level;

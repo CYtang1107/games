@@ -36,6 +36,19 @@ export class Fx {
     this.sparks.explode(crit ? 10 : 5, x, y);
   }
 
+  finisher(x:number,y:number,color:number):void {
+    this.hitStop(85);
+    this.burst(x,y,color);
+    this.floatText(x,y-24,'×3','#ffe098','10px',470);
+    if(this.calm)return;
+    const cross=this.scene.add.graphics().setPosition(x,y).setDepth(7);
+    for(const sign of [-1,1]){
+      cross.fillStyle(color).fillTriangle(-17,-12*sign,-4,1*sign,19,13*sign);
+      cross.lineStyle(1,0xffffff).lineBetween(-13,-9*sign,14,10*sign);
+    }
+    this.scene.tweens.add({targets:cross,scale:1.6,alpha:0,duration:220,onComplete:()=>cross.destroy()});
+  }
+
   dust(x: number, y: number): void {
     this.dustCloud.explode(6, x, y + 6);
   }

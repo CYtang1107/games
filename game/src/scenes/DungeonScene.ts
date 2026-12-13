@@ -6,6 +6,7 @@ import { BOSS_NAMES, pattern, insideZone, type Zone } from '../game/patterns';
 import type { DerivedStats } from '../core/GameCore';
 import { FLOOR_COUNT } from '../core/types';
 import { Rng } from '../core/rng';
+import { lastStand } from '../game/patterns';
 import { dressRooms, GEMS } from './stone';
 import Phaser from 'phaser';
 import { sfx } from '../audio/player';
@@ -118,6 +119,7 @@ export class DungeonScene extends ArenaScene {
 
   private specialClock=1200;
   private phaseTwo=false;
+  private finalPhase=false;
   private turn=0;
   private zones:Zone[]=[];
   private ice=0;
@@ -130,7 +132,17 @@ export class DungeonScene extends ArenaScene {
     if(m!==this.boss)return false;
     const p=this.player;
     const close=Phaser.Math.Distance.Between(m.x,m.y,p.x,p.y)<97;
-    if(!this.phaseTwo && m.hp<=m.def.hp/2){
+    // Never shorten a warning already on screen.
+    if(!this.zones.length && !this.finalPhase && m.hp<=m.def.hp/4){
+      this.finalPhase=this.phaseTwo=true;
+      this.turn=0;
+      m.def.name=BOSS_NAMES[this.floor-1]+'  III';
+      session().note(tr('v.phase')+' • '+m.def.name);
+      this.fx.burst(m.x,m.y,0xff8652);
+      this.fx.hitStop(110);
+      this.specialClock=450;
+    }
+    if(!this.zones.length && !this.phaseTwo && m.hp<=m.def.hp/2){
       this.phaseTwo=true;
       this.fx.burst(m.x,m.y,GEMS[this.floor-1]!);
       m.def.name+='  II';
@@ -142,7 +154,10 @@ export class DungeonScene extends ArenaScene {
     if(!this.zones.length && this.specialClock>0)return false;
     const delay=this.phaseTwo?880:1100;
     if(!this.zones.length){
-      this.zones=pattern(this.floor,m,p,this.phaseTwo,this.turn++);
+      this.zones=this.finalPhase && this.turn%2===0
+        ? lastStand(p,this.turn)
+        : pattern(this.floor,m,p,this.phaseTwo,this.finalPhase?Math.floor(this.turn/2):this.turn);
+      this.turn++;
       this.specialClock=delay;
       if(this.floor===4)for(const z of this.zones.slice(1)){
         this.shades.push(this.add.image(z.x,z.y,'warden4').setScale(1.5).setAlpha(0.47).setDepth(3.8));
@@ -198,7 +213,7 @@ export class DungeonScene extends ArenaScene {
       if(this.floor===2 && p.hp<hp)this.ice=1250;
     }
     this.clearSpecial();
-    this.specialClock=this.phaseTwo?1750:2750;
+    this.specialClock=this.finalPhase?1350:this.phaseTwo?1750:2750;
     return true;
   }
 
@@ -229,7 +244,7 @@ export class DungeonScene extends ArenaScene {
   }
 
   init(data: { gateId: string }): void {
-    this.specialClock=1200; this.phaseTwo=false; this.turn=0; this.ice=0;
+    this.specialClock=1200; this.phaseTwo=false; this.finalPhase=false; this.turn=0; this.ice=0;
     this.zones=[]; this.shades=[];
     this.gateId = data.gateId;
     this.ready = false;

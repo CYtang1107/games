@@ -90,6 +90,7 @@ const MODIFIERS: readonly (string | null)[] = ['Chain', 'Lingering', 'Piercing',
 
 function checkGearList(errors: string[], label: string, list: Gear[]): void {
   for (const g of list) {
+    if (g.locked !== undefined && typeof g.locked !== 'boolean') errors.push('Invalid gear lock.');
     if (g.plus !== undefined && (!Number.isInteger(g.plus) || g.plus<0 || g.plus>MAX_PLUS)) errors.push('Invalid enhancement.');
     if (!isStr(g.baseId) || !isStr(g.name) || !SLOTS.includes(g.slot) || !(RARITIES as readonly string[]).includes(g.rarity)) {
       errors.push(`${label} ${g.id} is invalid.`);

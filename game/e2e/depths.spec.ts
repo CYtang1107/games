@@ -53,6 +53,17 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     })).toBe(true);
     await interact('vault');
     expect((await active()).opened).toEqual(['cache']);
+    if(i===1){
+      await page.evaluate(()=>{
+        const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+        d.boss.hp=d.boss.def.hp/4;
+        d.player.setPosition(d.boss.x,d.boss.y+42);
+      });
+      await page.waitForFunction(()=>{
+        const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+        return d.finalPhase && d.zones.length===7;
+      });
+    }
     await page.evaluate(async url=>{
       const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
       d.hitMonster(d.boss,99999,{},(await import(url)).session().core.derivedStats());
@@ -76,7 +87,8 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     await interact('vault');
     const a=await active();
     expect(a.opened).toEqual(['cache','vault']);
-    expect(a.loot.gear).toHaveLength(i*2);
+    expect(a.loot.gear.filter((g:any)=>!g.locked)).toHaveLength(i*2);
+    expect(a.loot.gear.filter((g:any)=>g.locked && g.rarity==='legendary')).toHaveLength(i);
     if(i===2){
       await page.reload();
       await startGame(page);
@@ -88,6 +100,6 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     await interact(i===5?'clearPortal':'nextPortal');
   }
   expect(await active()).toBeNull();
-  expect(await page.evaluate(async url=>(await import(url)).session().core.state.inventory.gear.length,url)).toBe(10);
+  expect(await page.evaluate(async url=>(await import(url)).session().core.state.inventory.gear.length,url)).toBe(15);
   expect(errors).toEqual([]);
 });

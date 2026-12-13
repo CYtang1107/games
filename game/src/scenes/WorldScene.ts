@@ -1,3 +1,4 @@
+import { outdoors } from './weather';
 import { dressMine } from './stone';
 import Phaser from 'phaser';
 import { sfx } from '../audio/player';
@@ -177,6 +178,7 @@ export class WorldScene extends ArenaScene {
     this.gateMotes = new Map();
     this.gateKey = '';
     this.setupArena(this.map, this.map.playerSpawn);
+    outdoors(this,()=>session().core.state.world.day+dayFraction(session().nextDayInMs));
     this.decorateForge();
     dressMine(this);
     this.drawLuckyStand();

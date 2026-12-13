@@ -33,6 +33,7 @@ export type SkillModifier = 'Chain' | 'Lingering' | 'Piercing' | 'Quick';
 export interface AffixRoll { affixId: string; tier: TomeTier }
 
 export interface Gear {
+  locked?: boolean;
   plus?: number;
   id: string;
   baseId: string;

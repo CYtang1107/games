@@ -1,6 +1,7 @@
 import { initialSlide, isSlider, slide } from './gates/slider';
 import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
 import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
+import { relics } from './relics';
 import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus } from './adventure';
 import { DATA, type GameData } from '../data';
 import { AFFIX_EFFECTS, type AffixEffect } from '../data/affixes';
@@ -316,10 +317,33 @@ export class GameCore {
     return true;
   }
 
+  toggleLock(id:string):boolean {
+    const g=this.s.inventory.gear.find(item=>item.id===id);
+    if(!g || this.s.world.activeGate)return false;
+    g.locked=!g.locked;
+    return true;
+  }
+
+  spareGear() {
+    const worn=new Set(Object.values(this.s.equipped));
+    return this.s.inventory.gear.filter(g=>g.rarity==='common' && !g.plus &&
+      !g.locked && !g.affixes.length && !worn.has(g.id));
+  }
+
+  dismantleSpares(ids:string[]):boolean {
+    if(this.s.world.activeGate || !ids.length)return false;
+    const selected=new Set(ids);
+    const items=this.spareGear().filter(g=>selected.has(g.id));
+    if(items.length!==ids.length)return false;
+    this.s.loot.essence+=items.reduce((sum,g)=>sum+salvageGear(g),0);
+    this.s.inventory.gear=this.s.inventory.gear.filter(g=>!selected.has(g.id));
+    return true;
+  }
+
   dismantle(id:string):boolean {
     const bag=this.s.inventory.gear;
     const index=bag.findIndex(g=>g.id===id);
-    if (index<0 || this.s.world.activeGate || Object.values(this.s.equipped).includes(id)) return false;
+    if (index<0 || bag[index]?.locked || this.s.world.activeGate || Object.values(this.s.equipped).includes(id)) return false;
     this.s.loot.essence+=salvageGear(bag[index]!);
     bag.splice(index,1);
     return true;
@@ -709,7 +733,15 @@ export class GameCore {
     const active = this.s.world.activeGate;
     if (active && m.boss) {
       const gate = this.s.world.gates.find((g) => g.id === active.gateId);
-      if (gate && gate.rank === m.rank) {
+      if (gate && gate.rank === m.rank && !active.bossKilled) {
+        const relic=relics[(active.floor??1)-1];
+        const base=this.data.gearBases.find(b=>b.id===relic?.[0]);
+        // Replace a lost relic on a later clear. Pending loot still follows gate rules.
+        if(relic && base && !this.s.inventory.gear.some(g=>g.name===relic[1])){
+          const rolls=rollGearAffixes(base,'legendary',this.data.affixes,this.rng);
+          const item=makeGear(newId(this.s,'g'),base,'legendary',rolls);
+          notices.push(this.gainGear({...item,name:relic[1],locked:true}));
+        }
         active.bossKilled = true;
         const floor = active.floor ?? 1;
         const souls = this.s.souls ??= [];

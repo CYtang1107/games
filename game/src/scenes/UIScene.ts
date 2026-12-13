@@ -904,13 +904,24 @@ export class UIScene extends Phaser.Scene {
     return img;
   }
 
+  private bookPage=0;
+  private targetPage=0;
   private drawTomes(): void {
     const s = session();
     const st = s.core.state;
     const tomes = st.inventory.tomes;
     this.text(28, 60, t('anvil.yourTomes'), '#7de5da');
     if (tomes.length === 0) this.text(28, 72, t('anvil.noTomes'), '#a3b7cb');
-    tomes.slice(0, 10).forEach((tome, i) => {
+    const pager=(x:number,page:number,total:number,set:(n:number)=>void)=>{
+      if(total<=1)return;
+      this.panelLayer.add(this.button(x,193,'[<]',()=>{set((page+total-1)%total);this.drawPanel();}));
+      this.text(x+36,193,(page+1)+' / '+total,'#ffda87');
+      this.panelLayer.add(this.button(x+104,193,'[>]',()=>{set((page+1)%total);this.drawPanel();}));
+    };
+    const pages=Math.ceil(tomes.length/10);
+    this.bookPage=Math.max(0,Math.min(this.bookPage,pages-1));
+    pager(28,this.bookPage,pages,n=>{this.bookPage=n;this.selectedTome=null;});
+    tomes.slice(this.bookPage*10,this.bookPage*10+10).forEach((tome, i) => {
       const y = 72 + i * 11;
       const sel = tome.id === this.selectedTome;
       this.panelLayer.add(this.button(28, y, `${sel ? '>' : ' '} ${tomeLabel(tome)}`, () => {
@@ -924,7 +935,7 @@ export class UIScene extends Phaser.Scene {
         this.drawPanel();
       }));
     });
-    if (tomes.length > 10) this.text(28, 72 + 110, t('ui.more', { n: tomes.length - 10 }), '#a3b7cb');
+
 
     const sel = tomes.find((x) => x.id === this.selectedTome);
     const rx = 240;
@@ -933,7 +944,10 @@ export class UIScene extends Phaser.Scene {
       return;
     }
     this.text(rx, 60, t('anvil.applyTo', { tome: tomeLabel(sel) }), '#7de5da');
-    const gear = st.inventory.gear.slice(0, 8);
+    const targets=Math.ceil(st.inventory.gear.length/8);
+    this.targetPage=Math.max(0,Math.min(this.targetPage,targets-1));
+    pager(rx,this.targetPage,targets,n=>this.targetPage=n);
+    const gear = st.inventory.gear.slice(this.targetPage*8,this.targetPage*8+8);
     if (gear.length === 0) this.text(rx, 72, t('anvil.noGear'), '#a3b7cb');
     gear.forEach((g, i) => {
       const used = g.affixes.length;

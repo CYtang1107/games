@@ -16,6 +16,13 @@ export const HOME_SHRINES: readonly Shrine[] = [
   { id: 'home:cave', name: 'Cave Mouth', x: 43, y: 14 },
 ];
 
+/** The Ashen Highlands' shrines: in Emberfall, under the basalt ridge, and by the caldera. */
+export const ASH_SHRINES: readonly Shrine[] = [
+  { id: 'ash:emberfall', name: 'Emberfall', x: 13, y: 23 },
+  { id: 'ash:ridge', name: 'Basalt Ridge', x: 38, y: 12 },
+  { id: 'ash:caldera', name: 'Caldera', x: 38, y: 26 },
+];
+
 /** Where the player stands after respawning: the tile just below the shrine. */
 export function respawnTile(s: Shrine): Point {
   return { x: s.x, y: s.y + 1 };

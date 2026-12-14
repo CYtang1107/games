@@ -451,10 +451,12 @@ describe('shrines in saves', () => {
     }
   });
 
-  it('keeps well-formed shrine ids this version has no map for', () => {
+  it('keeps shrine ids of every known region, and rejects one of no known region', () => {
     const s = newGameState(1);
-    s.world.shrines.push('far_town:well');
+    s.world.shrines.push('ash:ridge');
     expect(importSave(JSON.stringify(s)).ok).toBe(true);
+    s.world.shrines.push('far_town:well');
+    expect(importSave(JSON.stringify(s)).ok).toBe(false);
   });
 });
 

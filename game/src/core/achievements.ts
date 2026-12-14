@@ -6,6 +6,7 @@ import { SKILL_WEAPON } from '../data/skillParts';
 import { FUSIONS } from './awakening';
 import { DEPTH_BOSS_IDS, bossName } from './bosses';
 import { GEAR_SLOTS, RANKS, rankIndex, type GameState, type Rank } from './types';
+import { ASH_SHRINES } from '../world/shrines';
 
 export interface AchievementText { en: string; zh: string; ja: string }
 
@@ -120,6 +121,11 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     (s) => (s.companions?.length ?? 0) >= 8),
   ach('kinship', 'Kinship', 'shadow_reaper_weapon', 'Raise a shade to level 10.', '将一个影仆提升至 10 级。', '影をレベル10まで育てる。',
     (s) => (s.companions ?? []).some((c) => c.level >= 10)),
+  // Regions
+  ach('wayfarer', 'Wayfarer', 'tome_swift', 'Reach the Ashen Highlands.', '抵达灰烬高地。', '灰の高地にたどり着く。',
+    (s) => s.world.visited?.includes('ash') ?? false),
+  ach('emberbound', 'Emberbound', 'infernal_blacksmith_charm', 'Attune all three Highland shrines.', '与高地的三座神龛全部共鸣。', '高地の祠3つすべてと共鳴する。',
+    (s) => ASH_SHRINES.every((sh) => s.world.shrines.includes(sh.id))),
   // Skills
   ach('first_skill', 'Awakened', 'tome_tempest', 'Gain your first skill.', '获得第一个技能。', '初めてスキルを得る。', (s) => s.skills.length >= 1),
   ach('signature', 'Signature Move', 'iron_dagger', 'Learn a weapon signature skill.', '习得一个武器招牌技能。', '武器のシグネチャースキルを習得する。',

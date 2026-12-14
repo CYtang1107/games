@@ -249,12 +249,12 @@ describe('achievements', () => {
 
 describe('save version 10', () => {
   it('migrates a v9 save to an empty roster', () => {
-    expect(SAVE_VERSION).toBe(10);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(10);
     const old = { ...newGameState(5), version: 9 } as Record<string, unknown>;
     delete old.companions;
     delete old.activeShades;
     const m = migrate(old as { version: number });
-    expect(m.version).toBe(10);
+    expect(m.version).toBe(SAVE_VERSION);
     expect(m.companions).toEqual([]);
     expect(m.activeShades).toEqual([]);
     const loaded = importSave(JSON.stringify(old));

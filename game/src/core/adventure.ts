@@ -18,6 +18,8 @@ export const OFFERS = [
   { id:'iron', qty:3, price:-5 },
   { id:'silver', qty:1, price:-4 },
 ] as const;
+/** A merchant price in a region: buys (negative) cost `factor` of the list price, rounded down but never free. */
+export const regionPrice = (price:number, factor:number) => price<0 ? -Math.max(1, Math.floor(-price*factor+1e-9)) : price;
 export const MAX_PLUS = 10;
 export const upgradeCost = (g:Gear) => (g.plus ?? 0)+1;
 export const salvageGear = (g:Gear) => [1,2,4,7,12][rarityIndex(g.rarity)]! + (g.plus ?? 0);

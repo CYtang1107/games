@@ -1,3 +1,4 @@
+import type { RegionId } from '../world/regions';
 export const TAGS = [
   'stealth', 'aggression', 'evasion', 'precision',
   'endurance', 'patience', 'water', 'earth', 'guard',
@@ -154,5 +155,9 @@ export interface GameState {
     activeGate: ActiveGate | null;
     /** Shrines the player has attuned to and can respawn at, as `region:name` ids. */
     shrines: string[];
+    /** The overworld region the player stands in (save version 11). */
+    region: RegionId;
+    /** Regions entered at least once, home included. */
+    visited: string[];
   };
 }

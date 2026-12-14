@@ -551,6 +551,20 @@ export const en = {
   'perk.burn': 'Hits burn: +20% over 2 s',
   'perk.leech': 'Leech: hits heal you 1% max HP',
   'perk.pierce': 'Pierce: hits all foes in a line',
+  'shrine.ash:emberfall': 'Emberfall',
+  'shrine.ash:ridge': 'Basalt Ridge',
+  'shrine.ash:caldera': 'Caldera',
+  'region.home': 'Home',
+  'region.ash': 'Ashen Highlands',
+  'hud.dayIn': '{region}  Day {day}',
+  'map.titleAsh': 'Ashen Highlands, day {day}',
+  'road.sealed': 'The road east is sealed. Reach rank C.',
+  'road.inGate': 'Travel outside a gate.',
+  'road.unknown': 'Unknown region.',
+  'road.signEast': 'Ashen Highlands',
+  'road.signWest': 'Home',
+  'note.arriveAsh': 'Emberfall keeps the road. Few hunters climb this far.',
+  'note.arriveHome': 'You walk back down the road to home.',
 } as const;
 
 export type MsgKey = keyof typeof en;

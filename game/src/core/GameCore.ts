@@ -2,7 +2,8 @@ import { initialSlide, isSlider, slide } from './gates/slider';
 import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
 import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
 import { relics } from './relics';
-import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus } from './adventure';
+import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus, regionPrice } from './adventure';
+import { region, regionOfSpawn, roadOpen, type RegionId } from '../world/regions';
 import { DATA, type GameData } from '../data';
 import { setBonuses, setCounts } from '../data/bossSets';
 import { bossIdFor, bossLoot, recordKill, trophyId } from './bosses';
@@ -158,7 +159,9 @@ export class GameCore {
     const activeId = w.activeGate?.gateId;
     w.gates = w.gates.filter((g) => g.trial || g.id === activeId);
     const used = new Set(w.gates.map((g) => g.spawnPointId));
-    const free = [...new Set(spawnPointIds)].filter((id) => !used.has(id));
+    const unused = [...new Set(spawnPointIds)].filter((id) => !used.has(id));
+    // Home rolls first, exactly as before regions; trials open only at home.
+    const free = unused.filter((id) => regionOfSpawn(id) === 'home');
     const fresh: Gate[] = [];
 
     if (canAttemptTrial(this.s.player) && !w.gates.some((g) => g.trial) && free.length > 0) {
@@ -173,6 +176,13 @@ export class GameCore {
       });
     }
     fresh.push(...rollDailyGates(this.s.player.rank, free, this.rng, () => newId(this.s, 'gate')));
+    // Each other region rolls at its own spawns, from its lowest gate rank up to the player's.
+    for (const id of new Set(unused.map(regionOfSpawn))) {
+      const min = region(id).minGateRank;
+      if (id === 'home' || !min || !roadOpen(this.s.player.rank)) continue;
+      const spots = unused.filter((sp) => regionOfSpawn(sp) === id);
+      fresh.push(...rollDailyGates(this.s.player.rank, spots, this.rng, () => newId(this.s, 'gate'), min));
+    }
 
     w.gates.push(...fresh);
     this.sync();
@@ -439,7 +449,7 @@ export class GameCore {
     if(!Number.isSafeInteger(batches)||batches<1)return false;
     const offer=OFFERS[i];
     if (!offer || this.s.world.activeGate) return false;
-    const id=offer.id,qty=offer.qty*batches,price=offer.price*batches;
+    const id=offer.id,qty=offer.qty*batches,price=this.offerPrice(i)*batches;
     if(!Number.isSafeInteger(qty)||!Number.isSafeInteger(price))return false;
     const bag=this.s.inventory.materials;
     const total=(bag[id] ?? 0)+(price<0 ? qty : -qty);
@@ -518,6 +528,24 @@ export class GameCore {
     if (!((m.arrow ?? 0) > 0)) return fail('No arrows: make some at the anvil.');
     m.arrow = (m.arrow ?? 0) - 1;
     return ok(undefined);
+  }
+
+  /** Walk to another region. The road east opens at rank C; the way home is always open. */
+  travel(to: RegionId): Result {
+    const w = this.s.world;
+    if (to !== 'home' && to !== 'ash') return fail('Unknown region.');
+    if (w.activeGate) return fail('Travel outside a gate.');
+    if (to !== 'home' && !roadOpen(this.s.player.rank)) return fail('The road east is sealed. Reach rank C.');
+    w.region = to;
+    if (!w.visited.includes(to)) w.visited.push(to);
+    this.checkAchievements();
+    return ok(undefined);
+  }
+
+  /** An offer's price where the player stands (Emberfall's merchant sells cheaper). */
+  offerPrice(i: number): number {
+    const offer = OFFERS[i];
+    return offer ? regionPrice(offer.price, region(this.s.world.region).priceFactor) : 0;
   }
 
   /** Attune to a shrine, so the player can respawn beside it. */

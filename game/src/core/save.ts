@@ -5,6 +5,7 @@ import { DATA, type GameData } from '../data';
 import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
+import { isRegion, regionMap, regionOfShrine, regionOfSpawn } from '../world/regions';
 import { CALLING_RANK } from './classes';
 import { MAX_SHADE_LEVEL, ROSTER_CAP, trimActiveShades } from './companions';
 import { CALLINGS, GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
@@ -60,6 +61,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   8: (s) => s,
   // Version 10 added bound shades (see core/companions.ts): an empty roster.
   9: (s) => ({ ...s, companions: [], activeShades: [] }),
+  // Version 11 added regions: every older game stands at home, the only region it has seen.
+  10: (s) => (s.world && typeof s.world === 'object' ? { ...s, world: { ...s.world, region: 'home', visited: ['home'] } } : s),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -153,6 +156,8 @@ function checkShapes(errors: string[], warnings: string[], s: GameState, data: G
       errors.push(`Gate ${g.id} is invalid.`);
     } else if (RANKS.indexOf(g.rank) > RANKS.indexOf(BALANCE.maxRank)) {
       errors.push(`Gate ${g.id} is above the highest rank in this version.`);
+    } else if (g.spawnPointId.includes(':') && !regionMap(regionOfSpawn(g.spawnPointId)).gateSpawns.some((p) => p.id === g.spawnPointId)) {
+      errors.push(`Gate ${g.id} stands on a spawn point its region does not have.`);
     }
   }
 
@@ -319,6 +324,12 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     if (!Array.isArray(shrines)) errors.push('world.shrines must be a list.');
     else if (shrines.some((id) => typeof id !== 'string' || !SHRINE_ID.test(id))) errors.push('world.shrines has an invalid shrine id.');
     else if (new Set(shrines).size !== shrines.length) errors.push('world.shrines lists a shrine twice.');
+    else if (shrines.some((id) => regionOfShrine(id) === null)) errors.push('world.shrines has a shrine of no known region.');
+    if (!isRegion(s.world.region)) errors.push('world.region is not a known region.');
+    const visited: unknown = s.world.visited;
+    if (!Array.isArray(visited) || visited.some((r) => !isRegion(r)) || new Set(visited).size !== visited.length) {
+      errors.push('world.visited must list known regions once each.');
+    }
     const listsOk = [
       checkEntries(errors, 'inventory.gear', s.inventory.gear),
       checkEntries(errors, 'inventory.tomes', s.inventory.tomes),

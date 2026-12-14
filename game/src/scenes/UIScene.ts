@@ -977,13 +977,22 @@ export class UIScene extends Phaser.Scene {
   private drawSystem(): void {
     const title = this.text(28, 26, t('sys.title'), '#7de5da');
     const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['shades',t('sys.tabShades')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')],['achievements',loc('Achievements','成就','実績')]];
-    let tx = 28 + title.width + 18;
-    for (const [id, label] of tabs) {
-      const tab = this.button(tx, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id));
-      if (id === this.systemTab) this.panelLayer.add(this.add.rectangle(tx, 36, tab.width, 1, 0xffcf77).setOrigin(0));
+    // Spaced by measured width (Chinese and Japanese characters are wider than Latin ones), closer
+    // together when the row would run into [ Close ].
+    const buttons = tabs.map(([id, label]) => this.button(0, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id)));
+    const probe = this.add.text(0, 0, t('ui.close'), font());
+    const closeLeft = Math.min(VIEW_W - 60, VIEW_W - 28 - probe.width);
+    probe.destroy();
+    const start = 28 + title.width + 14, room = closeLeft - 6 - start;
+    const used = buttons.reduce((sum, b) => sum + b.width, 0);
+    const gap = Math.max(3, Math.min(11, (room - used) / (buttons.length - 1)));
+    let tx = start;
+    tabs.forEach(([id], i) => {
+      const tab = buttons[i]!.setX(Math.round(tx));
+      if (id === this.systemTab) this.panelLayer.add(this.add.rectangle(tab.x, 36, tab.width, 1, 0xffcf77).setOrigin(0));
       this.panelLayer.add(tab);
-      tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
-    }
+      tx += tab.width + gap;
+    });
     if (this.systemTab === 'gear') new GearTab(this.panelKit(), session(), this.gearState).draw();
     else if (this.systemTab === 'achievements') drawAchievementsTab(this.panelKit(), this.achState);
     else if (this.systemTab === 'shades') drawShadesTab(this.panelKit(), this.shadesState);

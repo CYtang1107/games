@@ -8,7 +8,7 @@ import { MONSTER_SPEED } from '../game/tuning';
 import type { HitOptions } from './ArenaScene';
 
 /** Shades are dark purple, a little see-through. */
-export const SHADE_TINT = 0x6b3fb8;
+export const SHADE_TINT = 0x8458dc;
 export const SHADE_GLOW = 0xa070ff;
 const SPEED = MONSTER_SPEED * 2;
 /** Further than this from the player (a dash, a teleport), a shade steps back to their side. */
@@ -18,6 +18,8 @@ interface Shade {
   c: Companion;
   def: MonsterDef;
   sprite: Phaser.GameObjects.Sprite;
+  /** A soft purple light under it, so it reads on dark floors. */
+  glow: Phaser.GameObjects.Image;
   /** Game time of the next attack. */
   next: number;
   trailAt: number;
@@ -58,6 +60,7 @@ export class ShadeSquad {
       this.shades.splice(this.shades.indexOf(s), 1);
       this.hooks.burst(s.sprite.x, s.sprite.y, SHADE_GLOW);
       s.sprite.destroy();
+      s.glow.destroy();
     }
     active.forEach((c, slot) => {
       const have = this.shades.find((s) => s.c.id === c.id);
@@ -71,7 +74,9 @@ export class ShadeSquad {
       const p = this.spot(slot);
       const sprite = this.scene.add.sprite(p.x, p.y, 'dungeon', monsterFrame(c.monsterId))
         .setTint(SHADE_TINT).setAlpha(0.8).setDepth(3.95);
-      this.shades.push({ c, def, sprite, next: 0, trailAt: 0, slot });
+      const glow = this.scene.add.image(p.x, p.y + 4, 'light').setTint(SHADE_GLOW).setBlendMode(Phaser.BlendModes.ADD)
+        .setDisplaySize(30, 18).setAlpha(0.4).setDepth(3.85);
+      this.shades.push({ c, def, sprite, glow, next: 0, trailAt: 0, slot });
       this.hooks.burst(p.x, p.y, SHADE_GLOW);
     });
   }
@@ -105,6 +110,7 @@ export class ShadeSquad {
       }
       // A faint trail and a slow bob.
       sp.setAlpha(0.72 + 0.08 * Math.sin(now / 260 + s.slot));
+      s.glow.setPosition(sp.x, sp.y + 4);
       if (now >= s.trailAt) {
         s.trailAt = now + 110;
         const ghost = this.scene.add.image(sp.x, sp.y, sp.texture.key, sp.frame.name)

@@ -121,7 +121,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 50 achievements cover combat, every boss and the depths, rank ups, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
+- 53 achievements cover combat, every boss and the depths, rank ups, class paths, shades, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
@@ -147,6 +147,17 @@ Reaching rank C opens a choice of three paths (core/classes.ts). The one that fi
 - The first choice is free and must be made. Changing later costs 5000 Essence, outside gates, from [Change path] in Status: a real cost, so the choice matters, but a wrong pick is not a trap.
 - Paths stack with relics, descent paths and tower modifiers. One achievement per path: reach B rank on it.
 - Pad: the stick or d-pad moves between the cards and A picks; keys 1-3 pick too.
+
+## Elites and shades
+
+Half the gate and tower floors hide one elite among the normal monsters; the tower Elite modifier makes it certain and adds a second (core/companions.ts). Bosses and boss adds are never elites.
+- An elite is 1.35x the size with a gold glow and an "Elite" label: x3 HP, x1.5 damage, x3 XP, double the gear drop chance.
+- Its body stays 5 seconds as a dark silhouette: "Bind [E]" (the interact key, or X on a pad). One roll per elite with the game Rng: 55% + 1% per PER above 5 + half the Luck crit bonus, at most 90%. Success raises it as a shade ("Shade bound: Grey Wolf"); failure crumbles it ("The shade slipped away"). With 12 shades the prompt reads "Roster full".
+- Active shades (1 slot at ranks E-C, 2 at B and A, 3 at S) rise beside the player on every gate and tower floor, follow within 40 px, and go for monsters within 110 px of the player. Monsters ignore them and they take no damage. Damage per hit = monster damage x (0.5 + 0.07 x level).
+- Each kind has an attack interval and a perk: Slime slows, Grey Wolf and Cave Bat are quick, Tusk Boar knocks back, Stone Imp hits 50% harder, Ember Crab burns, Hive Drone heals the player 1% max HP a hit, Void Acolyte pierces a short line.
+- A shade earns a quarter of the XP of each kill it lands; level n needs 60 x n^2 XP, up to level 10.
+- System > Shades lists the roster as cards (picture, level, XP bar, perk) with Set active / Rest and Release (asks first). Mouse, keys and pad all work.
+- Saved as companions and activeShades (save v10). Achievements: Arise (first shade), Legion (8 shades), Kinship (a shade at level 10).
 
 ## How it fits together
 

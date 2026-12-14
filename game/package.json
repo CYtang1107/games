@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "check:media": "node desktop/verify-media.mjs",
+    "art:steam": "node desktop/art.cjs",
+    "trailer": "node desktop/trailer.mjs && node desktop/mix.mjs",
+    "build:windows": "npm run build && node desktop/pack.cjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -15,6 +19,9 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
+    "electron": "45.7.0",
+    "pngjs": "7.0.0",
+    "resedit": "3.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"

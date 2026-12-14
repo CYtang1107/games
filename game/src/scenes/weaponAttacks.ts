@@ -1,3 +1,4 @@
+import { Combo } from '../core/relics';
 import { cleave, impact, pierce } from './attackArt';
 import Phaser from 'phaser';
 import type { DerivedStats } from '../core/GameCore';
@@ -71,6 +72,7 @@ interface Spin { start: number; nextTick: number; img: Phaser.GameObjects.Image;
  * The rules (shapes, numbers) are in game/weapons.ts; this is the Phaser side.
  */
 export class WeaponAttacks {
+  private combo=new Combo();
   private kind: AttackKind = 'none';
   private spec: WeaponSpec = WEAPONS.none;
   private rarity: Rarity | null = null;
@@ -176,6 +178,7 @@ export class WeaponAttacks {
     const id = core.state.equipped.weapon;
     const gear = id ? core.state.inventory.gear.find((g) => g.id === id) : undefined;
     const changed = (gear?.id ?? null) !== this.gearId;
+    if(changed)this.combo=new Combo();
     this.gearId = gear?.id ?? null;
     this.kind = core.equippedWeaponKind() ?? 'none';
     this.spec = WEAPONS[this.kind];
@@ -227,6 +230,11 @@ export class WeaponAttacks {
    */
   strike(targets: Monster[], mult: number, stats: DerivedStats, o: { critBonus?: number; knockback?: number } = {}): void {
     const slow = stats.slowOnHit > 0 ? { ms: 1500, factor: 1 - Math.min(0.6, stats.slowOnHit) } : undefined;
+    if(!targets.some(m=>m.active))return;
+    const finish=this.combo.connect(session().time)===3;
+    const legendary=this.rarity==='legendary';
+    const heavy=legendary && (this.kind==='axe'||this.kind==='spear');
+    if(finish)mult*=heavy?2:1.4;
     const hit: Monster[] = [];
     let first: Point | null = null;
     for (const m of targets) {
@@ -235,14 +243,36 @@ export class WeaponAttacks {
       if (crit) session().send({ type: 'CriticalHit' });
       first ??= { x: m.x, y: m.y };
       hit.push(m);
-      this.host.hit(m, damage(stats.attack * mult, 0, crit), { slow, crit, knockback: o.knockback }, stats);
+      const drain=legendary && this.kind==='dagger' && crit;
+      this.host.hit(m, damage(stats.attack * mult, 0, crit), { slow, crit, knockback: o.knockback },
+        drain?{...stats,lifesteal:stats.lifesteal+0.15}:stats);
+      if(drain)this.scene.fx.burst(this.scene.player.x,this.scene.player.y,0xff4168);
     }
     // One event per attack that hit, however many monsters it hit: it grows the weapon's tag.
     if (hit.length > 0 && this.kind !== 'none') session().send({ type: 'WeaponHit', weapon: this.kind });
+    if(first && finish){
+      const fire=legendary && this.kind==='sword';
+      this.scene.fx.finisher(first.x,first.y,fire?0xff772d:this.tint());
+      if(fire){
+        impact(this.scene,first.x,first.y,39,0xff6722);
+        for(const m of this.host.live()){
+          if(inCircle(first,m,bodyRadius(m),39))this.host.hit(m,stats.attack,{knockback:3},stats);
+        }
+      }
+    }
+    const bolts=legendary && this.kind==='bow'?2:0;
     // Tempest (chainHit): each point also strikes one more nearby monster for half damage.
-    for (let i = 0; i < stats.chainHit && first; i++) {
+    for (let i = 0; i < stats.chainHit+bolts && first; i++) {
       const next = this.host.nearest(first, 60, hit);
       if (!next) break;
+      if(i<bolts){
+        const arc=this.scene.add.graphics().setDepth(7);
+        const mx=(first.x+next.x)/2+4,my=(first.y+next.y)/2-6;
+        for(const width of [3,1])arc.lineStyle(width,width===3?0x269cff:0xe8ffff)
+          .lineBetween(first.x,first.y,mx,my).lineBetween(mx,my,next.x,next.y);
+        this.scene.tweens.add({targets:arc,alpha:0,duration:190,onComplete:()=>arc.destroy()});
+        first={x:next.x,y:next.y};
+      }
       hit.push(next);
       this.host.hit(next, Math.max(1, Math.round((stats.attack * mult) / 2)), { slow }, stats);
     }
@@ -383,13 +413,16 @@ export class WeaponAttacks {
         const feet = { x: p.x, y: p.y + 4 };
         const targets = this.host.live().filter((m) => inCircle(feet, m, bodyRadius(m), radius));
         this.strike(targets, mult, stats, { knockback: spec.knockback });
-        const until = session().time + spec.stunMs;
+        const frost=this.rarity==='legendary';
+        const stun=spec.stunMs+(frost?600:0);
+        const until = session().time + stun;
         for (const m of targets) {
           if (!m.active) continue;
-          stagger(m.brain, spec.stunMs);
+          if(frost){m.slow(until,0);this.scene.fx.burst(m.x,m.y,0x76efff);}
+          stagger(m.brain, stun);
           m.staggerUntil = until;
         }
-        impact(this.scene,feet.x,feet.y,radius,tint);
+        impact(this.scene,feet.x,feet.y,radius,frost?0x96faff:tint);
         this.crack(feet.x, feet.y, radius);
         this.scene.fx.shake(true);
         this.scene.fx.dust(feet.x, feet.y - 6);

@@ -35,6 +35,7 @@ export type SkillModifier = 'Chain' | 'Lingering' | 'Piercing' | 'Quick';
 export interface AffixRoll { affixId: string; tier: TomeTier }
 
 export interface Gear {
+  locked?: boolean;
   plus?: number;
   id: string;
   baseId: string;
@@ -105,7 +106,11 @@ export interface Gate {
 }
 
 export const FLOOR_COUNT = 5;
-export interface ActiveGate { essence?: number; cleared?: boolean; slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
+export const PATHS=['haven','storm','wager'] as const;
+export type GatePath=typeof PATHS[number];
+export const RECOVERY:Record<GatePath,number>={haven:.6,storm:.35,wager:0};
+/** `path` is the descent choice for gate floors 2+; tower runs never set it. */
+export interface ActiveGate { path?:GatePath; essence?: number; cleared?: boolean; slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
 export interface GameState {
   /** Kills and fastest kill time per boss id (see core/bosses.ts). */
@@ -132,6 +137,7 @@ export interface GameState {
   loot: { pity: number; essence: number; prayed?: boolean; epicMisses?:number; legendMisses?:number };
   world: {
     day: number;
+    started?: boolean;
     gates: Gate[];
     activeGate: ActiveGate | null;
     /** Shrines the player has attuned to and can respawn at, as `region:name` ids. */

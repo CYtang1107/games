@@ -1,6 +1,7 @@
 import { initialSlide, isSlider, slide } from './gates/slider';
 import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
 import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
+import { relics } from './relics';
 import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus } from './adventure';
 import { DATA, type GameData } from '../data';
 import { setBonuses, setCounts } from '../data/bossSets';
@@ -35,7 +36,7 @@ import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from '
 import { assertValidData } from './validate';
 import {
   PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
-  STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
+  PATHS, type GatePath, STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
   type ActiveGate, type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
 
@@ -134,6 +135,18 @@ export class GameCore {
   advanceDay(spawnPointIds: string[]): Notice[] {
     const w = this.s.world;
     w.day += 1;
+    return this.openDailyGates(spawnPointIds);
+  }
+
+  firstGates(spawnPointIds:string[]):Notice[]{
+    const w=this.s.world;
+    if(w.day!==1 || w.started || w.activeGate || w.gates.length || !spawnPointIds.length)return [];
+    w.started=true;
+    return this.openDailyGates(spawnPointIds);
+  }
+
+  private openDailyGates(spawnPointIds:string[]):Notice[]{
+    const w=this.s.world;
     const activeId = w.activeGate?.gateId;
     w.gates = w.gates.filter((g) => g.trial || g.id === activeId);
     const used = new Set(w.gates.map((g) => g.spawnPointId));
@@ -352,10 +365,33 @@ export class GameCore {
     return true;
   }
 
+  toggleLock(id:string):boolean {
+    const g=this.s.inventory.gear.find(item=>item.id===id);
+    if(!g || this.s.world.activeGate)return false;
+    g.locked=!g.locked;
+    return true;
+  }
+
+  spareGear() {
+    const worn=new Set(Object.values(this.s.equipped));
+    return this.s.inventory.gear.filter(g=>g.rarity==='common' && !g.plus &&
+      !g.locked && !g.affixes.length && !worn.has(g.id));
+  }
+
+  dismantleSpares(ids:string[]):boolean {
+    if(this.s.world.activeGate || !ids.length)return false;
+    const selected=new Set(ids);
+    const items=this.spareGear().filter(g=>selected.has(g.id));
+    if(items.length!==ids.length)return false;
+    this.s.loot.essence+=items.reduce((sum,g)=>sum+salvageGear(g),0);
+    this.s.inventory.gear=this.s.inventory.gear.filter(g=>!selected.has(g.id));
+    return true;
+  }
+
   dismantle(id:string):boolean {
     const bag=this.s.inventory.gear;
     const index=bag.findIndex(g=>g.id===id);
-    if (index<0 || this.s.world.activeGate || Object.values(this.s.equipped).includes(id)) return false;
+    if (index<0 || bag[index]?.locked || this.s.world.activeGate || Object.values(this.s.equipped).includes(id)) return false;
     this.s.loot.essence+=salvageGear(bag[index]!);
     bag.splice(index,1);
     return true;
@@ -588,14 +624,21 @@ export class GameCore {
     return ok(gain);
   }
 
-  descend(): Result {
+  /**
+   * Go down one floor. A gate descent may take a path (haven, storm or wager);
+   * tower runs have their own floor modifiers, so they never take a path.
+   */
+  descend(path?:GatePath): Result {
+    if(path!==undefined && !PATHS.includes(path))return fail('No descent available.');
     const active = this.s.world.activeGate;
     const tower = this.towerRun() !== null;
+    if (tower && path !== undefined) return fail('No descent available.');
     if (!active?.bossKilled || (!tower && (active.floor ?? 1) >= FLOOR_COUNT)) return fail('No descent available.');
     active.floor = (active.floor ?? 1) + 1;
     if (tower) this.s.towerBest = Math.max(this.s.towerBest ?? 0, active.floor);
     delete active.cleared;
     active.bossKilled = false;
+    active.path=path;
     active.opened = [];
     delete active.eventUsed;
     delete active.runes;
@@ -614,7 +657,8 @@ export class GameCore {
     if (kind === 'vault') {
       const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool' && !b.set));
       const rolled = rollRarity(this.rng, luck, this.legendaryBonus());
-      const minimum = floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
+      const minimum = active.path==='wager' ? (floor===FLOOR_COUNT?'legendary':'epic')
+        : floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
       const rarity = rarityIndex(rolled) < rarityIndex(minimum) ? minimum : rolled;
       notices.push(this.gainGear(makeGear(newId(this.s,'g'),base,rarity,rollGearAffixes(base,rarity,this.data.affixes,this.rng))));
     } else {
@@ -682,6 +726,7 @@ export class GameCore {
 
   /** Combat numbers for the game layer: base stats plus equipped gear. */
   derivedStats(): DerivedStats {
+    const path=this.s.world.activeGate?.path;
     const passive=this.s.player.passives;
     const p = this.s.player.stats;
     const b = this.gearBonuses();
@@ -695,7 +740,7 @@ export class GameCore {
     return {
       maxHp: 100 + vit * 10 + b.maxHp + 15*(passive?.vitality??0) + 5*bonus(this.equippedItem('charm')),
       attack: 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0),
-      defense: bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0)
+      defense: (path==='haven'?4:0) + bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0)
         + bonus(this.equippedItem('helm')) + (equippedBase('helm')?.defense ?? 0),
       attackSpeed: 1 + b.attackSpeed,
       moveSpeed: 1 + agi * 0.01 + b.moveSpeed + .04*(passive?.stride??0),
@@ -703,7 +748,7 @@ export class GameCore {
       dodgeCooldownMs: Math.max(400, 1000 - agi * 10),
       lifesteal: b.lifesteal,
       slowOnHit: b.slowOnHit,
-      chainHit: b.chainHit,
+      chainHit: b.chainHit+(path==='storm'?1:0),
       bossDamage: sets.bossDamage,
       guardReduction: Math.min(0.9, sets.guardReduction),
     };
@@ -785,7 +830,16 @@ export class GameCore {
     let trophyRng: Rng | null = null;
     if (active && m.boss) {
       const gate = this.s.world.gates.find((g) => g.id === active.gateId);
-      if (gate && gate.rank === m.rank) {
+      if (gate && gate.rank === m.rank && !active.bossKilled) {
+        // Relics belong to the five gate guardians; tower floors do not hand them out.
+        const relic=gate.tower ? undefined : relics[(active.floor??1)-1];
+        const base=this.data.gearBases.find(b=>b.id===relic?.[0]);
+        // Replace a lost relic on a later clear. Pending loot still follows gate rules.
+        if(relic && base && !this.s.inventory.gear.some(g=>g.name===relic[1])){
+          const rolls=rollGearAffixes(base,'legendary',this.data.affixes,this.rng);
+          const item=makeGear(newId(this.s,'g'),base,'legendary',rolls);
+          notices.push(this.gainGear({...item,name:relic[1],locked:true}));
+        }
         active.bossKilled = true;
         const floor = gate.tower ? towerDepth(active.floor ?? 1) : active.floor ?? 1;
         const souls = this.s.souls ??= [];

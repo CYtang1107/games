@@ -32,6 +32,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   guardSince: number | null = null;
   private shield!: Phaser.GameObjects.Image;
   /** The equipped weapon, drawn in the hand; hidden for bare hands. */
+  private radiant=false;
   private weapon!: Phaser.GameObjects.Image;
   private armorSuffix='';
   private aura!: Phaser.GameObjects.Image;
@@ -62,6 +63,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       .setDepth(this.facing.y < -0.5 ? 4.9 : 5.1).setFlipX(this.facing.x < 0);
     this.placeWeapon();
     this.aura.setPosition(this.x,this.y).setAlpha(this.alpha*(0.28+0.1*Math.sin(time/310)));
+    if(this.radiant)this.sheen.setRotation(this.scene.time.now/410).setScale(0.32+0.06*Math.sin(this.scene.time.now/190));
     this.sheen.setPosition(this.weapon.x,this.weapon.y).setAlpha(this.weapon.visible?(this.weaponAnim?0.66:0.35):0);
   }
 
@@ -76,7 +78,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.aura.setVisible(!!armor && armor.rarity!=='common');
     this.sheen.setVisible(!!weapon && weapon.rarity!=='common');
     if(armor)this.aura.setTint(RARITY_COLOR[armor.rarity]);
-    if(weapon)this.sheen.setTint(RARITY_COLOR[weapon.rarity]);
+    this.sheen.setDisplaySize(16,16);
+    this.radiant=weapon?.rarity==='legendary';
+    const hues:Record<string,number>={bow:0x63eeff,hammer:0xb0eaff,sword:0xff752a,dagger:0xff3266,axe:0xce81ff,spear:0x65ffbf};
+    const hue=hues[weapon?.baseId.split('_').pop()??''];
+    if(weapon)this.sheen.setTint(this.radiant && hue?hue:RARITY_COLOR[weapon.rarity]);
   }
 
   setWeapon(icon: Icon | null): void {

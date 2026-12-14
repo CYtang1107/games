@@ -1,3 +1,4 @@
+import { outdoors } from './weather';
 import { dressMine } from './stone';
 import Phaser from 'phaser';
 import { sfx } from '../audio/player';
@@ -199,6 +200,7 @@ export class WorldScene extends ArenaScene {
     this.gateMotes = new Map();
     this.gateKey = '';
     this.setupArena(this.map, this.map.playerSpawn);
+    outdoors(this,()=>session().core.state.world.day+dayFraction(session().nextDayInMs));
     this.decorateForge();
     dressMine(this);
     this.drawLuckyStand();
@@ -228,7 +230,7 @@ export class WorldScene extends ArenaScene {
 
     const s = session();
     s.setGateSpawns(this.map.gateSpawns.map((g) => g.id));
-    s.note(tr(this.sys.game.device.input.touch ? 'note.welcomeTouch' : 'note.welcomeKeys'));
+    if(this.sys.game.device.input.touch)s.note(tr('note.welcomeTouch'));
     const active = s.core.state.world.activeGate;
     if (active) {
       s.note(tr('note.backInGate'));

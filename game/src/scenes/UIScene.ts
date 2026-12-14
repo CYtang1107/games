@@ -1,3 +1,9 @@
+import { PATHS,type GatePath } from '../core/types';
+import { drawPaths,pathName,skillKeyLabel } from './paths';
+import { reducedMotion } from './fx';
+import { display, setDisplay } from '../game/prefs';
+import { objective,journal } from './journey';
+import { goal,bearing } from '../game/journey';
 import { drawRuneLock } from './runePanel';
 import { awakeningPanel,loc } from './awakeningPanel';
 import { GEMS } from './stone';
@@ -9,7 +15,7 @@ import { drawMarket, type MarketTab, type MarketState } from './market';
 import Phaser from 'phaser';
 import { noticeSound, pickTrack } from '../audio/choose';
 import { sfx, setAudioSettings, setMusic } from '../audio/player';
-import { readAudio, writeAudio, type AudioSettings } from '../audio/settings';
+import { readAudio, stepVolume, writeAudio, type AudioSettings } from '../audio/settings';
 import { freeSlots } from '../core/items/gear';
 import { xpToNext } from '../core/progression';
 import { exportSave, importSave } from '../core/save';
@@ -82,11 +88,22 @@ function keyLines(): readonly [string, MsgKey][] {
   ];
 }
 
-type Panel ='runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
+type Panel ='path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
 export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive' | 'achievements';
 
 export class UIScene extends Phaser.Scene {
+  private enterPath?: (path:GatePath)=>void;
+  private pickPath(path:GatePath){
+    if(this.panel!=='path'||!this.enterPath)return;
+    const enter=this.enterPath;
+    this.toggle('path');
+    enter(path);
+  }
+  private guide!:Phaser.GameObjects.Text;
+  private guideArrow!:Phaser.GameObjects.Triangle;
+  private guideOn=true;
+  private saving='';
   private bars!: Phaser.GameObjects.Graphics;
   private status!: Phaser.GameObjects.Text;
   private soulText!: Phaser.GameObjects.Text;
@@ -171,6 +188,10 @@ export class UIScene extends Phaser.Scene {
       this.aiAvailable = on;
       this.panelDirty = true;
     });
+    this.guideOn=session().saveStore.getItem('ascent.guide')!=='0';
+    this.guide=this.add.text(5,38,'',{...font(),color:'#ffdc96',backgroundColor:'#102137',padding:{left:17,right:5,top:2,bottom:2}}).setInteractive({useHandCursor:true});
+    this.guide.on('pointerdown',()=>{if(this.panel==='none')this.toggle('pause');});
+    this.guideArrow=this.add.triangle(13,44,0,0,9,4,0,8,0x6de2cb).setOrigin(.5);
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', font());
     this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...font(), color: '#ffb0b0', backgroundColor: '#10192e' }).setOrigin(0.5, 0);
@@ -232,7 +253,13 @@ export class UIScene extends Phaser.Scene {
         // Storage is full or blocked: the choice just is not remembered.
       }
     });
-    kb.addKey('ESC').on('down', () => { if (this.panel !== 'none' && !this.settingsOpen()) this.toggle(this.panel); });
+    // Esc closes the open panel, or opens the pause journal from play. Settings handles its own Esc.
+    kb.addKey('ESC').on('down', () => { if (!this.settingsOpen()) this.toggle(this.panel==='none'?'pause':this.panel); });
+    const pauseOnBlur=()=>{
+      if(location.protocol==='ascent:' && this.scene.isActive() && this.panel==='none' && !playScene()?.dead)this.toggle('pause');
+    };
+    this.game.events.on('blur',pauseOnBlur);
+    this.events.once('shutdown',()=>this.game.events.off('blur',pauseOnBlur));
     // Zoom the world (not the HUD): + / - (with or without the numpad) or the mouse wheel, only during play.
     const zoomBy = (dir: 1 | -1) => {
       if (playScene()?.introducingBoss) return;
@@ -253,6 +280,14 @@ export class UIScene extends Phaser.Scene {
     };
     this.game.events.on('settingsClosed', onSettings);
     this.events.once('shutdown', () => this.game.events.off('settingsClosed', onSettings));
+    const choosePath=(enter:(path:GatePath)=>void)=>{
+      if(this.panel!=='none')return;
+      this.enterPath=enter;
+      this.toggle('path');
+    };
+    this.game.events.on('choosePath',choosePath);
+    this.events.once('shutdown',()=>this.game.events.off('choosePath',choosePath));
+    // The skill choice and the descent paths take the skill 1-3 keys (see boundKey).
     const openTown = (which:'merchant'|'board') => this.toggle(which);
     this.game.events.on('openTown',openTown);
     this.events.once('shutdown',()=>this.game.events.off('openTown',openTown));
@@ -288,6 +323,12 @@ export class UIScene extends Phaser.Scene {
       if (name === 'UP' || a === 'up') this.moveDeathPick(-1);
       else if (name === 'DOWN' || a === 'down') this.moveDeathPick(1);
       else if (name === 'ENTER' || a === 'attack' || a === 'interact') this.chooseShrine(this.deathPick);
+      return;
+    }
+    if (this.panel === 'choice' || this.panel === 'path') {
+      const i: number = a === 'skill1' ? 0 : a === 'skill2' ? 1 : a === 'skill3' ? 2 : -1;
+      if (i >= 0 && this.panel === 'choice') this.pickSkill(i);
+      else if (i >= 0) this.pickPath(PATHS[i]!);
       return;
     }
     if (a === 'system') this.toggle('system');
@@ -375,12 +416,13 @@ export class UIScene extends Phaser.Scene {
     // so refusals stay readable without covering the panel. Older lines wait for the panel to close.
     const shown = open ? this.log.filter((l) => l.inPanel).slice(-1) : this.log;
     // Anchored at its bottom edge so long lines grow upward, never over the prompt or hotkeys.
+    // In play the newest three lines show on a soft backing.
     this.logText.setPosition(8, open ? VIEW_H - 3 : VIEW_H - 50);
-    this.logText.setBackgroundColor(open && shown.length ? '#0c1424' : '');
+    this.logText.setBackgroundColor(shown.length ? (open ? '#0c1424' : 'rgba(7,15,33,0.7)') : '');
     this.logText.setWordWrapWidth(open ? VIEW_W - 16 : 300, true).setMaxLines(open ? 1 : 0);
-    this.logText.setText(shown.map((l) => l.text).join('\n'));
+    this.logText.setText(shown.slice(-3).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='path' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -426,7 +468,8 @@ export class UIScene extends Phaser.Scene {
     this.arrowText.setVisible(showArrows);
     if (showArrows) this.arrowText.setText(String(hud.arrows)).setColor(hud.arrows === 0 ? '#ff8080' : '#e8f5e0');
 
-    this.updateMap(play, time);
+    // The guide steps aside for a boss fight and in the tower, which has its own HUD line.
+    this.updateMap(play, time, !!hud.boss || !!hud.tower);
     if (this.keysDevice !== lastInput()) this.buildKeysList();
     this.keysText.setVisible(!play.introducingBoss && !touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
@@ -490,7 +533,7 @@ export class UIScene extends Phaser.Scene {
     this.bars.fillStyle(0xffffff, 0.36).fillRect(x, y, length, 1);
   }
 
-  private updateMap(play: PlayScene, time: number): void {
+  private updateMap(play: PlayScene, time: number, hideGuide:boolean): void {
     const view = play.mapView();
     if (play !== this.mapPlay || view.version !== this.mapVersion) {
       this.mapPlay = play;
@@ -502,6 +545,16 @@ export class UIScene extends Phaser.Scene {
       if (this.panel === 'map') this.drawPanel();
     }
     // Panels cover the middle of the screen; the minimap hides under them instead of poking over a corner.
+    const guide=this.guideOn && !touch.active && !play.introducingBoss && this.panel==='none' && !hideGuide;
+    this.guide.setVisible(guide);
+    this.guideArrow.setVisible(false);
+    if(guide){
+      const id=goal(session().core.state);
+      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):null;
+      const path=session().core.state.world.activeGate?.path;
+      this.guide.setText((path?pathName(path)+' • ':'')+objective(id)+(target?'   '+target.tiles:'')+'    [Esc]');
+      if(target)this.guideArrow.setVisible(true).setRotation(target.angle);
+    }
     const shown = !play.introducingBoss && this.panel === 'none';
     this.minimapBox.setVisible(shown);
     this.minimap.setVisible(shown);
@@ -560,6 +613,17 @@ export class UIScene extends Phaser.Scene {
 
   private toggle(p: Panel): void {
     if (this.settingsOpen() || playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
+    if(this.panel==='path' && p!=='path')return;
+    if(p==='path'){
+      if(this.panel==='path')this.enterPath=undefined;
+      playScene()?.pauseForChoice(this.panel!=='path');
+    }
+    if(this.panel==='pause' && p!=='pause')return;
+    if(p==='pause'){
+      if(playScene()?.dead)return;
+      this.saving='';
+      playScene()?.pauseForChoice(this.panel!=='pause');
+    }
     if(this.panel==='runes' && p!=='runes')return;
     if(p==='runes'){
       this.runeHint=false;
@@ -584,7 +648,50 @@ export class UIScene extends Phaser.Scene {
     writeAudio(session().saveStore, a);
     setAudioSettings(a);
     if (note) session().note(t(note));
-    if (this.panel === 'system') this.drawPanel();
+    if (this.panel === 'system' || this.panel==='pause') this.drawPanel();
+  }
+
+  private drawPause():void {
+    const k=this.panelKit(),s=session(),st=s.core.state;
+    const pref=(name:string,value:boolean)=>{
+      try{s.saveStore.setItem('ascent.'+name,value?'1':'0');}catch{ /* session only */ }
+      this.drawPanel();
+    };
+    const on=(v:boolean)=>v?loc('On','开','オン'):loc('Off','关','オフ');
+    k.text(29,25,loc('PAUSED   /   JOURNEY','暂停   /   冒险记录','一時停止   /   冒険記録'),'#8ae7d9',10);
+    k.text(34,50,objective(goal(st)),'#ffda87',9);
+    k.layer.add(this.add.rectangle(208,141,1,186,0x375169));
+    k.button(34,69,loc('[ Resume • Esc ]','[ 继续 • Esc ]','[ 再開 • Esc ]'),()=>this.toggle('pause'));
+    // Keys, display and the rest live in the Settings menu.
+    k.button(128,69,t('opt.open'),()=>this.openSettings());
+    k.button(34,87,loc('[ Save ]','[ 保存 ]','[ セーブ ]'),()=>{
+      this.saving=s.save()?loc('Saved','已保存','保存済み'):loc('Save failed','保存失败','保存失敗');
+      this.drawPanel();
+    });
+    k.text(110,87,this.saving,'#9dc7de');
+    for(const [i,key] of (['music','sfx'] as const).entries()){
+      const y=108+i*16;
+      k.text(34,y,t(key==='music'?'sys.music':'sys.sfx',{v:Math.round(this.audio[key]*100)}));
+      for(const d of [-1,1] as const)k.button(158+d*13,y,d===1?'[+]':'[-]',()=>this.changeAudio({...this.audio,[key]:stepVolume(this.audio[key],d)}));
+    }
+    k.button(34,141,loc('Mute','静音','消音')+'  '+on(this.audio.muted),()=>this.changeAudio({...this.audio,muted:!this.audio.muted}));
+    const calm=reducedMotion();
+    // The same choice as Settings > Reduce motion.
+    k.button(34,157,loc('Reduce motion','减少动态效果','動きを抑える')+'  '+on(calm),()=>{
+      setDisplay({...display(),reduceMotion:!calm},s.saveStore);
+      this.drawPanel();
+    });
+    k.button(34,173,loc('Guide','引导','ガイド')+'  '+on(this.guideOn),()=>{this.guideOn=!this.guideOn;pref('guide',this.guideOn);});
+    k.button(34,189,t('ui.language',{name:LANG_NAMES[getLang()]}),()=>this.cycleLang());
+    k.button(34,207,loc('[ Save & title ]','[ 保存并回主菜单 ]','[ 保存してタイトルへ ]'),()=>{
+      if(s.save())location.reload();
+      else{this.saving=loc('Save failed','保存失败','保存失敗');this.drawPanel();}
+    });
+    if(location.protocol==='ascent:')k.button(34,224,loc('[ Save & quit ]','[ 保存并退出 ]','[ 保存して終了 ]'),()=>{
+      if(s.save())window.close();
+      else{this.saving=loc('Save failed','保存失败','保存失敗');this.drawPanel();}
+    });
+    journal(k,st);
   }
 
   private drawPanel(): void {
@@ -609,7 +716,9 @@ export class UIScene extends Phaser.Scene {
       frame.fillRect(x, y, x === 20 ? 10 : -10, 1).fillRect(x, y, 1, y === 20 ? 10 : -10);
     }
     this.panelLayer.add(frame);
-    if(this.panel==='runes')drawRuneLock(this.panelKit(),this.runeHint,v=>{this.runeHint=v;this.drawPanel();});
+    if(this.panel==='path')drawPaths(this.panelKit(),path=>this.pickPath(path));
+    else if(this.panel==='pause')this.drawPause();
+    else if(this.panel==='runes')drawRuneLock(this.panelKit(),this.runeHint,v=>{this.runeHint=v;this.drawPanel();});
     else if (this.panel === 'system') this.drawSystem();
     else if (this.panel === 'map') this.drawMapPanel();
     else if (this.panel === 'draw') {
@@ -673,6 +782,7 @@ export class UIScene extends Phaser.Scene {
         .on('pointerout',()=>card.setFillStyle(0x14253c))
         .on('pointerdown',()=>this.pickSkill(i));
       this.panelLayer.add(card);
+      if(!touch.active)label(x-56,66,'['+skillKeyLabel(i)+']',ink,20,9);
       const g = this.add.graphics();
       this.panelLayer.add(g);
       g.fillStyle(col,0.13).fillCircle(x,79,19).lineStyle(1,col).strokeCircle(x,79,16);
@@ -1125,13 +1235,24 @@ export class UIScene extends Phaser.Scene {
     return img;
   }
 
+  private bookPage=0;
+  private targetPage=0;
   private drawTomes(): void {
     const s = session();
     const st = s.core.state;
     const tomes = st.inventory.tomes;
     this.text(28, 60, t('anvil.yourTomes'), '#7de5da');
     if (tomes.length === 0) this.text(28, 72, t('anvil.noTomes'), '#a3b7cb');
-    tomes.slice(0, 10).forEach((tome, i) => {
+    const pager=(x:number,page:number,total:number,set:(n:number)=>void)=>{
+      if(total<=1)return;
+      this.panelLayer.add(this.button(x,193,'[<]',()=>{set((page+total-1)%total);this.drawPanel();}));
+      this.text(x+36,193,(page+1)+' / '+total,'#ffda87');
+      this.panelLayer.add(this.button(x+104,193,'[>]',()=>{set((page+1)%total);this.drawPanel();}));
+    };
+    const pages=Math.ceil(tomes.length/10);
+    this.bookPage=Math.max(0,Math.min(this.bookPage,pages-1));
+    pager(28,this.bookPage,pages,n=>{this.bookPage=n;this.selectedTome=null;});
+    tomes.slice(this.bookPage*10,this.bookPage*10+10).forEach((tome, i) => {
       const y = 72 + i * 11;
       const sel = tome.id === this.selectedTome;
       this.panelLayer.add(this.button(28, y, `${sel ? '>' : ' '} ${tomeLabel(tome)}`, () => {
@@ -1145,7 +1266,7 @@ export class UIScene extends Phaser.Scene {
         this.drawPanel();
       }));
     });
-    if (tomes.length > 10) this.text(28, 72 + 110, t('ui.more', { n: tomes.length - 10 }), '#a3b7cb');
+
 
     const sel = tomes.find((x) => x.id === this.selectedTome);
     const rx = 240;
@@ -1154,7 +1275,10 @@ export class UIScene extends Phaser.Scene {
       return;
     }
     this.text(rx, 60, t('anvil.applyTo', { tome: tomeLabel(sel) }), '#7de5da');
-    const gear = st.inventory.gear.slice(0, 8);
+    const targets=Math.ceil(st.inventory.gear.length/8);
+    this.targetPage=Math.max(0,Math.min(this.targetPage,targets-1));
+    pager(rx,this.targetPage,targets,n=>this.targetPage=n);
+    const gear = st.inventory.gear.slice(this.targetPage*8,this.targetPage*8+8);
     if (gear.length === 0) this.text(rx, 72, t('anvil.noGear'), '#a3b7cb');
     gear.forEach((g, i) => {
       const used = g.affixes.length;

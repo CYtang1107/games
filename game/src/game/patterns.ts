@@ -7,6 +7,15 @@ export function insideZone(p:Spot,z:Zone):boolean {
   return d<=z.radius && d>=(z.inner??0);
 }
 
+// Alternate a rotating six-point volley with the guardian's signature attack.
+export function lastStand(target:Spot,turn:number):Zone[]{
+  const ring=Array.from({length:6},(_,i)=>{
+    const a=i*Math.PI/3+turn*Math.PI/12;
+    return {x:target.x+43*Math.cos(a),y:target.y+43*Math.sin(a),radius:13};
+  });
+  return [{x:target.x,y:target.y,radius:16},...ring];
+}
+
 // Targets are frozen at the start of each warning, so stepping out always works.
 export function pattern(floor:number, boss:Spot, target:Spot, phase:boolean, turn:number):Zone[] {
   const x=target.x,y=target.y;

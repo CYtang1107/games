@@ -5,7 +5,7 @@ import { DATA, type GameData } from '../data';
 import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
-import { GEAR_SLOTS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
+import { GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
 export interface SaveStore {
@@ -100,6 +100,7 @@ const MODIFIERS: readonly (string | null)[] = ['Chain', 'Lingering', 'Piercing',
 
 function checkGearList(errors: string[], label: string, list: Gear[]): void {
   for (const g of list) {
+    if (g.locked !== undefined && typeof g.locked !== 'boolean') errors.push('Invalid gear lock.');
     if (g.plus !== undefined && (!Number.isInteger(g.plus) || g.plus<0 || g.plus>MAX_PLUS)) errors.push('Invalid enhancement.');
     if (!isStr(g.baseId) || !isStr(g.name) || !SLOTS.includes(g.slot) || !(RARITIES as readonly string[]).includes(g.rarity)) {
       errors.push(`${label} ${g.id} is invalid.`);
@@ -271,6 +272,7 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
         if(gate.runes!==undefined && (!Number.isInteger(gate.runes) || !((solver(gate.floor??1,boardSize(gate)).distance[gate.runes]??-1)>=0)))
           errors.push('Invalid rune lock.');
         if(gate.eventUsed!==undefined && typeof gate.eventUsed!=='boolean') errors.push('Invalid encounter.');
+        if(gate.path!==undefined && (!PATHS.includes(gate.path) || (gate.floor??1)<2))errors.push('Invalid gate path.');
         if (gate.floor !== undefined && (!Number.isInteger(gate.floor) || gate.floor < 1 || gate.floor > FLOOR_COUNT)) errors.push('Invalid dungeon floor.');
         if (gate.opened !== undefined && (!Array.isArray(gate.opened) || gate.opened.some(k => k !== 'cache' && k !== 'vault'))) errors.push('Invalid chest data.');
         lootOk = checkEntries(errors, 'activeGate.loot.gear', gate.loot.gear) && checkEntries(errors, 'activeGate.loot.tomes', gate.loot.tomes);

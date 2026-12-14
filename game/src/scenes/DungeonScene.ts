@@ -7,9 +7,10 @@ import { extraVolleys, inFire, phaseThree, rankPattern, safeSpots, skyState, SKY
 import { reducedMotion } from './fx';
 import type { MonsterDef } from '../data/monsters';
 import type { DerivedStats } from '../core/GameCore';
-import { FLOOR_COUNT } from '../core/types';
+import { FLOOR_COUNT, RECOVERY, type GatePath } from '../core/types';
 import { isBossFloor, modEffects, rollMods, towerDepth, towerScale, type ModEffects, type TowerMod } from '../core/tower';
 import { Rng } from '../core/rng';
+import { lastStand } from '../game/patterns';
 import { dressRooms, GEMS } from './stone';
 import Phaser from 'phaser';
 import { sfx } from '../audio/player';
@@ -125,6 +126,7 @@ export class DungeonScene extends ArenaScene {
 
   private specialClock=1200;
   private phaseTwo=false;
+  private finalPhase=false;
   private turn=0;
   private zones:Zone[]=[];
   private ice=0;
@@ -137,13 +139,25 @@ export class DungeonScene extends ArenaScene {
     if(m!==this.boss)return false;
     const p=this.player;
     const close=Phaser.Math.Distance.Between(m.x,m.y,p.x,p.y)<97;
-    if(!this.phaseTwo && m.hp<=m.def.hp/2){
+    const baseName=m.def.name.replace(/\s+I+$/,'');
+    // Never shorten a warning already on screen. Phase two first, so one big hit still splits the Slime King.
+    if(!this.zones.length && !this.phaseTwo && m.hp<=m.def.hp/2){
       this.phaseTwo=true;
       this.fx.burst(m.x,m.y,GEMS[this.floor-1]!);
-      m.def.name+='  II';
+      m.def.name=baseName+'  II';
       this.specialClock=Math.min(this.specialClock,500);
-      session().note(tr('v.phase')+' • '+m.def.name);
+      session().note(tr('v.phase')+' • '+baseName);
       if(this.floor===1 && m.def.id==='slime_king')this.split(m);
+    }
+    // Last stand at a quarter HP. The dragon (B5) has its own third phase in the sky instead.
+    if(this.floor!==FLOOR_COUNT && !this.zones.length && !this.finalPhase && m.hp<=m.def.hp/4){
+      this.finalPhase=true;
+      this.turn=0;
+      m.def.name=baseName+'  III';
+      session().note(tr('v.phase3')+' • '+baseName);
+      this.fx.burst(m.x,m.y,0xff8652);
+      this.fx.hitStop(110);
+      this.specialClock=450;
     }
     if(this.floor===FLOOR_COUNT && !this.zones.length && (this.sky || (phaseThree(m.hp,m.def.hp) && this.time.now>=this.nextFlight)))
       return this.fly(m,dt,now,stats);
@@ -152,8 +166,11 @@ export class DungeonScene extends ArenaScene {
     if(!this.zones.length && this.specialClock>0)return false;
     const delay=this.phaseTwo?880:1100;
     if(!this.zones.length){
-      this.volley=this.floor===1 ? rankPattern(m.def.id,m,p,this.phaseTwo,this.turn) : null;
-      this.zones=this.volley ? this.volley.zones : pattern(this.floor,m,p,this.phaseTwo,this.turn);
+      // Last stand: every other volley is the rotating ring; the rest are the boss's own moves.
+      const ring=this.finalPhase && this.turn%2===0;
+      const turn=this.finalPhase?Math.floor(this.turn/2):this.turn;
+      this.volley=!ring && this.floor===1 ? rankPattern(m.def.id,m,p,this.phaseTwo,turn) : null;
+      this.zones=ring ? lastStand(p,this.turn) : this.volley ? this.volley.zones : pattern(this.floor,m,p,this.phaseTwo,turn);
       this.turn++;
       this.specialClock=delay;
       if(this.floor===4)for(const z of this.zones.slice(1)){
@@ -216,7 +233,7 @@ export class DungeonScene extends ArenaScene {
     // A trial boss follows each phase-two volley with one more, right away.
     if(this.inExtra || extraVolleys(this.trial,this.phaseTwo)===0){
       this.inExtra=false;
-      this.specialClock=this.phaseTwo?1750:2750;
+      this.specialClock=this.finalPhase?1350:this.phaseTwo?1750:2750;
     }else{
       this.inExtra=true;
       this.specialClock=260;
@@ -401,7 +418,7 @@ export class DungeonScene extends ArenaScene {
   }
 
   init(data: { gateId: string }): void {
-    this.specialClock=1200; this.phaseTwo=false; this.turn=0; this.ice=0;
+    this.specialClock=1200; this.phaseTwo=false; this.finalPhase=false; this.turn=0; this.ice=0;
     this.zones=[]; this.shades=[];
     this.volley=null; this.adds=[]; this.addCount=0; this.bossDown=false; this.inExtra=false; this.trial=false;
     this.sky=null; this.nextFlight=0; this.flights=0;
@@ -565,13 +582,15 @@ export class DungeonScene extends ArenaScene {
     }
   }
 
-  private descend():void {
+  /** Gate floors take the chosen path's recovery; tower floors heal 35% unless a modifier forbids it. */
+  private descend(path?:GatePath):void {
     const s=session();
-    if (this.leaving || !s.core.descend().ok) return;
+    if (this.leaving || !s.core.descend(path).ok) return;
     this.leaving = true;
     this.ready = false;
     const max=s.core.derivedStats().maxHp;
-    s.gateRun(this.gateId).hp = Math.min(max,this.player.hp+(this.effects.healing?Math.ceil(max*0.35):0));
+    const heal=this.towerFloor ? (this.effects.healing?0.35:0) : RECOVERY[path ?? 'storm'];
+    s.gateRun(this.gateId).hp = Math.min(max,this.player.hp+Math.ceil(max*heal));
     s.save();
     sfx('portal');
     this.scene.restart({gateId:this.gateId});
@@ -795,7 +814,9 @@ export class DungeonScene extends ArenaScene {
     }
     if (this.nextPortal && near(this.nextPortal)) {
       this.prompt = this.towerFloor ? tr('tower.climb',{n:this.towerFloor+1}) : tr('depth.descend',{n:this.floor+1});
-      if (input.interact) this.descend();
+      // Tower floors have their own modifiers, so they climb straight on; gate floors offer the three paths.
+      if (input.interact && this.towerFloor) this.descend();
+      else if (input.interact) this.game.events.emit('choosePath',(path:GatePath)=>this.descend(path));
       return;
     }
     if (this.clearPortal && near(this.clearPortal)) {

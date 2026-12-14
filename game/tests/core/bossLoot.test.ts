@@ -28,8 +28,11 @@ describe('boss kills in the core', () => {
       expect(core.state.bossRecord.slime_king).toEqual({ kills: 1, bestMs: 41234 });
       const loot = core.state.world.activeGate!.loot;
       expect(loot.materials.trophy_slime_king).toBe(1);
-      expect(loot.gear).toHaveLength(1);
-      expect(rarityIndex(loot.gear[0]!.rarity)).toBeGreaterThanOrEqual(rarityIndex('rare'));
+      // The B1 guardian relic (locked, Legendary) comes as well; the boss drop is the other piece.
+      expect(loot.gear.filter((g) => g.locked).map((g) => g.name)).toEqual(['Jade Thunderbow']);
+      const drops = loot.gear.filter((g) => !g.locked);
+      expect(drops).toHaveLength(1);
+      expect(rarityIndex(drops[0]!.rarity)).toBeGreaterThanOrEqual(rarityIndex('rare'));
     }
   });
 

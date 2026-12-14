@@ -10,6 +10,9 @@ import { GEMS } from './stone';
 import { castPlan } from '../game/skillCast';
 import { drawTown, type SmithState } from './town';
 import { floorLabel, towerDepth } from '../core/tower';
+import { CALLINGS, CALLING_COLORS, type Calling } from '../core/classes';
+import { RANK_COLORS } from '../core/progression';
+import { callingName, drawCallingIcon, drawCallingPanel } from './classPanel';
 import { REVEAL_MS } from './drawReveal';
 import { drawMarket, type MarketTab, type MarketState } from './market';
 import Phaser from 'phaser';
@@ -88,11 +91,13 @@ function keyLines(): readonly [string, MsgKey][] {
   ];
 }
 
-type Panel ='path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
+type Panel ='class' | 'path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
 export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive' | 'achievements';
 
 export class UIScene extends Phaser.Scene {
+  /** The class path panel is changing an existing path (paid, can be cancelled), not the first choice. */
+  private callingChange=false;
   private enterPath?: (path:GatePath)=>void;
   private pickPath(path:GatePath){
     if(this.panel!=='path'||!this.enterPath)return;
@@ -325,10 +330,12 @@ export class UIScene extends Phaser.Scene {
       else if (name === 'ENTER' || a === 'attack' || a === 'interact') this.chooseShrine(this.deathPick);
       return;
     }
-    if (this.panel === 'choice' || this.panel === 'path') {
+    if (this.panel === 'choice' || this.panel === 'path' || this.panel === 'class') {
       const i: number = a === 'skill1' ? 0 : a === 'skill2' ? 1 : a === 'skill3' ? 2 : -1;
       if (i >= 0 && this.panel === 'choice') this.pickSkill(i);
+      else if (i >= 0 && this.panel === 'class') { if (!this.callingChange) this.pickCalling(CALLINGS[i]!); }
       else if (i >= 0) this.pickPath(PATHS[i]!);
+      else if (this.panel === 'class' && this.callingChange && a === 'system') this.closeCalling();
       return;
     }
     if (a === 'system') this.toggle('system');
@@ -388,6 +395,10 @@ export class UIScene extends Phaser.Scene {
       play.pauseForChoice(true);
       this.choiceReady = time + 300;
       this.toggle('choice');
+    }
+    // Rank C with no class path yet: the choice opens once any skill pick is done.
+    if (this.panel === 'none' && !play.introducingBoss && !play.dead && !s.core.state.player.pendingSkills && s.core.needsCalling()) {
+      this.openCalling(false);
     }
     if (this.market.reveal && this.time.now-this.market.reveal.start >= REVEAL_MS) {
       this.market.reveal = undefined;
@@ -616,6 +627,11 @@ export class UIScene extends Phaser.Scene {
 
   private toggle(p: Panel): void {
     if (this.settingsOpen() || playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
+    // The first path choice must be made; a change can be backed out of (B, or the same key again).
+    if (this.panel === 'class') {
+      if (this.callingChange && p === 'class') this.closeCalling();
+      return;
+    }
     if(this.panel==='path' && p!=='path')return;
     if(p==='path'){
       if(this.panel==='path')this.enterPath=undefined;
@@ -705,6 +721,10 @@ export class UIScene extends Phaser.Scene {
       this.drawChoice();
       return;
     }
+    if (this.panel === 'class') {
+      drawCallingPanel(this.panelKit(), { change: this.callingChange, pick: (c) => this.pickCalling(c), cancel: () => this.closeCalling() });
+      return;
+    }
     if (this.panel === 'death') {
       this.drawDeath();
       return;
@@ -735,6 +755,48 @@ export class UIScene extends Phaser.Scene {
     // The longer Chinese and Japanese label slides left so it stays on the screen.
     if (close.x + close.width > VIEW_W - 28) close.setX(VIEW_W - 28 - close.width);
     this.panelLayer.add(close);
+  }
+
+  /** Open the class path panel: the first choice (from the update loop) or a paid change (from Status). Public for the e2e test. */
+  openCalling(change: boolean): void {
+    if (this.panel !== 'none' && !(change && this.panel === 'system')) return;
+    const play = playScene();
+    if (!play) return;
+    this.callingChange = change;
+    this.panel = 'class';
+    this.choiceReady = this.time.now + 300;
+    for (const c of this.pads) if (c.input) c.input.enabled = false;
+    play.uiOpen = true;
+    play.pauseForChoice(true);
+    this.drawPanel();
+    sfx('panelOpen');
+  }
+
+  private closeCalling(): void {
+    if (this.panel !== 'class') return;
+    this.panel = 'none';
+    this.callingChange = false;
+    for (const c of this.pads) if (c.input) c.input.enabled = true;
+    const play = playScene();
+    if (play) {
+      play.uiOpen = false;
+      play.pauseForChoice(false);
+    }
+    this.drawPanel();
+    sfx('panelClose');
+  }
+
+  private pickCalling(c: Calling): void {
+    if (this.panel !== 'class' || this.time.now < this.choiceReady) return;
+    const s = session();
+    if (!s.run(s.core.chooseCalling(c)).ok) {
+      this.drawPanel();
+      return;
+    }
+    s.note(t('class.chosen', { name: callingName(c) }));
+    sfx('skillNew');
+    s.save();
+    this.closeCalling();
   }
 
   private pickSkill(index: number): void {
@@ -958,7 +1020,9 @@ export class UIScene extends Phaser.Scene {
     const st = s.core.state;
     const p = st.player;
     let y = 42;
-    this.text(28, y, t('sys.header', { level: p.level, rank: p.rank, points: p.statPoints }), '#7de5da');
+    const header = this.text(28, y, t('sys.header', { level: p.level, rank: p.rank, points: p.statPoints }), '#7de5da');
+    // A badge in the rank's colour.
+    this.panelLayer.add(this.add.rectangle(header.x + header.width + 6, y + 1, 5, 9, RANK_COLORS[p.rank]).setOrigin(0));
     y += 14;
     for (const stat of STATS) {
       this.text(28, y, t(`stat.${stat}`));
@@ -974,7 +1038,17 @@ export class UIScene extends Phaser.Scene {
       this.text(110, y, String(m.level));
       y += 11;
     }
-    y += 4;
+    y += 3;
+    // The class path: its icon and name, and a paid change.
+    const calling = p.calling;
+    if (calling) {
+      const g = this.add.graphics();
+      this.panelLayer.add(g);
+      drawCallingIcon(g, calling, 34, y + 5, 0.55);
+      const line = this.text(44, y, t('class.status', { name: callingName(calling) }), '#' + CALLING_COLORS[calling].toString(16).padStart(6, '0'));
+      this.panelLayer.add(this.button(48 + line.width, y, t('class.change'), () => this.openCalling(true)));
+    } else this.text(28, y, t('class.none'), '#a3b7cb', 8);
+    y += 14;
     // Sound, display, language and keys live in Settings.
     this.panelLayer.add(this.button(28, y, t('opt.open'), () => this.openSettings()));
 

@@ -9,6 +9,7 @@ import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { alert, damage, stagger, stepBrain } from '../game/combat';
 import { modEffects, type ModEffects } from '../core/tower';
+import { CALLING_COLORS, empowerPlan } from '../core/classes';
 import { blockOutcome, STAGGER_MS } from '../game/guard';
 import { session, setPlayScene, type DeathInfo, type HudState, type MapMarker, type MapView } from '../game/runtime';
 import { readZoom } from '../game/zoom';
@@ -209,6 +210,8 @@ export abstract class ArenaScene extends Phaser.Scene {
     const now = s.time;
     const stats = s.core.derivedStats();
     this.player.hp = Math.min(this.player.hp, stats.maxHp);
+    const calling = s.core.state.player.calling;
+    this.player.showCalling(calling ? CALLING_COLORS[calling] : null);
     const input = this.controls.read();
     if (this.skipInput) {
       // Keys pressed to pick a shrine were also seen here; drop them so they do not attack or cast.
@@ -358,7 +361,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       const skill = id ? s.core.state.skills.find((k) => k.id === id) : undefined;
       if (!skill) return { slot, label: `${slot + 1}`, ready: 1, empty: true };
       const recipe=FUSIONS.find(r=>skill.source==='unique' && skill.name===r.name);
-      const cd = Math.max(castPlan(skill, 0, held).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0)*this.towerFx().cooldown;
+      const cd = Math.max(castPlan(skill, 0, held).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0)*this.towerFx().cooldown*s.core.callingBonus().skillCooldown;
       return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false, match: castPlan(skill, 0, held).affinity };
     });
     const boss = this.bossForHud();
@@ -470,6 +473,12 @@ export abstract class ArenaScene extends Phaser.Scene {
         stagger(m.brain, STAGGER_MS);
         m.staggerUntil = now + STAGGER_MS;
         this.fx.hitStop(60);
+        // Warden: a perfect parry heals.
+        const heal = Math.min(stats.maxHp - this.player.hp, Math.ceil(stats.maxHp * stats.calling.parryHeal));
+        if (heal > 0) {
+          this.player.hp += heal;
+          this.fx.number(this.player.x, this.player.y - 10, heal, 'heal');
+        }
       }
     }
     // Stone Warden set: guarding takes even less.
@@ -570,9 +579,10 @@ export abstract class ArenaScene extends Phaser.Scene {
     }
     const skill = s.core.state.skills.find((k) => k.id === id);
     if (!skill || !s.cooldowns.ready(id, now)) return;
-    const plan = castPlan(skill, stats.attack, s.core.equippedWeaponKind());
+    // Arcanist: skills hit harder and come back sooner (neutral for other paths).
+    const plan = empowerPlan(castPlan(skill, stats.attack, s.core.equippedWeaponKind()), skill.element, stats.calling);
     const fusion=FUSIONS.find(r=>r.name===skill.name && skill.source==='unique');
-    const second=fusion?castPlan({...skill,action:fusion.extra},stats.attack):null;
+    const second=fusion?empowerPlan(castPlan({...skill,action:fusion.extra},stats.attack), skill.element, stats.calling):null;
     s.cooldowns.start(id,now,Math.round((second?Math.max(plan.cooldownMs,second.cooldownMs):plan.cooldownMs)*this.towerFx().cooldown));
     let counted=false;
     const used=(hit:number)=>{

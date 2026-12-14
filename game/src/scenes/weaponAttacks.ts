@@ -504,7 +504,12 @@ export class WeaponAttacks {
     const p = this.scene.player;
     // Aiming with the right stick overrides auto-aim: the shot flies where the stick points.
     if (p.aiming) return null;
-    return autoAim(p, this.facing(), this.host.live(), range, this.spec.ranged?.coneDeg ?? 70);
+    return autoAim(p, this.facing(), this.host.live(), range * this.aimReach(), this.spec.ranged?.coneDeg ?? 70);
+  }
+
+  /** Hunter: auto-aim and the bow's range reach further (1 for other paths). */
+  private aimReach(): number {
+    return session().core.callingBonus().aimRange;
   }
 
   /** Show the target marker on the monster the drawn shot would fly at. */
@@ -534,8 +539,9 @@ export class WeaponAttacks {
       return;
     }
     p.tryAttack(now, this.cooldown(stats));
-    const { range, mult, pierce } = this.shotFor(held);
-    const target = this.aimTarget(range);
+    const { range: base, mult, pierce } = this.shotFor(held);
+    const target = this.aimTarget(base);
+    const range = base * this.aimReach();
     let dir = this.facing();
     if (target) {
       const d = Math.hypot(target.x - p.x, target.y - p.y) || 1;

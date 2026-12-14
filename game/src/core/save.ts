@@ -5,7 +5,8 @@ import { DATA, type GameData } from '../data';
 import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
-import { GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
+import { CALLING_RANK } from './classes';
+import { CALLINGS, GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
 export interface SaveStore {
@@ -53,6 +54,9 @@ export const MIGRATIONS: Record<number, Migration> = {
   6: (s) => ({ ...s, achievements: {} }),
   // Version 8 added the Ascension Tower record.
   7: (s) => ({ ...s, towerBest: 0 }),
+  // Version 9 added the class path (player.calling). Older saves have none: a rank C or higher
+  // hero is offered the choice on load.
+  8: (s) => s,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -256,6 +260,9 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     } else {
       for (const a of ACTIVITIES) checkNumbers(errors, `player.masteries.${a}`, s.player.masteries[a], ['level', 'xp']);
     }
+    const calling: unknown = s.player.calling;
+    if (calling !== undefined && (!(CALLINGS as readonly unknown[]).includes(calling)
+      || RANKS.indexOf(s.player.rank) < RANKS.indexOf(CALLING_RANK))) errors.push('Invalid class path.');
     if (!(RANKS as readonly string[]).includes(s.player.rank)) errors.push('player.rank is not a known rank.');
     else if (RANKS.indexOf(s.player.rank) > RANKS.indexOf(BALANCE.maxRank)) errors.push('player.rank is above the highest rank in this version.');
     if (s.hotkeys.length !== BALANCE.hotkeySlots) errors.push(`hotkeys must have ${BALANCE.hotkeySlots} slots.`);

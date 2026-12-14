@@ -106,6 +106,13 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
       (s) => (s.towerBest ?? 0) >= n)),
   // Rank
   ...RANKS.slice(1).filter(reachable).map(rankEntry),
+  // Class paths: rise to B rank on a path (see core/classes.ts).
+  ach('path_warden', 'Bulwark', 'stone_warden_armor', 'Reach B rank on the Warden path.', '以守卫者之道晋升至 B 级。', 'ウォーデンの道でBランクに達する。',
+    (s) => s.player.calling === 'warden' && rankIndex(s.player.rank) >= rankIndex('B')),
+  ach('path_hunter', 'Far Sight', 'iron_bow', 'Reach B rank on the Hunter path.', '以猎手之道晋升至 B 级。', 'ハンターの道でBランクに達する。',
+    (s) => s.player.calling === 'hunter' && rankIndex(s.player.rank) >= rankIndex('B')),
+  ach('path_arcanist', 'Spellwright', 'tome_tempest', 'Reach B rank on the Arcanist path.', '以秘法师之道晋升至 B 级。', 'アルカニストの道でBランクに達する。',
+    (s) => s.player.calling === 'arcanist' && rankIndex(s.player.rank) >= rankIndex('B')),
   // Skills
   ach('first_skill', 'Awakened', 'tome_tempest', 'Gain your first skill.', '获得第一个技能。', '初めてスキルを得る。', (s) => s.skills.length >= 1),
   ach('signature', 'Signature Move', 'iron_dagger', 'Learn a weapon signature skill.', '习得一个武器招牌技能。', '武器のシグネチャースキルを習得する。',

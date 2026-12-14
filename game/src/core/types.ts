@@ -66,7 +66,12 @@ export interface Mastery { level: number; xp: number }
 
 export const PASSIVES=['angler','vitality','guard','stride'] as const;
 export type Passive=typeof PASSIVES[number];
+/** Class paths, chosen at rank C (see core/classes.ts). */
+export const CALLINGS = ['warden', 'hunter', 'arcanist'] as const;
+export type Calling = (typeof CALLINGS)[number];
 export interface PlayerState {
+  /** The class path, once chosen (rank C or higher). */
+  calling?: Calling;
   passives?:Partial<Record<Passive,number>>;
   level: number;
   xp: number;

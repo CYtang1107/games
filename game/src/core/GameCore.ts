@@ -19,6 +19,7 @@ import { rollDailyGates } from './gates/spawner';
 import { equipmentPrice, PRAYER_COST, applyTomeToGear, canBuyTome, combineTomePair, salvageValue } from './items/anvil';
 import { makeGear, rollGear, rollGearAffixes } from './items/gear';
 import { towerDepth, towerEssence, towerVaultMinimum } from './tower';
+import { callingBonus, callingCost, callingTier, RANGED_KINDS, recommendCalling, type CallingBonus } from './classes';
 import { checkRecipe, consumeMaterials } from './items/smithing';
 import { rollCatch } from './loot/catch';
 import { drawWeights, rollFromWeights, rollRarity } from './loot/rarity';
@@ -35,7 +36,7 @@ import { trackUnique } from './skills/unique';
 import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from './state';
 import { assertValidData } from './validate';
 import {
-  PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
+  CALLINGS, type Calling, PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
   PATHS, type GatePath, STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
   type ActiveGate, type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
@@ -57,6 +58,8 @@ export interface DerivedStats {
   bossDamage: number;
   /** Boss set bonus: damage taken while guarding is cut by this fraction. */
   guardReduction: number;
+  /** The class path's bonuses (all neutral without a path); the scenes apply the combat ones. */
+  calling: CallingBonus;
 }
 
 /**
@@ -229,6 +232,35 @@ export class GameCore {
   private setTotals() {
     const worn = Object.values(this.s.equipped).map((id) => this.s.inventory.gear.find((g) => g.id === id)?.baseId);
     return setBonuses(setCounts(worn));
+  }
+
+  /** The class path's bonuses at the player's rank. */
+  callingBonus(): CallingBonus {
+    return callingBonus(this.s.player.calling, this.s.player.rank);
+  }
+
+  /** Rank C or higher with no path yet: the choice panel should open. */
+  needsCalling(): boolean {
+    return !this.s.player.calling && callingTier(this.s.player.rank) > 0;
+  }
+
+  /** The path that fits how the player has played. */
+  recommendedCalling(): Calling {
+    return recommendCalling(this.s.behaviour.tags, this.s.skills);
+  }
+
+  /** Take a class path: free the first time; a change costs CALLING_CHANGE_COST Essence, outside gates. */
+  chooseCalling(calling: Calling): Result {
+    const p = this.s.player;
+    if (!CALLINGS.includes(calling)) return fail('Unknown class path.');
+    if (callingTier(p.rank) === 0) return fail('Class paths open at rank C.');
+    if (p.calling === calling) return fail('You already walk that path.');
+    const cost = callingCost(p.calling);
+    if (cost > 0 && this.s.world.activeGate) return fail('Change your path outside a gate.');
+    if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
+    this.s.loot.essence -= cost;
+    p.calling = calling;
+    return ok(undefined);
   }
 
   allocateStat(stat: StatId): Result {
@@ -737,20 +769,25 @@ export class GameCore {
     const per = p.per + b.allStats;
     const luk = this.luk();
     const sets = this.setTotals();
+    const cb = this.callingBonus();
+    const kind = equippedBase('weapon')?.weapon;
+    const attack = 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0);
     return {
-      maxHp: 100 + vit * 10 + b.maxHp + 15*(passive?.vitality??0) + 5*bonus(this.equippedItem('charm')),
-      attack: 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0),
+      maxHp: 100 + vit * (10 + cb.hpPerVit) + b.maxHp + 15*(passive?.vitality??0) + 5*bonus(this.equippedItem('charm')),
+      // Hunter: bows and daggers hit harder.
+      attack: kind && RANGED_KINDS.includes(kind) ? Math.round(attack * (1 + cb.rangedPower)) : attack,
       defense: (path==='haven'?4:0) + bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0)
         + bonus(this.equippedItem('helm')) + (equippedBase('helm')?.defense ?? 0),
       attackSpeed: 1 + b.attackSpeed,
       moveSpeed: 1 + agi * 0.01 + b.moveSpeed + .04*(passive?.stride??0),
       critChance: 0.05 + per * 0.005 + luk * BALANCE.critPerLuk + b.critChance,
-      dodgeCooldownMs: Math.max(400, 1000 - agi * 10),
+      dodgeCooldownMs: Math.round(Math.max(400, 1000 - agi * 10) * cb.rollCooldown),
       lifesteal: b.lifesteal,
       slowOnHit: b.slowOnHit,
       chainHit: b.chainHit+(path==='storm'?1:0),
       bossDamage: sets.bossDamage,
-      guardReduction: Math.min(0.9, sets.guardReduction),
+      guardReduction: Math.min(0.9, sets.guardReduction + cb.guardBlock),
+      calling: cb,
     };
   }
 

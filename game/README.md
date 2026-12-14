@@ -121,7 +121,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 47 achievements cover combat, every boss and the depths, rank ups, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
+- 50 achievements cover combat, every boss and the depths, rank ups, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
@@ -135,6 +135,18 @@ The gold door beside the house opens an endless climb. Each floor is a generated
 - Banking rule: there is no way out at the entrance. After each boss floor a gold portal leaves and banks the run's loot and Essence. Falling loses everything since entry.
 - From floor 2 each floor rolls one modifier, from floor 10 two: Swift, Haste, Brittle, Fog, Leech, Elite, Drought. They show in the System log and on the HUD line.
 - The best floor is saved as towerBest (save v8) and shown in Status > Bosses. Achievements for floors 10, 25 and 50.
+- The top bar shows the tower floor (F12). The vault's lowest rarity rises with the floor: Uncommon from F5, Rare from F10, Epic from F25.
+
+## Class paths
+
+Reaching rank C opens a choice of three paths (core/classes.ts). The one that fits how you have played is marked Recommended; any can be taken. Bonuses grow at ranks B, A and S.
+- Warden (guard and defence): guarding cuts more damage, a perfect parry heals, more HP per VIT.
+- Hunter (ranged and mobility): bow and dagger hit harder, shorter roll cooldown, longer auto-aim and bow range.
+- Arcanist (skills): skill cooldowns -15% and more, skill damage up, elemental skills a little more.
+- The path is saved as player.calling (save v9). Status shows its icon and name; the hero wears a ring of its colour.
+- The first choice is free and must be made. Changing later costs 5000 Essence, outside gates, from [Change path] in Status: a real cost, so the choice matters, but a wrong pick is not a trap.
+- Paths stack with relics, descent paths and tower modifiers. One achievement per path: reach B rank on it.
+- Pad: the stick or d-pad moves between the cards and A picks; keys 1-3 pick too.
 
 ## How it fits together
 

@@ -571,7 +571,7 @@ export class UIScene extends Phaser.Scene {
     this.guideArrow.setVisible(false);
     if(guide){
       const id=goal(session().core.state);
-      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):id==='east'?bearing(view,'road'):null;
+      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):id==='east'||id==='west'?bearing(view,'road'):null;
       const path=session().core.state.world.activeGate?.path;
       this.guide.setText((path?pathName(path)+' • ':'')+objective(id)+(target?'   '+target.tiles:'')+'    [Esc]');
       if(target)this.guideArrow.setVisible(true).setRotation(target.angle);

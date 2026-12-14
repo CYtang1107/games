@@ -16,6 +16,7 @@ export function objective(id:ReturnType<typeof goal>){
     case 'armor':return loc(`${sys} > Gear • equip armor`,`${sys} > 装备 • 穿戴护甲`,`${sys} > 装備 • 防具を装備`);
     case 'combat':return loc(`${hit} to strike • ${roll} to roll`,`${hit} 攻击 • ${roll} 翻滚`,`${hit} 攻撃 • ${roll} 回避`);
     case 'east':return loc('Take the road east to the Ashen Highlands','沿东边的路前往灰烬高地','東の道から灰の高地へ向かおう');
+    case 'west':return loc('Rank trial at home • take the road west','晋级试炼在家园 • 沿西边的路回去','昇格試練は故郷で • 西の道を戻ろう');
     case 'trial':return loc('Enter the gold rank trial','进入金色晋级试炼','金色の昇格試練に挑もう');
     case 'gate':return loc(`${use} at a gate • hunt guardians`,`到传送门按 ${use} 挑战守护者`,`ゲートで ${use} • 守護者に挑もう`);
     case 'guardian':return loc('Explore • find the guardian','探索地牢 • 寻找守护者','探索して守護者を探そう');

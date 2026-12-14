@@ -179,4 +179,23 @@ describe('Highland achievements and journal', () => {
     expect(goal(s)).toBe('gate');
     expect(s.world.shrines).toContain(STARTING_SHRINE);
   });
+
+  it('never points the Highland journal at home-only places', () => {
+    const s = newGameState(13);
+    s.player.rank = 'C';
+    s.world.region = 'ash';
+    s.world.visited.push('ash');
+    // The Lucky Draw stands only at home: the Highlands skip to the next goal there.
+    expect(goal(s)).toBe('combat');
+    s.tally = { kills: 1 };
+    s.world.gates = [{ id: 'g1', rank: 'C', seed: 1, spawnPointId: 'ash:gate_spawn1', trial: false }];
+    expect(goal(s)).toBe('gate');
+    // Trials open only at home: the Highlands send the player back west for one.
+    s.world.gates.push({ id: 't1', rank: 'C', seed: 2, spawnPointId: 'gate_spawn2', trial: true });
+    expect(goal(s)).toBe('west');
+    s.world.region = 'home';
+    expect(goal(s)).toBe('draw');
+    s.loot.prayed = true;
+    expect(goal(s)).toBe('trial');
+  });
 });

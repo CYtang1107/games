@@ -375,13 +375,17 @@ describe('deeper import checks', () => {
     expect(imp(t).ok).toBe(false);
   });
 
-  it('rejects ranks above the highest rank this version can play', () => {
+  it('accepts every rank up to S and rejects unknown ranks', () => {
     const s: any = played();
-    s.player.rank = 'C';
-    expect(imp(s).ok).toBe(false);
+    s.player.rank = 'S';
+    s.world.gates[0].rank = 'S';
+    expect(imp(s).ok).toBe(true);
     const t: any = played();
-    t.world.gates[0].rank = 'C';
+    t.player.rank = 'SS';
     expect(imp(t).ok).toBe(false);
+    const u: any = played();
+    u.world.gates[0].rank = 'Z';
+    expect(imp(u).ok).toBe(false);
   });
 
   it('counts gate loot ids as duplicates', () => {

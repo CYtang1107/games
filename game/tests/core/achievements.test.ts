@@ -28,12 +28,20 @@ describe('achievement list', () => {
     for (const kind of ['sword', 'dagger', 'axe', 'spear', 'hammer', 'bow']) expect(achievementById(`mastery_${kind}`)).toBeDefined();
   });
 
-  it('only lists ranks and rank bosses the game can reach', () => {
-    expect(achievementById('rank_D')).toBeDefined();
-    if (BALANCE.maxRank === 'D') expect(achievementById('rank_C')).toBeUndefined();
-    expect(achievementById('boss_slime_king')).toBeDefined();
-    expect(achievementById('boss_golden_dragon')).toBeDefined();
-    if (BALANCE.maxRank === 'D') expect(achievementById('boss_eclipse_monarch')).toBeUndefined();
+  it('lists every rank up to S and every rank boss, now that S can be reached', () => {
+    expect(BALANCE.maxRank).toBe('S');
+    for (const r of ['D', 'C', 'B', 'A', 'S']) expect(achievementById(`rank_${r}`), r).toBeDefined();
+    for (const id of ['slime_king', 'stone_warden', 'lantern_wraith', 'bell_colossus', 'hive_sovereign', 'eclipse_monarch', 'golden_dragon']) {
+      expect(achievementById(`boss_${id}`), id).toBeDefined();
+    }
+  });
+
+  it('proves the C to S rank and boss achievements from the state', () => {
+    const s = fresh();
+    s.player.rank = 'S';
+    s.bossRecord = { eclipse_monarch: { kills: 1, bestMs: null }, lantern_wraith: { kills: 1, bestMs: null } };
+    const got = unlockedBy(s);
+    for (const id of ['rank_C', 'rank_B', 'rank_A', 'rank_S', 'boss_eclipse_monarch', 'boss_lantern_wraith']) expect(got).toContain(id);
   });
 });
 

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addMasteryXp, addPlayerXp, canAttemptTrial, grantXp, nextRank, promote, spendStatPoint, xpToNext,
+  addMasteryXp, addPlayerXp, canAttemptTrial, grantXp, nextRank, promote, RANK_COLORS, spendStatPoint, xpToNext,
 } from '../../src/core/progression';
+import { RANKS } from '../../src/core/types';
+import { BALANCE } from '../../src/data/balance';
+import { MONSTERS } from '../../src/data/monsters';
 import { newGameState } from '../../src/core/state';
 
 const player = () => newGameState(1).player;
@@ -83,11 +86,49 @@ describe('rank', () => {
     expect(p.rank).toBe('D');
   });
 
-  it('cannot promote past the first-version max rank', () => {
+  it('promotes through every rank up to S, each at its trial level, and stops there', () => {
     const p = player();
-    p.rank = 'D';
-    p.level = 25;
+    for (const rank of ['D', 'C', 'B', 'A', 'S'] as const) {
+      p.level = BALANCE.rankLevels[rank] - 1;
+      expect(canAttemptTrial(p)).toBe(false);
+      p.level = BALANCE.rankLevels[rank];
+      expect(promote(p)).toEqual([{ type: 'rankUp', rank }]);
+      expect(p.rank).toBe(rank);
+    }
+    p.level = BALANCE.maxLevel;
     expect(canAttemptTrial(p)).toBe(false);
+    expect(promote(p)).toEqual([]);
+  });
+
+  it('announces each trial once, when its level is reached', () => {
+    const p = player();
+    p.rank = 'B';
+    p.level = BALANCE.rankLevels.A - 1;
+    expect(addPlayerXp(p, xpToNext(p.level))).toContainEqual({ type: 'trialAvailable', rank: 'A' });
+  });
+
+  it('makes each rank take noticeably more play than the one before', () => {
+    // Play is measured in kills of the current rank's own normal monsters.
+    const xpBetween = (from: number, to: number) => {
+      let sum = 0;
+      for (let l = from; l < to; l++) sum += xpToNext(l);
+      return sum;
+    };
+    const ranks = RANKS;
+    let last = 0;
+    for (let i = 1; i < ranks.length; i++) {
+      const prev = ranks[i - 1]!, rank = ranks[i]!;
+      const normals = MONSTERS.filter((m) => m.rank === prev && !m.boss);
+      const perKill = normals.reduce((a, m) => a + m.xp, 0) / normals.length;
+      const kills = xpBetween(BALANCE.rankLevels[prev], BALANCE.rankLevels[rank]) / perKill;
+      expect(kills, rank).toBeGreaterThan(last * 1.3);
+      last = kills;
+    }
+    expect(BALANCE.rankLevels.S).toBeLessThanOrEqual(BALANCE.maxLevel);
+  });
+
+  it('colours every rank differently', () => {
+    expect(new Set(RANKS.map((r) => RANK_COLORS[r])).size).toBe(RANKS.length);
   });
 });
 

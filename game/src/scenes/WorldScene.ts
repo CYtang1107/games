@@ -14,6 +14,7 @@ import { HOME_SHRINES, type Shrine } from '../world/shrines';
 import { parseMap, tileAt, type NamedPoint, type WorldMap } from '../world/map';
 import { animateWater, ART_TEXTURE } from './artTiles';
 import { ArenaScene } from './ArenaScene';
+import { rankInk } from '../core/progression';
 import type { InputSnapshot } from './controls';
 import type { Light } from './lighting';
 
@@ -494,7 +495,8 @@ export class WorldScene extends ArenaScene {
       const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
       if (!sp) continue;
       const img = this.add.image(0, 0, g.trial ? 'gate_trial' : 'gate');
-      const label = this.add.text(0, -14, g.rank, { fontFamily: 'monospace', fontSize: '8px', color: g.trial ? '#ffe08a' : '#e0c0ff', resolution: 2 }).setOrigin(0.5);
+      // Trials are gold; other gates wear their rank's colour.
+      const label = this.add.text(0, -14, g.rank, { fontFamily: 'monospace', fontSize: '8px', color: g.trial ? '#ffe08a' : rankInk(g.rank), resolution: 2 }).setOrigin(0.5);
       const c = this.add.container((sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE, [img, label]).setDepth(2);
       this.tweens.add({ targets: img, alpha: 0.6, duration: 800, yoyo: true, repeat: -1 });
       this.gateSprites.set(g.id, c);

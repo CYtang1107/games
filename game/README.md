@@ -25,7 +25,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - On a touch screen: stick bottom left; ATK, ROLL, E and SYS buttons on the right; tap a hotkey box to cast.
 - Fish at the river, mine in the cave to the north-east, fight in the forest, smith and work tomes at the anvil in the house.
 - Gates (purple portals) open each in-game day (20 minutes of play). Inside: beat the boss and step into its light to clear the gate, or take the blue portal home with your loot. Falling in a gate loses that gate's loot.
-- Reaching level 10 opens a trial gate (gold); clearing it ranks you up to D.
+- Reaching a rank's level opens a trial gate (gold); clearing it ranks you up. Ranks run E, D (level 10), C (21), B (34), A (50) and S (70); each step takes clearly more play than the last. Gate labels wear their rank's colour.
 - The game saves every minute, when you enter or leave a gate, and when the page is hidden or closed.
 
 ## Title screen and cloud save
@@ -96,7 +96,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - **Rank-gate bosses.** B1 of every gate is the gate's own rank boss, with its own name, look and attack pattern; B2 to B5 keep the depth bosses. The entrance banner shows the boss and its rank.
   - Slime King (E): jump slams on you; at half HP it splits off 3 slimelings (20% of its HP each) that must also die.
   - Stone Warden (D): falling rocks, then a charge along a line.
-  - Lantern Wraith (C), Bell Colossus (B), Hive Sovereign (A) and Eclipse Monarch (S): sweeping beams, alternating rings, eggs that hatch drones, and a cross and X of beams. They are reached once the rank cap (BALANCE.maxRank, now D) goes up.
+  - Lantern Wraith (C), Bell Colossus (B), Hive Sovereign (A) and Eclipse Monarch (S): sweeping beams, alternating rings, eggs that hatch drones, and a cross and X of beams. The rank cap is S, so all four are met in C to S gates.
   - A trial boss has 25% more HP and follows each phase-two attack with one more.
 - **The finish.** The killing blow slows the game to 30% for 0.4 s with a gold burst.
 - **Ancient Golden Dragon (B5).** At 25% HP it takes off: fire covers the arena except 2 or 3 safe circles that move each wave. Then it lands stunned for 2 s. This repeats until it dies.
@@ -121,7 +121,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 36 achievements cover combat, every boss and the depths, rank ups, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Rank achievements above D (and the C to S rank bosses) join the list on their own when the rank cap rises.
+- 47 achievements cover combat, every boss and the depths, rank ups, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.

@@ -4,7 +4,7 @@ export type SfxId =
   | 'swing' | 'hit' | 'crit' | 'hurt' | 'roll' | 'block' | 'parry' | 'monsterDie' | 'bossDie'
   | 'mineTick' | 'oreBreak' | 'fishCast' | 'bite' | 'catch' | 'escape'
   | 'levelUp' | 'rankUp' | 'skillNew' | 'loot' | 'lootRare' | 'craft' | 'enchant' | 'attune'
-  | 'gateOpen' | 'portal' | 'death' | 'wake' | 'click' | 'panelOpen' | 'panelClose'
+  | 'gateOpen' | 'achievement' | 'portal' | 'death' | 'wake' | 'click' | 'panelOpen' | 'panelClose'
   | 'skillArc' | 'skillCircle' | 'skillLine' | 'skillAura' | 'skillTrap'
   | 'stab' | 'cleave' | 'whirl' | 'thrust' | 'smash' | 'slam' | 'bowDraw' | 'arrowShot' | 'arrowHit' | 'chargeReady'
   | 'skDashStrike' | 'skBladeStorm' | 'skShadowStep' | 'skKnives' | 'skWhirlwind' | 'skCleaver'
@@ -78,6 +78,8 @@ const RAW: Record<SfxId, Voice[]> = {
     { wave: 'square', from: 330, at: 750, ms: 800, vol: 0.16, curve: 1 },
     { wave: 'triangle', from: 98, at: 750, ms: 1000, vol: 0.26, curve: 1 },
   ],
+  // A soft two-note chime with a glint on top, for an achievement.
+  achievement: [...seq('sine', 0.18, [[784, 0, 160], [1175, 120, 420]]), { wave: 'triangle', from: 2349, at: 140, ms: 260, vol: 0.05 }],
   wake: seq('triangle', 0.15, [[392, 0, 400], [523, 150, 400], [784, 300, 500]]),
   click: [{ wave: 'square', from: 1500, ms: 25, vol: 0.08, duty: 0.25 }],
   panelOpen: [{ wave: 'triangle', from: 600, to: 900, ms: 70, vol: 0.12 }],
@@ -124,7 +126,7 @@ const RAW: Record<SfxId, Voice[]> = {
  */
 const TRIM_DB: Partial<Record<SfxId, number>> = {
   bite: 6, rankUp: 5, skillNew: 5, lootRare: 5, loot: 4, roll: 4, skillTrap: 5,
-  levelUp: 3, wake: 3, craft: 3, enchant: 3, catch: 3, fishCast: 2, escape: 2,
+  levelUp: 3, wake: 3, achievement: 4, craft: 3, enchant: 3, catch: 3, fishCast: 2, escape: 2,
 };
 
 export const SOUNDS: Record<SfxId, Voice[]> = Object.fromEntries(

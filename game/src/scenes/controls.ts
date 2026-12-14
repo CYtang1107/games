@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
 import { touch } from '../game/touch';
+import { PAD_GUARD, PAD_SKILLS, PadEdges, type PadButton } from '../game/padMap';
+import { readPad } from './pad';
+import { bindings, bindingsVersion, keysFor, type Action } from '../game/bindings';
 
 export interface InputSnapshot {
   moveX: number;
@@ -15,21 +18,21 @@ export interface InputSnapshot {
   /** Held: right mouse button, Q or the GRD pad. */
   guard: boolean;
   skill: number | null;
+  /** Right stick direction while it is pushed (pad aim), else null. */
+  aim: { x: number; y: number } | null;
 }
 
-type KeyName = 'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'SPACE' | 'J' | 'SHIFT' | 'K' | 'E' | 'Q' | 'ONE' | 'TWO' | 'THREE' | 'FOUR' | 'R';
-
-/** Keyboard plus touch, read once per frame. Pressed flags are true on one frame only. */
+/** Keyboard (through the bindings), mouse, touch and game pad, read once per frame. Pressed flags are true on one frame only. */
 export class Controls {
-  private keys: Record<KeyName, Phaser.Input.Keyboard.Key>;
+  private readonly keys = new Map<string, Phaser.Input.Keyboard.Key>();
+  private keysVersion = -1;
   private clicked = false;
   /** The left button went down on the world (not on the HUD) and has not come up yet. */
   private worldPress = false;
   private readonly mouse: Phaser.Input.Pointer | undefined;
+  private readonly padEdges = new PadEdges();
 
-  constructor(scene: Phaser.Scene) {
-    this.keys = scene.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE,J,SHIFT,K,E,Q,ONE,TWO,THREE,FOUR,R') as Record<KeyName, Phaser.Input.Keyboard.Key>;
-
+  constructor(private readonly scene: Phaser.Scene) {
     // A left click on the world attacks. Clicks on HUD controls never get here (the UI scene takes them),
     // and touch taps do not count: touch has the ATK pad.
     this.mouse = scene.input.mousePointer;
@@ -43,30 +46,55 @@ export class Controls {
     scene.events.once('shutdown', () => scene.input.off('pointerdown', onDown));
   }
 
+  /** The keys bound to an action, added to the scene's keyboard (again after the bindings change). */
+  private bound(a: Action): Phaser.Input.Keyboard.Key[] {
+    if (this.keysVersion !== bindingsVersion()) {
+      this.keysVersion = bindingsVersion();
+      this.keys.clear();
+    }
+    return keysFor(bindings(), a).map((name) => {
+      let key = this.keys.get(name);
+      if (!key) {
+        key = this.scene.input.keyboard!.addKey(name);
+        this.keys.set(name, key);
+      }
+      return key;
+    });
+  }
+
   read(): InputSnapshot {
-    const k = this.keys;
-    const just = Phaser.Input.Keyboard.JustDown;
-    let moveX = (k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0);
-    let moveY = (k.S.isDown || k.DOWN.isDown ? 1 : 0) - (k.W.isDown || k.UP.isDown ? 1 : 0);
+    const isDown = (a: Action) => this.bound(a).some((key) => key.isDown);
+    const just = (a: Action) => this.bound(a).some((key) => Phaser.Input.Keyboard.JustDown(key));
+    let moveX = (isDown('right') ? 1 : 0) - (isDown('left') ? 1 : 0);
+    let moveY = (isDown('down') ? 1 : 0) - (isDown('up') ? 1 : 0);
+    const pad = readPad(this.scene);
+    const padHeld = pad?.held ?? new Set<PadButton>();
+    const padJust = this.padEdges.update(padHeld);
+    if (moveX === 0 && moveY === 0 && pad) {
+      moveX = pad.moveX;
+      moveY = pad.moveY;
+    }
     if (moveX === 0 && moveY === 0) {
       moveX = touch.moveX;
       moveY = touch.moveY;
     }
     // A press on the world counts as held until the button comes up, wherever the pointer goes.
     if (this.worldPress && !(this.mouse?.leftButtonDown() ?? false)) this.worldPress = false;
-    const slots = [k.ONE, k.TWO, k.THREE, k.FOUR];
-    const keyed = slots.findIndex((key) => just(key));
+    const slots: Action[] = ['skill1', 'skill2', 'skill3', 'skill4'];
+    let keyed = slots.findIndex((a) => just(a));
+    if (keyed === -1) keyed = PAD_SKILLS.findIndex((b) => padJust.has(b));
     const snap: InputSnapshot = {
       moveX,
       moveY,
-      attack: just(k.SPACE) || just(k.J) || touch.attackPressed || this.clicked,
-      attackHeld: k.SPACE.isDown || k.J.isDown || touch.attackHeld || this.worldPress,
-      soul: just(k.R) || touch.soulPressed,
-      dodge: just(k.SHIFT) || just(k.K) || touch.dodgePressed,
-      interact: just(k.E) || touch.interactPressed,
-      interactHeld: k.E.isDown || touch.interactHeld,
-      guard: k.Q.isDown || touch.guardHeld || (this.mouse !== undefined && !this.mouse.wasTouch && this.mouse.rightButtonDown()),
+      attack: just('attack') || touch.attackPressed || this.clicked || padJust.has('A'),
+      attackHeld: isDown('attack') || touch.attackHeld || this.worldPress || padHeld.has('A'),
+      soul: just('soul') || touch.soulPressed || padJust.has('L3'),
+      dodge: just('roll') || touch.dodgePressed || padJust.has('B'),
+      interact: just('interact') || touch.interactPressed || padJust.has('X'),
+      interactHeld: isDown('interact') || touch.interactHeld || padHeld.has('X'),
+      guard: isDown('guard') || touch.guardHeld || (this.mouse !== undefined && !this.mouse.wasTouch && this.mouse.rightButtonDown()) || PAD_GUARD.some((b) => padHeld.has(b)),
       skill: keyed !== -1 ? keyed : touch.skillPressed,
+      aim: pad?.aim ?? null,
     };
     this.clicked = false;
     touch.soulPressed = false;

@@ -5,7 +5,7 @@ import { DATA, type GameData } from '../data';
 import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
-import { PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
+import { GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
 export interface SaveStore {
@@ -43,6 +43,16 @@ export const MIGRATIONS: Record<number, Migration> = {
   4: (s) => (s.player && typeof s.player === 'object' && s.player.stats && typeof s.player.stats === 'object'
     ? { ...s, player: { ...s.player, stats: { ...s.player.stats, luk: 0 } } }
     : s),
+  // Version 6 added the boss record and the helm and charm slots for boss sets.
+  5: (s) => ({
+    ...s,
+    bossRecord: {},
+    ...(s.equipped && typeof s.equipped === 'object' ? { equipped: { ...s.equipped, helm: null, charm: null } } : {}),
+  }),
+  // Version 7 added achievements (id to unlock time).
+  6: (s) => ({ ...s, achievements: {} }),
+  // Version 8 added the Ascension Tower record.
+  7: (s) => ({ ...s, towerBest: 0 }),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -80,7 +90,7 @@ const isObj = (x: unknown): boolean => !!x && typeof x === 'object' && !Array.is
 
 const isStr = (x: unknown): x is string => typeof x === 'string';
 const isTier = (x: unknown): boolean => x === 1 || x === 2 || x === 3;
-const SLOTS: readonly string[] = ['weapon', 'armor', 'tool'];
+const SLOTS: readonly string[] = GEAR_SLOTS;
 const ACTIONS: readonly string[] = ['Strike', 'Dash', 'Burst', 'Aura', 'Trap',
   'Dash Strike', 'Blade Storm', 'Shadow Step', 'Fan of Knives', 'Whirlwind', 'Cleaver Throw',
   'Lance', 'Impale', 'Quake', 'Meteor Leap', 'Volley', 'Rain of Arrows'];
@@ -90,6 +100,7 @@ const MODIFIERS: readonly (string | null)[] = ['Chain', 'Lingering', 'Piercing',
 
 function checkGearList(errors: string[], label: string, list: Gear[]): void {
   for (const g of list) {
+    if (g.locked !== undefined && typeof g.locked !== 'boolean') errors.push('Invalid gear lock.');
     if (g.plus !== undefined && (!Number.isInteger(g.plus) || g.plus<0 || g.plus>MAX_PLUS)) errors.push('Invalid enhancement.');
     if (!isStr(g.baseId) || !isStr(g.name) || !SLOTS.includes(g.slot) || !(RARITIES as readonly string[]).includes(g.rarity)) {
       errors.push(`${label} ${g.id} is invalid.`);
@@ -211,6 +222,13 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     if (s.souls !== undefined && (!Array.isArray(s.souls) || s.souls.some(id=>!Number.isInteger(id)||id<1||id>FLOOR_COUNT)
       || new Set(s.souls).size!==s.souls.length)) errors.push('Invalid souls.');
     if (s.equippedSoul!==undefined && !s.souls?.includes(s.equippedSoul)) errors.push('Unknown soul.');
+    const record: unknown = s.bossRecord;
+    if (!isObj(record) || Object.values(record as Record<string, unknown>).some((e) => !isObj(e)
+      || !Number.isInteger((e as { kills: unknown }).kills) || (e as { kills: number }).kills < 1
+      || ((e as { bestMs: unknown }).bestMs !== null && !isCount((e as { bestMs: unknown }).bestMs)))) errors.push('Invalid boss record.');
+    const got: unknown = s.achievements;
+    if (got !== undefined && (!isObj(got) || Array.isArray(got) || Object.values(got as Record<string, unknown>)
+      .some((t) => !isNum(t) || (t as number) <= 0))) errors.push('Invalid achievements.');
     const ranks=s.player.passives;
     if(ranks!==undefined && (!isObj(ranks)||Array.isArray(ranks)||Object.entries(ranks).some(([key,v])=>
       !PASSIVES.some(id=>id===key)||!Number.isInteger(v)||v<1||v>5)))errors.push('Invalid passive skills.');
@@ -254,6 +272,7 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
         if(gate.runes!==undefined && (!Number.isInteger(gate.runes) || !((solver(gate.floor??1,boardSize(gate)).distance[gate.runes]??-1)>=0)))
           errors.push('Invalid rune lock.');
         if(gate.eventUsed!==undefined && typeof gate.eventUsed!=='boolean') errors.push('Invalid encounter.');
+        if(gate.path!==undefined && (!PATHS.includes(gate.path) || (gate.floor??1)<2))errors.push('Invalid gate path.');
         if (gate.floor !== undefined && (!Number.isInteger(gate.floor) || gate.floor < 1 || gate.floor > FLOOR_COUNT)) errors.push('Invalid dungeon floor.');
         if (gate.opened !== undefined && (!Array.isArray(gate.opened) || gate.opened.some(k => k !== 'cache' && k !== 'vault'))) errors.push('Invalid chest data.');
         lootOk = checkEntries(errors, 'activeGate.loot.gear', gate.loot.gear) && checkEntries(errors, 'activeGate.loot.tomes', gate.loot.tomes);

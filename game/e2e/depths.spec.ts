@@ -53,9 +53,23 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     })).toBe(true);
     await interact('vault');
     expect((await active()).opened).toEqual(['cache']);
+    if(i===1){
+      await page.evaluate(()=>{
+        const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+        d.boss.hp=d.boss.def.hp/4;
+        d.player.setPosition(d.boss.x,d.boss.y+42);
+      });
+      await page.waitForFunction(()=>{
+        const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+        return d.finalPhase && d.zones.length===7;
+      });
+    }
     await page.evaluate(async url=>{
       const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
-      d.hitMonster(d.boss,99999,{},(await import(url)).session().core.derivedStats());
+      const stats=(await import(url)).session().core.derivedStats();
+      d.hitMonster(d.boss,99999,{},stats);
+      // The B1 rank boss (Slime King) splits at half HP; the arena opens once its slimelings are gone too.
+      for(const m of [...d.adds])if(m.active)d.hitMonster(m,99999,{},stats);
     },url);
     expect(await page.evaluate(()=>{
       const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
@@ -76,7 +90,8 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     await interact('vault');
     const a=await active();
     expect(a.opened).toEqual(['cache','vault']);
-    expect(a.loot.gear).toHaveLength(i*2);
+    expect(a.loot.gear.filter((g:any)=>!g.locked)).toHaveLength(i*2);
+    expect(a.loot.gear.filter((g:any)=>g.locked && g.rarity==='legendary')).toHaveLength(i);
     if(i===2){
       await page.reload();
       await startGame(page);
@@ -86,8 +101,20 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     }
     if(i===5) expect(await page.evaluate(()=>(globalThis as any).ascentGame.scene.getScene('dungeon').nextPortal)).toBeNull();
     await interact(i===5?'clearPortal':'nextPortal');
+    if(i<5){
+      const atChoice=()=>page.waitForFunction(()=>(globalThis as any).ascentGame.scene.getScene('ui').panel==='path');
+      await atChoice();
+      if(i===1){
+        await page.keyboard.press('Escape',{delay:100});
+        expect((await active()).floor??1).toBe(1);
+        await interact('nextPortal');
+        await atChoice();
+      }
+      await page.keyboard.press(String(Math.min(i,3)),{delay:100});
+      await expect.poll(async()=> (await active()).path).toBe(['haven','storm','wager','wager'][i-1]);
+    }
   }
   expect(await active()).toBeNull();
-  expect(await page.evaluate(async url=>(await import(url)).session().core.state.inventory.gear.length,url)).toBe(10);
+  expect(await page.evaluate(async url=>(await import(url)).session().core.state.inventory.gear.length,url)).toBe(15);
   expect(errors).toEqual([]);
 });

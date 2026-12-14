@@ -45,11 +45,17 @@ export class Session {
   private spawnIds: string[] = [];
   private trialPending = false;
   private curRun: GateRun | null = null;
+  /** Achievement ids unlocked and not yet shown. */
+  private unlocks: string[] = [];
+  private sinceUnlockCheck = 0;
   /** Skill cooldowns, kept here so they carry between the home region and gates. */
   readonly cooldowns = new Cooldowns();
 
   constructor(readonly core: GameCore, private readonly store: SaveStore, notices: Notice[] = []) {
     this.queue.push(...notices);
+    // A save from before achievements: what it already proves unlocked quietly, so one line instead of a burst of toasts.
+    const n = core.recognised;
+    if (n > 0) this.note(n === 1 ? t('note.achievementRecognised') : t('note.achievementsRecognised', { n }));
   }
 
   /**
@@ -66,6 +72,8 @@ export class Session {
   /** Start a new game and save it at once. */
   static fresh(store: SaveStore, seed: number): Session {
     const s = new Session(GameCore.newGame(seed), store);
+    s.endGateRun();
+    try{store.setItem(DAY_CLOCK_KEY,'0');}catch{ /* save reports storage errors */ }
     s.save();
     return s;
   }
@@ -82,10 +90,13 @@ export class Session {
     return notices;
   }
 
-  kill(monsterId: string, firstStrike: boolean, lowHp: boolean): Notice[] {
+  kill(monsterId: string, firstStrike: boolean, lowHp: boolean, fightMs?: number, hitless?: boolean): Notice[] {
     const since = this.lastKillAt === null ? Number.POSITIVE_INFINITY : this.elapsed - this.lastKillAt;
     this.lastKillAt = this.elapsed;
-    return this.send({ type: 'Kill', monsterId, firstStrike, lowHp, sinceLastKillMs: since });
+    return this.send({
+      type: 'Kill', monsterId, firstStrike, lowHp, sinceLastKillMs: since,
+      ...(fightMs === undefined ? {} : { fightMs }), ...(hitless === undefined ? {} : { hitless }),
+    });
   }
 
   /** Queue a command's notices, or its refusal reason as a warning. Returns the result unchanged. */
@@ -107,6 +118,11 @@ export class Session {
     if (!(dtMs > 0)) return;
     this.elapsed += dtMs;
     this.sinceSave += dtMs;
+    this.sinceUnlockCheck += dtMs;
+    if (this.sinceUnlockCheck >= 250) {
+      this.sinceUnlockCheck = 0;
+      this.unlocks.push(...this.core.takeAchievements());
+    }
     if (this.spawnIds.length > 0 && !this.core.state.world.activeGate) {
       this.dayElapsed += dtMs;
       if (this.dayElapsed >= DAY_MS || this.trialPending) this.newDay();
@@ -132,7 +148,10 @@ export class Session {
     const saved = Number(this.store.getItem(DAY_CLOCK_KEY));
     if (Number.isFinite(saved) && saved > 0) this.dayElapsed = Math.min(saved, DAY_MS);
     const w = this.core.state.world;
-    if (w.day === 1 && !w.activeGate && w.gates.length === 0) this.newDay();
+    if (w.day===1 && !w.started && !w.activeGate && w.gates.length===0){
+      this.queue.push(...this.core.firstGates(ids));
+      this.save();
+    }
   }
 
   /** End the day: GameCore replaces the ordinary gates (and opens a trial gate when one is due). */
@@ -198,6 +217,11 @@ export class Session {
       this.note(t('note.saveFailed'));
       return false;
     }
+  }
+
+  /** Achievements unlocked since the last call, for the toast. */
+  takeUnlocks(): string[] {
+    return this.unlocks.splice(0);
   }
 
   drain(): Notice[] {

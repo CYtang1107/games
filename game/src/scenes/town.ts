@@ -1,3 +1,4 @@
+import { rarityIndex } from '../core/types';
 import { loc } from './awakeningPanel';
 import { JOBS, OFFERS, upgradeCost, salvageGear, MAX_PLUS, gearTitle, bonus } from '../core/adventure';
 import { sfx } from '../audio/player';
@@ -8,7 +9,7 @@ import type { PanelKit } from './gearTab';
 import { gearIcon, materialIcon, RARITY_COLOR } from './itemIcons';
 
 export type TownPanel='merchant'|'board'|'upgrade';
-export interface SmithState { selected?:string; confirm?:string; sell?:number; batches?:number }
+export interface SmithState { sort?:boolean; filter?:number; selected?:string; confirm?:string; sell?:number; batches?:number }
 export function drawTown(kit:PanelKit, mode:TownPanel, state:SmithState) {
   const { scene,layer,text,redraw }=kit;
   const s=session(), core=s.core, st=core.state;
@@ -81,17 +82,26 @@ export function drawTown(kit:PanelKit, mode:TownPanel, state:SmithState) {
     }
     return;
   }
-  const bag=st.inventory.gear;
+  const filters=['all','weapon','armor','tool'] as const;
+  const index=state.filter??0;
+  const bag=st.inventory.gear.filter(g=>!index || g.slot===filters[index]);
+  if(state.sort)bag.sort((a,b)=>rarityIndex(b.rarity)-rarityIndex(a.rarity)||(b.plus??0)-(a.plus??0));
+  const labels=[loc('All','全部','全て'),loc('Weapons','武器','武器'),loc('Armor','护甲','防具'),loc('Tools','工具','道具')];
+  button(30,56,91,labels[index]!+' >',()=>{state.filter=(index+1)%4;state.confirm=undefined;redraw();});
+  button(125,56,104,state.sort?loc('Rarity','品质','レア度'):loc('Obtained','获取顺序','入手順'),()=>{
+    state.sort=!state.sort;state.confirm=undefined;redraw();
+  });
   const g=bag.find(a=>a.id===state.selected)??bag[0];
   if(!g){text(30,70,t('v.empty'),muted);return;}
   const page=Math.floor(bag.indexOf(g)/24);
   const pick=(id:string)=>{state.selected=id;state.confirm=undefined;redraw();};
-  text(30,60,t('v.select'),mint);
+
   bag.slice(page*24,page*24+24).forEach((item,i)=>{
     const x=30+i%6*34,y=76+Math.floor(i/6)*29;
     box(x,y,30,25,item===g?0x476278:0x1a283b).setStrokeStyle(item===g?2:1,RARITY_COLOR[item.rarity])
       .setInteractive({useHandCursor:true}).on('pointerdown',()=>pick(item.id));
     layer.add(scene.add.image(x+14,y+12,gearIcon(item.baseId).texture));
+    if(item.locked)text(x+2,y+1,'L',gold,7);
     if(item.plus) text(x+19,y+16,'+'+item.plus,gold,7);
   });
   if(bag.length>24){
@@ -111,12 +121,21 @@ export function drawTown(kit:PanelKit, mode:TownPanel, state:SmithState) {
   const n=base.attack+base.defense+bonus(g);
   text(307,98,(g.slot==='tool'?t('v.luck')+' +'+n:t(g.slot==='weapon'?'gear.atk':'gear.def',{n}))+(max?'':' → '+(n+step)),mint);
   for(let i=0;i<10;i++)box(253+i*19,122,16,4,i<(g.plus??0)?0xffd67b:0x465775);
-  if(state.confirm===g.id){
+  const spares=core.spareGear().filter(item=>!index || item.slot===filters[index]);
+  const total=spares.reduce((n,item)=>n+salvageGear(item),0);
+  button(30,215,199,loc('Salvage plain','分解无强化白装','未強化の通常品を分解')+' ×'+spares.length+'  +'+ess(total),
+    ()=>{state.confirm='bulk';redraw();},spares.length>0,0x714452);
+  button(252,215,189,g.locked?loc('Unlock','解锁','ロック解除'):loc('Lock item','锁定装备','ロック'),()=>finish(core.toggleLock(g.id)));
+  if(state.confirm==='bulk'){
+    text(347,135,loc('All plain common items','所有未强化无词条白装','未強化・効果なしの通常品'),'#ffb2ac').setOrigin(0.5,0);
+    button(252,153,189,t('v.confirm')+' ×'+spares.length+' +'+ess(total),()=>finish(core.dismantleSpares(spares.map(a=>a.id))),true,0x863e4a);
+    button(252,181,189,t('v.cancel'),()=>pick(g.id));
+  }else if(state.confirm===g.id){
     text(347,135,t('v.warn'),'#ffb2ac').setOrigin(0.5,0);
     button(252,153,189,t('v.confirm')+'  +'+ess(salvageGear(g)),()=>finish(core.dismantle(g.id)),true,0x863e4a);
     button(252,181,189,t('v.cancel'),()=>pick(g.id));
   }else{
     button(252,139,189,max?t('v.max'):t('v.upgrade')+'  /  '+ess(cost),()=>finish(core.enhance(g.id)),!max&&st.loot.essence>=cost);
-    button(252,168,189,worn?t('v.worn'):t('v.break')+'  +'+ess(salvageGear(g)),()=>{state.confirm=g.id;redraw();},!worn,0x754050);
+    button(252,168,189,g.locked?loc('Locked','已锁定','ロック中'):worn?t('v.worn'):t('v.break')+'  +'+ess(salvageGear(g)),()=>{state.confirm=g.id;redraw();},!worn&&!g.locked,0x754050);
   }
 }

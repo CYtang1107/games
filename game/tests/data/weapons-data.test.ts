@@ -15,7 +15,8 @@ describe('weapon data', () => {
     }
   });
   it('has a recipe for every weapon, iron ones at Smithing 5', () => {
-    for (const b of DATA.gearBases.filter((g) => g.weapon)) {
+    // Boss set weapons are tested with their sets (bossSets.test.ts).
+    for (const b of DATA.gearBases.filter((g) => g.weapon && !g.set)) {
       const r = DATA.recipes.find((x) => x.gearBaseId === b.id);
       expect(r, b.id).toBeDefined();
       expect(r!.masteryRequired).toBe(b.id.startsWith('iron_') ? 5 : 1);

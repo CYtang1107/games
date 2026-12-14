@@ -1,3 +1,4 @@
+import { outdoors } from './weather';
 import { dressMine } from './stone';
 import Phaser from 'phaser';
 import { sfx } from '../audio/player';
@@ -81,6 +82,28 @@ export class WorldScene extends ArenaScene {
   }
 
   private drawLabel!: Phaser.GameObjects.Text;
+
+  private towerDoor = { x: 0, y: 0 };
+  private towerLabel!: Phaser.GameObjects.Text;
+
+  /** The Ascension Tower door, a gold portal beside the house. */
+  private drawTowerDoor(): void {
+    const sp = this.map.playerSpawn;
+    const x = (sp.x + 3.5) * TILE, y = (sp.y + 0.5) * TILE;
+    this.towerDoor = { x, y };
+    this.add.image(x, y, 'gate').setTint(0xffd257).setDepth(2);
+    this.towerLabel = this.add.text(x, y - 14, tr('tower.door'), {
+      fontFamily:'monospace',fontSize:'8px',color:'#ffe394',backgroundColor:'#251c33',padding:{x:2,y:1},
+    }).setOrigin(0.5,1).setDepth(4);
+  }
+
+  /** A fresh climb from floor 1. */
+  enterTower(): void {
+    const s = session();
+    const r = s.core.enterTower();
+    if (!r.ok) return void s.run(r);
+    this.enterGate(r.value, true);
+  }
 
   private drawLuckyStand(): void {
     const g = this.add.graphics().setPosition(DRAW_X,DRAW_Y).setDepth(3);
@@ -177,9 +200,11 @@ export class WorldScene extends ArenaScene {
     this.gateMotes = new Map();
     this.gateKey = '';
     this.setupArena(this.map, this.map.playerSpawn);
+    outdoors(this,()=>session().core.state.world.day+dayFraction(session().nextDayInMs));
     this.decorateForge();
     dressMine(this);
     this.drawLuckyStand();
+    this.drawTowerDoor();
     this.createTown();
     let phase = 0;
     this.time.addEvent({ delay: 450, loop: true, callback: () => animateWater(this, (phase = (phase + 1) % 3)) });
@@ -205,7 +230,7 @@ export class WorldScene extends ArenaScene {
 
     const s = session();
     s.setGateSpawns(this.map.gateSpawns.map((g) => g.id));
-    s.note(tr(this.sys.game.device.input.touch ? 'note.welcomeTouch' : 'note.welcomeKeys'));
+    if(this.sys.game.device.input.touch)s.note(tr('note.welcomeTouch'));
     const active = s.core.state.world.activeGate;
     if (active) {
       s.note(tr('note.backInGate'));
@@ -307,6 +332,12 @@ export class WorldScene extends ArenaScene {
     if (shrine && !s.core.state.world.shrines.includes(shrine.id)) {
       this.prompt = tr('prompt.attune', { name: shrineName(shrine.id, shrine.name) });
       if (input.interact) this.attune(shrine);
+      return;
+    }
+    if (this.towerLabel.text !== tr('tower.door')) this.towerLabel.setText(tr('tower.door'));
+    if (Phaser.Math.Distance.Between(this.player.x, this.player.y, this.towerDoor.x, this.towerDoor.y) <= 20) {
+      this.prompt = tr('prompt.tower', { n: s.core.state.towerBest ?? 0 });
+      if (input.interact) this.enterTower();
       return;
     }
     const gate = this.nearbyGate();

@@ -16,6 +16,7 @@ export const TOWN = {
 export const DUNGEON = {
   top: 0, topRocky: 12, faceBars: 28, torch: 29, face: 40, sand: 48, sandSpeck: 49, anvil: 74,
   player: 88, knight: 96, slime: 108, cyclops: 109, beast: 123, hornedBeast: 124,
+  wizard: 84, crab: 110, hooded: 111, bat: 120, ghost: 121, spider: 122,
 } as const;
 
 /** Water foam sides in a water mask: set when that neighbour is land. */

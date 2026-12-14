@@ -1,9 +1,12 @@
+import { loc } from './awakeningPanel';
+import { rarityIndex } from '../core/types';
 import { bonus,gearTitle } from '../core/adventure';
 import Phaser from 'phaser';
 import type { GameCore } from '../core/GameCore';
 import type { Gear, GearSlot, Tome } from '../core/types';
 import { BALANCE } from '../data/balance';
-import { affixEffectText, gearTypeWord, materialName, materialSource, rarityWord, tomeLabel } from '../game/noticeText';
+import { affixEffectText, gearTypeWord, materialName, materialSource, rarityWord, setLines, tomeLabel } from '../game/noticeText';
+import { setCounts } from '../data/bossSets';
 import type { Session } from '../game/session';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
@@ -27,12 +30,15 @@ export interface PanelKit {
 
 /** Gear tab state kept between redraws. */
 export interface GearTabState {
+  sort?: boolean; filter?: number;
   page: number;
   /** Touch: the item whose tooltip is showing ("bag:id", "slot:weapon", "mat:id", "tome:id"); a second tap acts. */
   selected: string | null;
 }
 
 const SLOTS: readonly GearSlot[] = ['weapon', 'armor', 'tool'];
+/** Boss set slots, in the top corners of the character picture. */
+const SET_SLOTS: readonly [GearSlot, number, number][] = [['helm', 31, 43], ['charm', 125, 43]];
 const CELL = 20;
 const BAG_X = 160;
 const BAG_Y = 52;
@@ -101,21 +107,22 @@ export class GearTab {
     sky.fillStyle(0x1d3047).fillRect(28, 196, 120, 16).fillRect(157, 205, 293, 16);
     const armor=this.equipped('armor');
     if(armor && armor.rarity!=='common')this.kit.layer.add(sc.add.image(86,105,'light').setScale(1.6).setTint(RARITY_COLOR[armor.rarity]).setAlpha(0.55));
-    this.kit.layer.add(sc.add.image(86,105,armor?'hero_'+armor.baseId:'hero').setScale(4));
+    const look=armor?this.core.data.gearBases.find(b=>b.id===armor.baseId)?.look??armor.baseId:'';
+    this.kit.layer.add(sc.add.image(86,105,armor?'hero_'+look:'hero').setScale(4));
     const w = this.equipped('weapon');
     if(w && w.rarity!=='common')this.kit.layer.add(sc.add.image(118,115,'light').setTint(RARITY_COLOR[w.rarity]).setAlpha(0.5));
     if (w) this.kit.layer.add(this.icon(116, 123, gearIcon(w.baseId), 2).setOrigin(0.5, 0.8).setRotation(0.3));
   }
 
   private drawSlots(): void {
-    SLOTS.forEach((slot, i) => {
-      const x = 32 + i * 40;
-      const y = 158;
+    const cells: [GearSlot, number, number][] = [...SLOTS.map((slot, i): [GearSlot, number, number] => [slot, 32 + i * 40, 158]), ...SET_SLOTS];
+    cells.forEach(([slot, x, y]) => {
+      const small = y < 158;
       const g = this.equipped(slot);
       const key = `slot:${slot}`;
       const cell = this.cell(x, y, g ? RARITY_COLOR[g.rarity] : EMPTY_SLOT_COLOR, this.st.selected === key);
       if (g) this.kit.layer.add(this.icon(x + CELL / 2, y + CELL / 2, gearIcon(g.baseId), 1));
-      this.kit.text(x + CELL / 2, y + 23, cap(t(`slot.${slot}`)), '#a3b7cb', 8).setOrigin(0.5, 0);
+      this.kit.text(x + CELL / 2, y + 23, cap(t(`slot.${slot}`)), small ? '#d7e6f2' : '#a3b7cb', small ? 7 : 8).setOrigin(0.5, 0);
       if (!g) return;
       const lines = () => [...this.gearLines(g, false), { text: t(touch.active ? 'gear.unequipHintTouch' : 'gear.unequipHint'), color: '#a3b7cb' }];
       this.interact(cell, key, x, y, lines, RARITY_COLOR[g.rarity], () => {
@@ -133,7 +140,16 @@ export class GearTab {
   // ---- right: bag, materials, tomes ----
 
   private drawBag(): void {
-    const gear = this.core.state.inventory.gear;
+    const i=this.st.filter??0;
+    const gear=this.core.state.inventory.gear.filter(g=>!i || g.slot===SLOTS[i-1]);
+    if(this.st.sort)gear.sort((a,b)=>rarityIndex(b.rarity)-rarityIndex(a.rarity));
+    const labels=[loc('All','全部','全て'),loc('Weapon','武器','武器'),loc('Armor','护甲','防具'),loc('Tool','工具','道具')];
+    this.kit.button(334,38,'['+labels[i]+']',()=>{
+      this.st.filter=(i+1)%4;this.st.page=0;this.st.selected=null;this.kit.redraw();
+    });
+    this.kit.button(392,38,this.st.sort?loc('[Rarity]','[品质]','[レア度]'):loc('[Order]','[获取顺序]','[入手順]'),()=>{
+      this.st.sort=!this.st.sort;this.st.page=0;this.st.selected=null;this.kit.redraw();
+    });
     this.kit.text(BAG_X, 38, t(touch.active ? 'gear.bagTouch' : 'gear.bag'), '#7de5da');
     const pages = Math.max(1, Math.ceil(gear.length / BAG_PAGE));
     this.st.page = Math.min(this.st.page, pages - 1);
@@ -147,6 +163,7 @@ export class GearTab {
       const cell = this.cell(x, y, g ? RARITY_COLOR[g.rarity] : EMPTY_SLOT_COLOR, g !== undefined && (on.has(g.id) || this.st.selected === key));
       if (!g) continue;
       this.kit.layer.add(this.icon(x + CELL / 2, y + CELL / 2, gearIcon(g.baseId), 1));
+      if(g.locked)this.kit.text(x+14,y,'L','#ffe08a',7);
       if (on.has(g.id)) this.kit.text(x + 1, y, 'E', '#ffe08a', 7);
       this.interact(cell, key, x, y, () => this.gearLines(g, true), RARITY_COLOR[g.rarity], () => {
         this.s.run(this.core.equip(g.id));
@@ -217,7 +234,21 @@ export class GearTab {
       { text: gearTitle(g), color: hex(RARITY_COLOR[g.rarity]) },
       { text: cap(t('gear.tipLine', { rarity: rarityWord(g.rarity), type: gearTypeWord(g.baseId), stat: this.statText(g) }).trim()), color: '#e8f5e0' },
       ...g.affixes.map((a) => ({ text: `${tomeLabel(a)}: ${affixEffectText(a.affixId, a.tier)}`, color: '#c8d8e0' })),
+      ...setLines(g.baseId, this.wornSets()).map((l, i) => ({ text: l.text, color: i === 0 ? (l.on ? '#ffd36b' : '#c9a85a') : l.on ? '#8ce5c4' : '#7f8c99' })),
     ];
+    if(g.rarity==='legendary'){
+      const effect={
+        sword:loc('Third hit: fire blast','三连击引发爆炸','3連撃で爆発'),
+        bow:loc('Chain to two foes','闪电连锁两个敌人','雷が2体に連鎖'),
+        hammer:loc('Charged slam: freeze','蓄力重击冻结敌人','溜め攻撃で凍結'),
+        dagger:loc('Crit: drain 15%','暴击吸血15%','会心で15%吸収'),
+        armor:loc('Perfect dodge: shadow strike','完美闪避召唤影袭','完全回避で影撃'),
+        axe:loc('Finisher: double damage','终结技双倍伤害','最終撃は威力2倍'),
+        spear:loc('Finisher: double damage','终结技双倍伤害','最終撃は威力2倍'),
+      };
+      const kind=g.slot==='armor'?'armor':this.core.data.gearBases.find(b=>b.id===g.baseId)?.weapon;
+      if(kind)lines.push({text:effect[kind],color:'#ffda87'});
+    }
     const worn = this.equipped(g.slot);
     if (compare && worn && worn.id !== g.id) {
       lines.push({ text: t('gear.tipEquipped', { name: gearTitle(worn), stat: this.statText(worn) }).replace(/\s+\)/, ')').replace(/\s+）/, '）'), color: '#a3b7cb' });
@@ -295,6 +326,12 @@ export class GearTab {
   }
 
   // ---- helpers ----
+
+  /** Pieces worn per boss set. */
+  private wornSets(): Record<string, number> {
+    const gear = this.core.state.inventory.gear;
+    return setCounts(Object.values(this.core.state.equipped).map((id) => gear.find((g) => g.id === id)?.baseId));
+  }
 
   private equipped(slot: GearSlot): Gear | undefined {
     const id = this.core.state.equipped[slot];

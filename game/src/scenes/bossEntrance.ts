@@ -30,15 +30,18 @@ export class BossEntrance {
   private readonly color: number;
   private elapsed = 0;
   private landed = false;
+  private readonly rest: number | null;
 
-  constructor(private scene:DungeonScene, private boss:Monster, floor:number) {
+  /** `rank` is shown on the banner for a rank-gate boss (B1). */
+  constructor(private scene:DungeonScene, private boss:Monster, floor:number, rank?:string) {
     const {x,y} = boss;
     this.color = GEMS[floor-1]!;
     this.zoom = scene.cameras.main.zoom;
     scene.cameras.main.stopFollow();
     this.ring = scene.add.graphics().setDepth(3);
     this.glow = scene.add.image(x,y,'light').setTint(this.color).setDepth(3.1).setBlendMode(Phaser.BlendModes.ADD);
-    this.avatar = scene.add.image(x,y,boss.texture.key).setDepth(5);
+    this.avatar = scene.add.image(x,y,boss.texture.key,boss.frame.name).setDepth(5);
+    this.rest = boss.restingTint;
     const ui = scene.scene.get('ui');
     const frame = ui.add.graphics();
     frame.fillStyle(0x090b1b,1).fillRect(0,0,480,40).fillRect(0,204,480,66);
@@ -53,7 +56,7 @@ export class BossEntrance {
     }).setOrigin(.5);
     const lang=getLang();
     this.banner=ui.add.container(0,0,[frame,
-      title(20,'B'+floor+'   /   '+({en:'ARENA SEALED',zh:'竞技场已封锁',ja:'闘技場封鎖'})[lang],11,ink),
+      title(20,'B'+floor+(rank?'   /   '+({en:'RANK '+rank,zh:rank+' 级',ja:rank+' ランク'})[lang]:'')+'   /   '+({en:'ARENA SEALED',zh:'竞技场已封锁',ja:'闘技場封鎖'})[lang],11,ink),
       title(227,boss.def.name.toUpperCase(),17,'#fff4d6'),
       title(250,({en:'Defeat the guardian to break the seal',zh:'击败守卫，解除封印',ja:'守護者を倒して封印を解け'})[lang],10,ink)
     ]).setDepth(1000);
@@ -76,6 +79,7 @@ export class BossEntrance {
     const lift=1-t*t;
     this.avatar.setScale(2+lift*.7).setY(y-36*lift).setAlpha(Math.min(1,t*3));
     if(t<.88) this.avatar.setTintFill(c);
+    else if(this.rest!==null) this.avatar.setTint(this.rest);
     else this.avatar.clearTint();
     this.glow.setDisplaySize(100,100).setAlpha(.55*(1-impact));
     const g=this.ring.clear();

@@ -15,6 +15,14 @@ const LOOKS: Record<string, MonsterLook> = {
   stone_imp: { frame: DUNGEON.cyclops, tint: 0xb4b4c4 },
   slime_king: { frame: DUNGEON.slime, crown: true },
   stone_warden: { frame: DUNGEON.knight, tint: 0x9a9aac },
+  cave_bat: { frame: DUNGEON.bat },
+  ember_crab: { frame: DUNGEON.crab },
+  hive_drone: { frame: DUNGEON.spider, tint: 0xd7b25a },
+  void_acolyte: { frame: DUNGEON.hooded, tint: 0x9a88d8 },
+  lantern_wraith: { frame: DUNGEON.ghost, tint: 0xffe2a0, crown: true },
+  bell_colossus: { frame: DUNGEON.cyclops, tint: 0xd9a066, crown: true },
+  hive_sovereign: { frame: DUNGEON.spider, tint: 0xf0c040, crown: true },
+  eclipse_monarch: { frame: DUNGEON.wizard, tint: 0xb79cff, crown: true },
 };
 const FALLBACK: MonsterLook = { frame: DUNGEON.slime };
 
@@ -27,9 +35,13 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   flashUntil = 0;
   /** Game time until which a parried monster reels (for its dazed tint). */
   staggerUntil = 0;
+  /** Game time of the first damage taken (boss fight time), or null. */
+  firstDamageAt: number | null = null;
   private slowUntil = 0;
   private slowFactor = 1;
   private readonly baseTint: number | null;
+  /** The monster's own colour (null: none), for pictures of it. */
+  get restingTint(): number | null { return this.baseTint; }
   private look!: Look;
 
   constructor(

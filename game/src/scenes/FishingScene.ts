@@ -7,6 +7,9 @@ import { touch } from '../game/touch';
 import { isNight,dayFraction } from '../game/daylight';
 import { sfx } from '../audio/player';
 import { materialName } from '../game/noticeText';
+import { bindings, keysFor } from '../game/bindings';
+import { PadEdges, type PadButton } from '../game/padMap';
+import { readPad } from './pad';
 
 export class FishingScene extends Phaser.Scene {
   private sim!:Angling;
@@ -14,7 +17,10 @@ export class FishingScene extends Phaser.Scene {
   private bg!:HTMLCanvasElement;
   private night=false;
   private silver=false;
-  private rod!:Phaser.Input.Keyboard.Key;
+  /** The attack keys cast and reel (Space by default). */
+  private rod:Phaser.Input.Keyboard.Key[]=[];
+  /** Pad: A casts and reels, B leaves. */
+  private readonly padEdges=new PadEdges();
   private held=false;
   private pressed=false;
   private prompt!:Phaser.GameObjects.Text;
@@ -48,7 +54,7 @@ export class FishingScene extends Phaser.Scene {
     this.detail=text(219,253,'',9).setColor('#ade4ee');
     this.meter=this.add.graphics();
     this.landed=this.add.container(219,125).setVisible(false);
-    this.rod=this.input.keyboard!.addKey('SPACE');
+    this.rod=keysFor(bindings(),'attack').map(k=>this.input.keyboard!.addKey(k));
     this.input.keyboard!.addKey('ESC').on('down',()=>this.leave());
     this.input.on('pointerdown',(p:Phaser.Input.Pointer)=>{
       if(p.y<32 && p.x>382){this.leave();return;}
@@ -98,13 +104,15 @@ export class FishingScene extends Phaser.Scene {
   update(time:number,delta:number){
     if(this.leaving)return;
     const a=this.sim, before=a.stage;
-    const key=Phaser.Input.Keyboard.JustDown(this.rod);
+    const pad=readPad(this), padJust=this.padEdges.update(pad?.held??new Set<PadButton>());
+    if(padJust.has('B')){this.leave();return;}
+    const key=this.rod.some(k=>Phaser.Input.Keyboard.JustDown(k))||padJust.has('A');
     const press=key||this.pressed;
     this.pressed=false;
     if(before==='caught' && session().core.state.player.pendingSkills && (a.ms>2300 || (press && a.ms>550))){
       this.leave();return;
     }
-    const stage=a.tick(delta,press,this.held||this.rod.isDown);
+    const stage=a.tick(delta,press,this.held||this.rod.some(k=>k.isDown)||!!pad?.held.has('A'));
     if(stage!==before){
       this.landed.setVisible(false);
       if(stage==='flight')sfx('fishCast');

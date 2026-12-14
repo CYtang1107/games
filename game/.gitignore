@@ -1,3 +1,6 @@
+output/playwright/
+.playwright-cli/
+Ascent-win64-*/
 node_modules/
 dist/
 dist-cdn/

@@ -13,6 +13,8 @@ export const BALANCE = {
   skillUsesPerLevel: 25,
   maxSkillLevel: 10,
   rarityWeights: { common: 60, uncommon: 25, rare: 10, epic: 4, legendary: 1 } as Record<Rarity, number>,
+  /** The Lucky Draw never gives less than this table for any rarity above Common. */
+  drawFloor: { common: 50, uncommon: 30, rare: 15, epic: 4, legendary: 1 } as Record<Rarity, number>,
   /** Percentage points moved off Common per Luck point. */
   luckShiftPerPoint: 0.2,
   maxLuckShift: 30,

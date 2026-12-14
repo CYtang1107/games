@@ -15,11 +15,11 @@ export function validateData(d: GameData): string[] {
   checkUnique('affix', d.affixes.map((a) => a.id));
   checkUnique('gear base', d.gearBases.map((g) => g.id));
   checkUnique('recipe', d.recipes.map((r) => r.id));
-  checkUnique('material', [...d.fish, ...d.ores, ...d.supplies].map((c) => c.id));
+  checkUnique('material', [...d.fish, ...d.ores, ...d.supplies, ...d.trophies].map((c) => c.id));
   checkUnique('monster', d.monsters.map((m) => m.id));
   checkUnique('unique skill', d.uniqueSkills.map((u) => u.id));
 
-  const materials = new Set([...d.fish, ...d.ores, ...d.supplies].map((c) => c.id));
+  const materials = new Set([...d.fish, ...d.ores, ...d.supplies, ...d.trophies].map((c) => c.id));
   const bases = new Set(d.gearBases.map((g) => g.id));
   for (const r of d.recipes) {
     if ((r.gearBaseId === undefined) === (r.output === undefined)) {

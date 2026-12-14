@@ -1,0 +1,73 @@
+﻿ASCENT    /    WINDOWS PLAYTEST
+===============================
+
+Extract the entire ZIP into a new folder. Open Ascent.exe inside the
+Ascent folder. Keep the other files beside it. No account is needed.
+This is an unsigned Windows x64 test build. It does not require Steam.
+
+YOUR FIRST RUN
+
+1. Pick a hero slot on the title screen. New Game replaces the hero
+   in the selected slot after confirmation. Choose an empty slot to
+   try another build. Slot 1 holds saves from earlier desktop builds.
+2. Look for the Lucky Draw stand by the house. Press E for the free
+   first item. Open Tab > Gear and select an item to equip it.
+3. Fight in the field. Connect three hits in quick succession for
+   a finisher. Hold an attack with a weapon to try its charged move.
+   Move close to the starting point to recover health.
+4. Find a gate on the map. Defeat its guardian and open the vault
+   west of the gold portal. Gold brings your loot home. Purple takes
+   you deeper. Items you are carrying from the gate are lost on death.
+5. Press Escape during exploration to save or return to the title.
+   The desktop saves are local to this Windows account. Browser saves
+   and desktop saves are separate. Back up progress via the System
+   menu at home before switching computers.
+
+KEYS
+
+WASD / Arrows    Move             Space / Left click    Attack
+Shift            Roll             Q / Right click       Guard
+E                Interact         R                     Guardian soul
+1–4              Skills           1–3                   Choose a card
+Tab              System           M                     Map
+Wheel / + / -    Zoom             H                     Toggle key list
+N                Mute             F11 / Alt+Enter       Fullscreen
+Escape           Cancel, leave fishing, or pause during exploration
+
+AT THE RIVER
+
+Face the water and press E. Hold Space to charge your cast and
+release to throw. Watch the float. Press Space when it dips.
+Hold to reel, then release before the line tension reaches the limit.
+
+FEEDBACK
+
+Which moment made you want another run? Where did you get stuck?
+For a bug, include your Windows version, screen resolution, game
+language, what you did and what happened. A screenshot helps.
+Do not include account details or private information.
+
+
+ASCENT    /    WINDOWS 试玩版
+=============================
+
+完整解压 ZIP，在 Ascent 文件夹内运行 Ascent.exe。请保留同一文件夹中的
+其他文件。这是未签名的 Windows 64 位试玩版，无需登录或安装 Steam。
+
+标题界面按 1、2、3 选择角色存档。旧版桌面存档位于第一个位置。
+新游戏会在确认后替换当前角色。尝试其他玩法时，请选择空位。
+游戏在本机保存，桌面版与网页版存档独立。
+
+前往房屋旁的幸运抽奖台，按 E 免费领取第一件装备。在 Tab 的装备页
+点击物品即可穿戴。连续命中三次触发终结技，长按攻击可蓄力。
+靠近出生点即可回血。按 M 查找传送门。
+
+击败守护者后，在金色传送门左侧打开宝库。金门带战利品回家，
+紫门进入下一层。在地牢中死亡会丢失尚未带回的战利品。
+
+WASD 或方向键移动，空格或鼠标左键攻击，Shift 翻滚，Q 或鼠标右键
+防御，E 互动，R 释放守护者之魂，1–4 施放技能，1–3 选择卡牌。
+Esc 关闭界面或暂停，F11 切换全屏，N 静音，H 隐藏按键说明。
+
+面向河水按 E 钓鱼。长按空格蓄力，松开抛竿。浮漂下沉时按空格，
+长按收线，张力过高时及时松开。欢迎反馈最想继续玩的瞬间和卡关位置。

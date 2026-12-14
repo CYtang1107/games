@@ -1,3 +1,5 @@
+import { BOSS_SETS, SET_PIECES } from '../data/bossSets';
+
 /**
  * 16x16 pixel art for item icons, as rows of palette letters ('.' is clear, 'o' the outline).
  * Baked into textures `icon_<id>` at boot. Pure data, so tests can check it without Phaser.
@@ -449,4 +451,87 @@ for (const [id, [cover, edge, seal]] of Object.entries(covers)) {
     o: 0x20162f, d: 0x472135, D: 0xb98760, G: 0xffc455, g: 0x925032,
     L: edge, C: cover, x: 0xfff4bc, p: 0xffe4ac, R: 0xf54755,
   }};
+}
+
+// ---- boss trophies and boss set pieces ----
+
+ICON_SHAPES.helm = [
+  '................',
+  '................',
+  '.......oo.......',
+  '......oggo......',
+  '....ooLLLLoo....',
+  '...oLLAAAALLo...',
+  '..oLAAAAAAAAdo..',
+  '..oLAAddddAAdo..',
+  '..oLAoooooodAo..',
+  '..oLAo....oAdo..',
+  '..oAAo....oAdo..',
+  '..oAdo....oddo..',
+  '..oddo....oddo..',
+  '...oo......oo...',
+  '................',
+  '................',
+];
+ICON_SHAPES.charm = [
+  '................',
+  '.....oooooo.....',
+  '....o......o....',
+  '...o........o...',
+  '...o........o...',
+  '....o......o....',
+  '.....oo..oo.....',
+  '......oggo......',
+  '.....oLLLLo.....',
+  '....oLAAAAdo....',
+  '...oLAAPPAAdo...',
+  '...oLAPPPPAdo...',
+  '...oLAAPPAAdo...',
+  '....odAAAAdo....',
+  '.....oddddo.....',
+  '......oooo......',
+];
+
+/** Five-by-five emblems, one per boss, set into a gold trophy shield. */
+const EMBLEMS: Record<string, string[]> = {
+  slime_king: ['x.x.x', 'xxxxx', '.....', '.xxx.', 'xxxxx'],
+  stone_warden: ['xxxxx', 'x.x.x', 'xxxxx', 'x.x.x', 'xxxxx'],
+  lantern_wraith: ['..x..', '.x.x.', 'x.x.x', '.x.x.', '.xxx.'],
+  bell_colossus: ['..x..', '.xxx.', '.xxx.', 'xxxxx', '..x..'],
+  hive_sovereign: ['.x.x.', 'x.x.x', '.x.x.', 'x.x.x', '.x.x.'],
+  eclipse_monarch: ['.xxx.', 'xx..x', 'x...x', 'xx..x', '.xxx.'],
+  frost_queen: ['x.x.x', '.x.x.', 'xxxxx', '.x.x.', 'x.x.x'],
+  infernal_blacksmith: ['..x..', '.xx..', '.xxx.', 'xxxxx', '.xxx.'],
+  shadow_reaper: ['xxxx.', '...xx', '...x.', '..x..', '.x...'],
+  golden_dragon: ['x...x', 'xx.xx', '.xxx.', '.x.x.', 'x...x'],
+};
+
+for (const set of BOSS_SETS) {
+  const [main, light] = set.color;
+  const shape = 'trophy_' + set.id;
+  const seal = EMBLEMS[set.id] ?? EMBLEMS.slime_king!;
+  ICON_SHAPES[shape] = [
+    '................',
+    '..oooooooooooo..',
+    '.oGGGGGGGGGGGGo.',
+    '.oGCCCCCCCCCCdo.',
+    '.oGCC' + seal[0]!.replaceAll('.', 'C') + 'CCCdo.',
+    '.oGCC' + seal[1]!.replaceAll('.', 'C') + 'CCCdo.',
+    '.oGCC' + seal[2]!.replaceAll('.', 'C') + 'CCCdo.',
+    '.oGCC' + seal[3]!.replaceAll('.', 'C') + 'CCCdo.',
+    '.oGCC' + seal[4]!.replaceAll('.', 'C') + 'CCCdo.',
+    '..oGCCCCCCCCdo..',
+    '...oGCCCCCCdo...',
+    '....oGCCCCdo....',
+    '.....oGCCdo.....',
+    '......oGdo......',
+    '.......oo.......',
+    '................',
+  ];
+  ICON_ART[shape] = { shape, palette: { G: 0xffd257, d: 0xa0641e, C: main, x: light } };
+  const metal = { H: light, L: main, d: 0x3a2a44, A: main, b: 0x763b36, g: 0xffd257, J: light, P: light };
+  for (const piece of SET_PIECES) {
+    const id = `${set.id}_${piece}`;
+    ICON_ART[id] = { shape: piece === 'weapon' ? set.weapon : piece, palette: metal };
+  }
 }

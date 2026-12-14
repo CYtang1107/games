@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
+import { display, motionReduced } from '../game/prefs';
 
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 type EmitterConfig = Phaser.Types.GameObjects.Particles.ParticleEmitterConfig;
 
-/** True when the system asks for less motion: then there is no screen shake and no hit-stop. */
+/** True when the player (Settings) or else the system asks for less motion: then there is no screen shake and no hit-stop. */
 export function reducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  return motionReduced(display(), typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true);
 }
 
 const FONT = { fontFamily: 'monospace', stroke: '#000000', strokeThickness: 2, resolution: 2 };
@@ -14,7 +15,8 @@ const FONT = { fontFamily: 'monospace', stroke: '#000000', strokeThickness: 2, r
 export class Fx {
   /** Scene-clock time until which the arena holds still (hit-stop). */
   stopUntil = 0;
-  private readonly calm = reducedMotion();
+  /** Read live, so a Settings change applies at once. */
+  private get calm(){return reducedMotion();}
   private readonly sparks: Emitter;
   private readonly dustCloud: Emitter;
   private readonly drops: Emitter;
@@ -34,6 +36,19 @@ export class Fx {
 
   hit(x: number, y: number, crit: boolean): void {
     this.sparks.explode(crit ? 10 : 5, x, y);
+  }
+
+  finisher(x:number,y:number,color:number):void {
+    this.hitStop(85);
+    this.burst(x,y,color);
+    this.floatText(x,y-24,'×3','#ffe098','10px',470);
+    if(this.calm)return;
+    const cross=this.scene.add.graphics().setPosition(x,y).setDepth(7);
+    for(const sign of [-1,1]){
+      cross.fillStyle(color).fillTriangle(-17,-12*sign,-4,1*sign,19,13*sign);
+      cross.lineStyle(1,0xffffff).lineBetween(-13,-9*sign,14,10*sign);
+    }
+    this.scene.tweens.add({targets:cross,scale:1.6,alpha:0,duration:220,onComplete:()=>cross.destroy()});
   }
 
   dust(x: number, y: number): void {
@@ -71,11 +86,12 @@ export class Fx {
   }
 
   shake(strong = false): void {
-    if (!this.calm) this.scene.cameras.main.shake(strong ? 180 : 110, strong ? 0.008 : 0.004);
+    // Read each time, so a change in Settings applies at once.
+    if (!reducedMotion() && display().shake) this.scene.cameras.main.shake(strong ? 180 : 110, strong ? 0.008 : 0.004);
   }
 
   hitStop(ms: number): void {
-    if (!this.calm) this.stopUntil = Math.max(this.stopUntil, this.scene.time.now + ms);
+    if (!reducedMotion()) this.stopUntil = Math.max(this.stopUntil, this.scene.time.now + ms);
   }
 
   /** Rising motes over a gate or portal, until the returned emitter is destroyed. */

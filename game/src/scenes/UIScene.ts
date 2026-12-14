@@ -1,3 +1,9 @@
+import { PATHS,type GatePath } from '../core/types';
+import { drawPaths,pathName,skillKeyLabel } from './paths';
+import { reducedMotion } from './fx';
+import { display, setDisplay } from '../game/prefs';
+import { objective,journal } from './journey';
+import { goal,bearing } from '../game/journey';
 import { drawRuneLock } from './runePanel';
 import { awakeningPanel,loc } from './awakeningPanel';
 import { GEMS } from './stone';
@@ -35,6 +41,17 @@ import { SKILL_WEAPON } from '../data/skillParts';
 import { gearIcon } from './itemIcons';
 import { skillNamer } from './startGame';
 import type { Skill } from '../core/types';
+import type { RecipeDef } from '../data/recipes';
+import { BOSS_SETS } from '../data/bossSets';
+import { AchievementToast } from './achievementToast';
+import { drawAchievementsTab } from './achievementsTab';
+import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
+import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
+import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
+import { PanelFocus } from './panelFocus';
+import { readPad } from './pad';
+import { SettingsScene } from './SettingsScene';
+import { actionForKey, bindings, bindingsVersion, keyLabel, keyNameFromCode, keysFor, moveLabel, type Action } from '../game/bindings';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
@@ -52,16 +69,41 @@ const MM_Y = 6;
 
 /** The controls list at the side. Kept in the browser (like zoom), not in the save. */
 const KEYS_HIDDEN_KEY = 'ascent.keysHidden';
-const KEY_LINES: readonly [string, MsgKey][] = [
-  ['WASD', 'keys.move'], ['LMB/Space', 'keys.attack'], ['RMB/Q', 'keys.guard'], ['Shift', 'keys.roll'], ['E', 'keys.interact'],
-  ['1-4', 'keys.skills'], ['Tab', 'keys.system'], ['M', 'keys.map'], ['Wheel', 'keys.zoom'], ['N', 'keys.mute'], ['H', 'keys.hide'],
+/** Pad glyphs (Xbox names; PlayStation buttons sit in the same places). */
+const PAD_LINES: readonly [string, MsgKey][] = [
+  ['LS/D-pad', 'keys.move'], ['A', 'keys.attack'], ['LB/LT', 'keys.guard'], ['B', 'keys.roll'], ['X', 'keys.interact'],
+  ['Y/RB/RT/R3', 'keys.skills'], ['L3', 'keys.soul'], ['RS', 'keys.aim'], ['Start', 'keys.system'], ['Back', 'keys.map'],
 ];
 
-type Panel ='runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
-type AnvilTab = 'craft' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
-export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive';
+/** The keys help lines: pad glyphs when the pad was used last, else the keys as bound now. */
+function keyLines(): readonly [string, MsgKey][] {
+  if (lastInput() === 'pad') return PAD_LINES;
+  const b = bindings();
+  const main = (a: Action) => keyLabel(b[a][0]);
+  const skills = (['skill1', 'skill2', 'skill3', 'skill4'] as const).map(main);
+  return [
+    [moveLabel(b), 'keys.move'], [`LMB/${main('attack')}`, 'keys.attack'], [`RMB/${main('guard')}`, 'keys.guard'], [main('roll'), 'keys.roll'],
+    [main('interact'), 'keys.interact'], [skills.join('') === '1234' ? '1-4' : skills.join('/'), 'keys.skills'], [main('system'), 'keys.system'],
+    [main('map'), 'keys.map'], ['Wheel', 'keys.zoom'], ['N', 'keys.mute'], ['H', 'keys.hide'],
+  ];
+}
+
+type Panel ='path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
+type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
+export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive' | 'achievements';
 
 export class UIScene extends Phaser.Scene {
+  private enterPath?: (path:GatePath)=>void;
+  private pickPath(path:GatePath){
+    if(this.panel!=='path'||!this.enterPath)return;
+    const enter=this.enterPath;
+    this.toggle('path');
+    enter(path);
+  }
+  private guide!:Phaser.GameObjects.Text;
+  private guideArrow!:Phaser.GameObjects.Triangle;
+  private guideOn=true;
+  private saving='';
   private bars!: Phaser.GameObjects.Graphics;
   private status!: Phaser.GameObjects.Text;
   private soulText!: Phaser.GameObjects.Text;
@@ -72,14 +114,24 @@ export class UIScene extends Phaser.Scene {
   /** Arrow icon and count beside the hotkeys while a bow is equipped. */
   private arrowIcon!: Phaser.GameObjects.Image;
   private arrowText!: Phaser.GameObjects.Text;
-  private log: { text: string; at: number }[] = [];
+  private towerText!: Phaser.GameObjects.Text;
+  /** System lines; `inPanel` marks lines that arrived while a panel was open. */
+  private log: { text: string; at: number; inPanel?: boolean }[] = [];
+  private logTick = 0;
   private runeHint=false;
   private skillPage = 0;
+  /** Status tab, right column: skills or the boss record. */
+  private statusList: 'skills' | 'bosses' = 'skills';
   private choiceReady = 0;
   private panel: Panel = 'none';
+  private toast!: AchievementToast;
+  /** The Achievements tab's selected entry, kept between redraws. */
+  private achState: { selected: string | null } = { selected: null };
   private market: MarketState = { index: 0 };
   private smith: SmithState = {};
   private recipeIndex = 0;
+  /** Boss sets tab: the piece shown on the right. */
+  private setRecipe: string | null = null;
   private anvilTab: AnvilTab = 'craft';
   /** The System panel's tab. Not reset in create(), so it is remembered while the game runs. */
   private systemTab: SystemTab = 'status';
@@ -95,6 +147,8 @@ export class UIScene extends Phaser.Scene {
   private keysText!: Phaser.GameObjects.Container;
   private clock!: Phaser.GameObjects.Text;
   private keysHidden = false;
+  /** The device the keys help was drawn for. */
+  private keysDevice: 'keys' | 'pad' = 'keys';
   private audio: AudioSettings = readAudio({ getItem: () => null });
   /** The page can ask Claude, so the AI names toggle shows. */
   private aiAvailable = false;
@@ -105,6 +159,11 @@ export class UIScene extends Phaser.Scene {
   private mapVersion = -1;
   private mapPlay: PlayScene | null = null;
   private bigMap: { x: number; y: number; scale: number } | null = null;
+  private readonly padEdges = new PadEdges();
+  private readonly navRepeat = new NavRepeat();
+  /** Pad focus over the open panel's buttons. */
+  private focus!: PanelFocus;
+  private focusPanel: Panel = 'none';
 
   constructor() {
     super('ui');
@@ -129,10 +188,15 @@ export class UIScene extends Phaser.Scene {
       this.aiAvailable = on;
       this.panelDirty = true;
     });
+    this.guideOn=session().saveStore.getItem('ascent.guide')!=='0';
+    this.guide=this.add.text(5,38,'',{...font(),color:'#ffdc96',backgroundColor:'#102137',padding:{left:17,right:5,top:2,bottom:2}}).setInteractive({useHandCursor:true});
+    this.guide.on('pointerdown',()=>{if(this.panel==='none')this.toggle('pause');});
+    this.guideArrow=this.add.triangle(13,44,0,0,9,4,0,8,0x6de2cb).setOrigin(.5);
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', font());
     this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...font(), color: '#ffb0b0', backgroundColor: '#10192e' }).setOrigin(0.5, 0);
     this.promptText = this.add.text(VIEW_W / 2, VIEW_H - 40, '', { ...font(10), color: '#ffe08a' }).setOrigin(0.5);
+    this.toast = new AchievementToast(this);
     this.logText = this.add.text(8, VIEW_H - 50, '', { ...font(), fontFamily: 'monospace', resolution: textRes(), wordWrap: { width: 300, useAdvancedWrap: true } }).setOrigin(0, 1).setDepth(15);
     this.hotkeyText = [0, 1, 2, 3].map((i) => {
       const t = this.add.text(hkX(i) + 3, HK_Y + 2, '', font()).setDepth(1);
@@ -147,7 +211,10 @@ export class UIScene extends Phaser.Scene {
     const ax = hkX(3) + HK_W + 6;
     this.arrowIcon = this.add.image(ax, HK_Y + HK_H / 2, 'icon_arrow').setOrigin(0, 0.5).setVisible(false);
     this.arrowText = this.add.text(ax + 17, HK_Y + 2, '', font()).setVisible(false);
+    this.towerText = this.add.text(8, HK_Y - 14, '', font()).setColor('#ffd98a').setVisible(false);
     this.panelLayer = this.add.container(0, 0).setDepth(10);
+    this.focus = new PanelFocus(this, this.panelLayer);
+    this.focusPanel = 'none';
     // Minimap, top right. Clicking or tapping it opens the full map.
     this.minimapBox = this.add.rectangle(MM_X - 1, MM_Y - 1, MM_W + 2, MM_H + 2, 0x05080f, 0.75).setOrigin(0).setStrokeStyle(1, 0x7fd0ff, 0.6);
     this.minimap = this.add.image(MM_X, MM_Y, '__DEFAULT').setOrigin(0).setVisible(false);
@@ -158,11 +225,14 @@ export class UIScene extends Phaser.Scene {
       .on('pointerdown', () => { if (this.panel === 'none' || this.panel === 'map') this.toggle('map'); });
 
     const kb = this.input.keyboard!;
-    kb.addKey('TAB').on('down', () => this.toggle('system'));
-    kb.addKey('I').on('down', () => this.toggle('system'));
-    kb.addKey('M').on('down', () => this.toggle('map'));
+    // Any key or mouse press switches the keys help back to keyboard labels.
+    kb.on('keydown', () => setLastInput('keys'));
+    this.input.on('pointerdown', () => setLastInput('keys'));
+    // The System and map keys, and the death screen's, follow the bindings.
+    kb.on('keydown', (e: KeyboardEvent) => this.boundKey(e));
+    this.captureBoundKeys();
     // N mutes and unmutes, even with a panel open.
-    kb.addKey('N').on('down', () => this.changeAudio({ ...this.audio, muted: !this.audio.muted }, this.audio.muted ? 'note.unmuted' : 'note.muted'));
+    kb.addKey('N').on('down', () => this.settingsOpen() || this.changeAudio({ ...this.audio, muted: !this.audio.muted }, this.audio.muted ? 'note.unmuted' : 'note.muted'));
 
     // The in-game clock, at the edge under the minimap.
     this.clock = this.add.text(VIEW_W - 6, MM_Y + MM_H + 3, '', font()).setOrigin(1, 0).setDepth(5);
@@ -175,7 +245,7 @@ export class UIScene extends Phaser.Scene {
     this.clock.setBackgroundColor('#10192e');
     this.buildKeysList();
     kb.addKey('H').on('down', () => {
-      if (this.panel !== 'none') return;
+      if (this.panel !== 'none' || this.settingsOpen()) return;
       this.keysHidden = !this.keysHidden;
       try {
         session().saveStore.setItem(KEYS_HIDDEN_KEY, this.keysHidden ? '1' : '');
@@ -183,7 +253,13 @@ export class UIScene extends Phaser.Scene {
         // Storage is full or blocked: the choice just is not remembered.
       }
     });
-    kb.addKey('ESC').on('down', () => { if (this.panel !== 'none') this.toggle(this.panel); });
+    // Esc closes the open panel, or opens the pause journal from play. Settings handles its own Esc.
+    kb.addKey('ESC').on('down', () => { if (!this.settingsOpen()) this.toggle(this.panel==='none'?'pause':this.panel); });
+    const pauseOnBlur=()=>{
+      if(location.protocol==='ascent:' && this.scene.isActive() && this.panel==='none' && !playScene()?.dead)this.toggle('pause');
+    };
+    this.game.events.on('blur',pauseOnBlur);
+    this.events.once('shutdown',()=>this.game.events.off('blur',pauseOnBlur));
     // Zoom the world (not the HUD): + / - (with or without the numpad) or the mouse wheel, only during play.
     const zoomBy = (dir: 1 | -1) => {
       if (playScene()?.introducingBoss) return;
@@ -196,6 +272,22 @@ export class UIScene extends Phaser.Scene {
     for (const k of ['PLUS', 'NUMPAD_ADD']) kb.addKey(k).on('down', () => zoomBy(1));
     for (const k of ['MINUS', 'NUMPAD_SUBTRACT']) kb.addKey(k).on('down', () => zoomBy(-1));
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => { if (dy !== 0) zoomBy(dy < 0 ? 1 : -1); });
+    // Settings may have changed the sound or the language.
+    const onSettings = () => {
+      this.audio = readAudio(session().saveStore);
+      this.captureBoundKeys();
+      this.refreshLang();
+    };
+    this.game.events.on('settingsClosed', onSettings);
+    this.events.once('shutdown', () => this.game.events.off('settingsClosed', onSettings));
+    const choosePath=(enter:(path:GatePath)=>void)=>{
+      if(this.panel!=='none')return;
+      this.enterPath=enter;
+      this.toggle('path');
+    };
+    this.game.events.on('choosePath',choosePath);
+    this.events.once('shutdown',()=>this.game.events.off('choosePath',choosePath));
+    // The skill choice and the descent paths take the skill 1-3 keys (see boundKey).
     const openTown = (which:'merchant'|'board') => this.toggle(which);
     this.game.events.on('openTown',openTown);
     this.events.once('shutdown',()=>this.game.events.off('openTown',openTown));
@@ -214,21 +306,51 @@ export class UIScene extends Phaser.Scene {
       this.game.events.off('playerDied', onDied);
     });
 
-    // The death screen: 1-9 picks a shrine; arrows or W/S move; Enter, Space or E wakes there.
+    // The death screen: 1-9 picks a shrine; the arrows or the up/down keys move; Enter, attack or interact wakes there.
     ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE']
       .forEach((k, i) => kb.addKey(k).on('down', () => this.chooseShrine(i)));
-    for (const k of ['UP', 'W']) kb.addKey(k).on('down', () => this.moveDeathPick(-1));
-    for (const k of ['DOWN', 'S']) kb.addKey(k).on('down', () => this.moveDeathPick(1));
-    for (const k of ['ENTER', 'SPACE', 'E']) kb.addKey(k).on('down', () => this.chooseShrine(this.deathPick));
 
     this.addTouchControls();
+  }
+
+  /** A key went down: System, map, or a move on the death screen, by the bindings. */
+  private boundKey(e: KeyboardEvent): void {
+    if (e.repeat || this.settingsOpen()) return;
+    const name = keyNameFromCode(e.keyCode, Phaser.Input.Keyboard.KeyCodes);
+    if (!name) return;
+    const a = actionForKey(bindings(), name);
+    if (this.panel === 'death') {
+      if (name === 'UP' || a === 'up') this.moveDeathPick(-1);
+      else if (name === 'DOWN' || a === 'down') this.moveDeathPick(1);
+      else if (name === 'ENTER' || a === 'attack' || a === 'interact') this.chooseShrine(this.deathPick);
+      return;
+    }
+    if (this.panel === 'choice' || this.panel === 'path') {
+      const i: number = a === 'skill1' ? 0 : a === 'skill2' ? 1 : a === 'skill3' ? 2 : -1;
+      if (i >= 0 && this.panel === 'choice') this.pickSkill(i);
+      else if (i >= 0) this.pickPath(PATHS[i]!);
+      return;
+    }
+    if (a === 'system') this.toggle('system');
+    else if (a === 'map') this.toggle('map');
+  }
+
+  private capturedVersion = -1;
+  /** Bound keys stay in the game (Tab would otherwise move the browser's focus off the canvas). */
+  private captureBoundKeys(): void {
+    if (this.capturedVersion === bindingsVersion()) return;
+    this.capturedVersion = bindingsVersion();
+    const b = bindings();
+    for (const a of ['system', 'map', 'up', 'down', 'attack', 'interact'] as const) for (const k of keysFor(b, a)) this.input.keyboard!.addKey(k);
   }
 
   /** The controls list under the minimap. Rebuilt when the language changes, since its width changes. */
   private buildKeysList(): void {
     this.keysText?.destroy();
-    const keyCol = this.add.text(4, 3, KEY_LINES.map(([k]) => k).join('\n'), { ...font(), color: '#ffe08a' });
-    const whatCol = this.add.text(keyCol.width + 10, 3, KEY_LINES.map(([, what]) => t(what)).join('\n'), { ...font(), color: '#c8d8e0' });
+    this.keysDevice = lastInput();
+    const lines = keyLines();
+    const keyCol = this.add.text(4, 3, lines.map(([k]) => k).join('\n'), { ...font(), color: '#ffe08a' });
+    const whatCol = this.add.text(keyCol.width + 10, 3, lines.map(([, what]) => t(what)).join('\n'), { ...font(), color: '#c8d8e0' });
     const boxW = keyCol.width + 10 + whatCol.width + 4;
     const boxH = Math.max(keyCol.height, whatCol.height) + 6;
     const backing = this.add.rectangle(0, 0, boxW, boxH, 0x10192e, 0.88).setOrigin(0).setStrokeStyle(1, 0x4d7282);
@@ -238,6 +360,11 @@ export class UIScene extends Phaser.Scene {
   /** Switch to the next language and redraw everything that shows text. Public for the e2e test. */
   cycleLang(): void {
     setLang(nextLang(getLang()), session().saveStore);
+    this.refreshLang();
+  }
+
+  /** Redraw everything that shows text in the current language. */
+  private refreshLang(): void {
     for (const txt of [this.status, this.bossText, this.logText, this.clock, this.promptText, this.arrowText, ...this.hotkeyText]) {
       txt.style.testString = measureString();
       txt.setResolution(txt === this.logText ? textRes() : 1);
@@ -266,23 +393,36 @@ export class UIScene extends Phaser.Scene {
       this.market.reveal = undefined;
       if (this.panel === 'draw') this.panelDirty = true;
     }
+    const open = this.panel !== 'none';
+    // Lines do not age while a panel is open, so the notes are still there to read once it closes.
+    for (const l of this.log) {
+      if (open) l.at += time - this.logTick;
+      else l.inPanel = false;
+    }
+    this.logTick = time;
     for (const n of s.drain()) {
       const snd = noticeSound(n);
       const drawNotice = n.type === 'gearGained' && this.market.reveal && (n.gear.id === this.market.reward?.id || this.market.batch?.includes(n.gear.id));
       if (snd && !drawNotice) sfx(snd);
       const line = noticeText(n);
-      if (line) this.log.push({ text: t('log.system', { line }), at: time });
+      if (line) this.log.push({ text: t('log.system', { line }), at: time, inPanel: open });
       if (n.type !== 'xp') this.panelDirty = true;
     }
+    this.toast.push(s.takeUnlocks());
+    // Never over the map, the death screen, another panel or a boss entrance: the toast waits until they close.
+    this.toast.update(this.game.loop.delta, open || !!play.introducingBoss);
     this.log = this.log.filter((l) => time - l.at < LOG_LIFE_MS).slice(-LOG_LINES);
-    // Over a panel the log shrinks to the last two lines on a dark backing, so refusals stay readable.
-    const open = this.panel !== 'none';
+    // Over a panel only the newest line from that panel shows, on one line in the strip below the frame,
+    // so refusals stay readable without covering the panel. Older lines wait for the panel to close.
+    const shown = open ? this.log.filter((l) => l.inPanel).slice(-1) : this.log;
     // Anchored at its bottom edge so long lines grow upward, never over the prompt or hotkeys.
-    this.logText.setPosition(8, open ? VIEW_H - 22 : VIEW_H - 50);
-    this.logText.setBackgroundColor(open ? '#0c1424' : '');
-    this.logText.setText(this.log.slice(open ? -2 : 0).map((l) => l.text).join('\n'));
+    // In play the newest three lines show on a soft backing.
+    this.logText.setPosition(8, open ? VIEW_H - 3 : VIEW_H - 50);
+    this.logText.setBackgroundColor(shown.length ? (open ? '#0c1424' : 'rgba(7,15,33,0.7)') : '');
+    this.logText.setWordWrapWidth(open ? VIEW_W - 16 : 300, true).setMaxLines(open ? 1 : 0);
+    this.logText.setText(shown.slice(-3).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='path' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -293,7 +433,7 @@ export class UIScene extends Phaser.Scene {
     this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xf05d70);
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x59dfca);
     const where = st.world.activeGate ? 'B'+(st.world.activeGate.floor ?? 1)+'/'+FLOOR_COUNT : t('hud.day', { day: st.world.day });
-    const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : 'Tab' }) : '';
+    const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : lastInput() === 'pad' ? 'Start' : keyLabel(bindings().system[0]) }) : '';
     this.status.setText(t('hud.status', { level: p.level, rank: p.rank, hp: Math.ceil(hud.hp), maxHp: hud.maxHp, where, points }));
     // The panel's header row sits over this line, so it hides while a panel is open.
     this.status.setVisible(!open);
@@ -321,12 +461,16 @@ export class UIScene extends Phaser.Scene {
       this.bars.fillStyle(0x132136).fillRect(hkX(0)-46,HK_Y,40,14).lineStyle(1,col).strokeRect(hkX(0)-46,HK_Y,40,14);
       this.soulText.setText('R '+(secs?secs+'s':'B'+soul)).setColor(secs?'#b1bdca':'#'+col.toString(16));
     }
+    this.towerText.setVisible(!!hud.tower && !open);
+    if (hud.tower && this.towerText.text !== hud.tower) this.towerText.setText(hud.tower);
     const showArrows = hud.arrows !== null;
     this.arrowIcon.setVisible(showArrows);
     this.arrowText.setVisible(showArrows);
     if (showArrows) this.arrowText.setText(String(hud.arrows)).setColor(hud.arrows === 0 ? '#ff8080' : '#e8f5e0');
 
-    this.updateMap(play, time);
+    // The guide steps aside for a boss fight and in the tower, which has its own HUD line.
+    this.updateMap(play, time, !!hud.boss || !!hud.tower);
+    if (this.keysDevice !== lastInput()) this.buildKeysList();
     this.keysText.setVisible(!play.introducingBoss && !touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
     const floorKeys = ['depth.b1','depth.b2','depth.b3','depth.b4','depth.b5'] as const;
@@ -344,6 +488,42 @@ export class UIScene extends Phaser.Scene {
       touch.mapPressed = false;
       this.toggle('map');
     }
+    this.updatePad();
+  }
+
+  /**
+   * Start opens the System panel, Back the map. In a panel the d-pad or stick moves the focus, A presses
+   * the focused button and B closes the panel; on the death screen they pick and take a shrine.
+   */
+  private updatePad(): void {
+    const pad = readPad(this);
+    const just = this.padEdges.update(pad?.held ?? new Set<PadButton>());
+    if (this.panel !== this.focusPanel) {
+      this.focusPanel = this.panel;
+      this.focus.reset();
+    }
+    const settings = this.settingsOpen();
+    this.focus.update(lastInput() === 'pad' && this.panel !== 'none' && this.panel !== 'death' && !settings);
+    const dir = this.navRepeat.step(pad && !settings ? navDir(pad) : null, this.time.now);
+    if (!pad || settings) return;
+    if (firstPadSighting()) session().note(t('note.padOn'));
+    if (this.panel === 'death') {
+      if (dir === 'up' || dir === 'down') this.moveDeathPick(dir === 'up' ? -1 : 1);
+      if (just.has('A')) this.chooseShrine(this.deathPick);
+      return;
+    }
+    if (just.has('Start')) this.toggle('system');
+    else if (just.has('Back')) this.toggle('map');
+    else if (this.panel === 'none') return;
+    else if (just.has('B')) this.toggle(this.panel);
+    else if (just.has('A')) this.focus.confirm();
+    else if (dir) this.focus.move(dir);
+  }
+
+  /** The control the pad focus is on, for the e2e test. */
+  padFocusText(): string | null {
+    const f = this.focus.focused();
+    return f instanceof Phaser.GameObjects.Text ? f.text : f ? f.type : null;
   }
 
   private bar(x: number, y: number, w: number, h: number, frac: number, color: number): void {
@@ -353,7 +533,7 @@ export class UIScene extends Phaser.Scene {
     this.bars.fillStyle(0xffffff, 0.36).fillRect(x, y, length, 1);
   }
 
-  private updateMap(play: PlayScene, time: number): void {
+  private updateMap(play: PlayScene, time: number, hideGuide:boolean): void {
     const view = play.mapView();
     if (play !== this.mapPlay || view.version !== this.mapVersion) {
       this.mapPlay = play;
@@ -365,6 +545,16 @@ export class UIScene extends Phaser.Scene {
       if (this.panel === 'map') this.drawPanel();
     }
     // Panels cover the middle of the screen; the minimap hides under them instead of poking over a corner.
+    const guide=this.guideOn && !touch.active && !play.introducingBoss && this.panel==='none' && !hideGuide;
+    this.guide.setVisible(guide);
+    this.guideArrow.setVisible(false);
+    if(guide){
+      const id=goal(session().core.state);
+      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):null;
+      const path=session().core.state.world.activeGate?.path;
+      this.guide.setText((path?pathName(path)+' • ':'')+objective(id)+(target?'   '+target.tiles:'')+'    [Esc]');
+      if(target)this.guideArrow.setVisible(true).setRotation(target.angle);
+    }
     const shown = !play.introducingBoss && this.panel === 'none';
     this.minimapBox.setVisible(shown);
     this.minimap.setVisible(shown);
@@ -411,8 +601,29 @@ export class UIScene extends Phaser.Scene {
     }
   }
 
+  /** The Settings menu is open over this scene: its keys and buttons are its own. */
+  private settingsOpen(): boolean {
+    return this.scene.isActive('settings');
+  }
+
+  /** Open Settings over the System panel. Public for the e2e test. */
+  openSettings(): void {
+    SettingsScene.open(this, session().saveStore);
+  }
+
   private toggle(p: Panel): void {
-    if (playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
+    if (this.settingsOpen() || playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
+    if(this.panel==='path' && p!=='path')return;
+    if(p==='path'){
+      if(this.panel==='path')this.enterPath=undefined;
+      playScene()?.pauseForChoice(this.panel!=='path');
+    }
+    if(this.panel==='pause' && p!=='pause')return;
+    if(p==='pause'){
+      if(playScene()?.dead)return;
+      this.saving='';
+      playScene()?.pauseForChoice(this.panel!=='pause');
+    }
     if(this.panel==='runes' && p!=='runes')return;
     if(p==='runes'){
       this.runeHint=false;
@@ -437,7 +648,50 @@ export class UIScene extends Phaser.Scene {
     writeAudio(session().saveStore, a);
     setAudioSettings(a);
     if (note) session().note(t(note));
-    if (this.panel === 'system') this.drawPanel();
+    if (this.panel === 'system' || this.panel==='pause') this.drawPanel();
+  }
+
+  private drawPause():void {
+    const k=this.panelKit(),s=session(),st=s.core.state;
+    const pref=(name:string,value:boolean)=>{
+      try{s.saveStore.setItem('ascent.'+name,value?'1':'0');}catch{ /* session only */ }
+      this.drawPanel();
+    };
+    const on=(v:boolean)=>v?loc('On','开','オン'):loc('Off','关','オフ');
+    k.text(29,25,loc('PAUSED   /   JOURNEY','暂停   /   冒险记录','一時停止   /   冒険記録'),'#8ae7d9',10);
+    k.text(34,50,objective(goal(st)),'#ffda87',9);
+    k.layer.add(this.add.rectangle(208,141,1,186,0x375169));
+    k.button(34,69,loc('[ Resume • Esc ]','[ 继续 • Esc ]','[ 再開 • Esc ]'),()=>this.toggle('pause'));
+    // Keys, display and the rest live in the Settings menu.
+    k.button(128,69,t('opt.open'),()=>this.openSettings());
+    k.button(34,87,loc('[ Save ]','[ 保存 ]','[ セーブ ]'),()=>{
+      this.saving=s.save()?loc('Saved','已保存','保存済み'):loc('Save failed','保存失败','保存失敗');
+      this.drawPanel();
+    });
+    k.text(110,87,this.saving,'#9dc7de');
+    for(const [i,key] of (['music','sfx'] as const).entries()){
+      const y=108+i*16;
+      k.text(34,y,t(key==='music'?'sys.music':'sys.sfx',{v:Math.round(this.audio[key]*100)}));
+      for(const d of [-1,1] as const)k.button(158+d*13,y,d===1?'[+]':'[-]',()=>this.changeAudio({...this.audio,[key]:stepVolume(this.audio[key],d)}));
+    }
+    k.button(34,141,loc('Mute','静音','消音')+'  '+on(this.audio.muted),()=>this.changeAudio({...this.audio,muted:!this.audio.muted}));
+    const calm=reducedMotion();
+    // The same choice as Settings > Reduce motion.
+    k.button(34,157,loc('Reduce motion','减少动态效果','動きを抑える')+'  '+on(calm),()=>{
+      setDisplay({...display(),reduceMotion:!calm},s.saveStore);
+      this.drawPanel();
+    });
+    k.button(34,173,loc('Guide','引导','ガイド')+'  '+on(this.guideOn),()=>{this.guideOn=!this.guideOn;pref('guide',this.guideOn);});
+    k.button(34,189,t('ui.language',{name:LANG_NAMES[getLang()]}),()=>this.cycleLang());
+    k.button(34,207,loc('[ Save & title ]','[ 保存并回主菜单 ]','[ 保存してタイトルへ ]'),()=>{
+      if(s.save())location.reload();
+      else{this.saving=loc('Save failed','保存失败','保存失敗');this.drawPanel();}
+    });
+    if(location.protocol==='ascent:')k.button(34,224,loc('[ Save & quit ]','[ 保存并退出 ]','[ 保存して終了 ]'),()=>{
+      if(s.save())window.close();
+      else{this.saving=loc('Save failed','保存失败','保存失敗');this.drawPanel();}
+    });
+    journal(k,st);
   }
 
   private drawPanel(): void {
@@ -462,7 +716,9 @@ export class UIScene extends Phaser.Scene {
       frame.fillRect(x, y, x === 20 ? 10 : -10, 1).fillRect(x, y, 1, y === 20 ? 10 : -10);
     }
     this.panelLayer.add(frame);
-    if(this.panel==='runes')drawRuneLock(this.panelKit(),this.runeHint,v=>{this.runeHint=v;this.drawPanel();});
+    if(this.panel==='path')drawPaths(this.panelKit(),path=>this.pickPath(path));
+    else if(this.panel==='pause')this.drawPause();
+    else if(this.panel==='runes')drawRuneLock(this.panelKit(),this.runeHint,v=>{this.runeHint=v;this.drawPanel();});
     else if (this.panel === 'system') this.drawSystem();
     else if (this.panel === 'map') this.drawMapPanel();
     else if (this.panel === 'draw') {
@@ -526,6 +782,7 @@ export class UIScene extends Phaser.Scene {
         .on('pointerout',()=>card.setFillStyle(0x14253c))
         .on('pointerdown',()=>this.pickSkill(i));
       this.panelLayer.add(card);
+      if(!touch.active)label(x-56,66,'['+skillKeyLabel(i)+']',ink,20,9);
       const g = this.add.graphics();
       this.panelLayer.add(g);
       g.fillStyle(col,0.13).fillCircle(x,79,19).lineStyle(1,col).strokeCircle(x,79,16);
@@ -651,7 +908,7 @@ export class UIScene extends Phaser.Scene {
 
   private drawSystem(): void {
     const title = this.text(28, 26, t('sys.title'), '#7de5da');
-    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')]];
+    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')],['achievements',loc('Achievements','成就','実績')]];
     let tx = 28 + title.width + 18;
     for (const [id, label] of tabs) {
       const tab = this.button(tx, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id));
@@ -660,6 +917,7 @@ export class UIScene extends Phaser.Scene {
       tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
     }
     if (this.systemTab === 'gear') new GearTab(this.panelKit(), session(), this.gearState).draw();
+    else if (this.systemTab === 'achievements') drawAchievementsTab(this.panelKit(), this.achState);
     else if(this.systemTab==='fusion' || this.systemTab==='souls')awakeningPanel(this.panelKit(),this.systemTab==='fusion');
     else if(this.systemTab==='passive'){
       this.text(34,48,loc('Always active • No hotkey required','自动生效 • 无需快捷键','常時発動 • キー設定不要'),'#8fe3ce');
@@ -714,21 +972,44 @@ export class UIScene extends Phaser.Scene {
       y += 11;
     }
     y += 4;
-    const heading = this.text(28, y, t('sys.sound'), '#7de5da');
-    if (this.audio.muted) this.text(28 + heading.width + 8, y, t('sys.muted'), '#a3b7cb');
-    y += 12;
-    const volumeRow = (label: string, key: 'music' | 'sfx') => {
-      this.text(28, y, label);
-      this.panelLayer.add(this.button(130, y, '[-]', () => this.changeAudio({ ...this.audio, [key]: stepVolume(this.audio[key], -1) })));
-      this.panelLayer.add(this.button(152, y, '[+]', () => this.changeAudio({ ...this.audio, [key]: stepVolume(this.audio[key], 1) })));
-      y += 12;
-    };
-    volumeRow(t('sys.music', { v: Math.round(this.audio.music * 100) }), 'music');
-    volumeRow(t('sys.sfx', { v: Math.round(this.audio.sfx * 100) }), 'sfx');
+    // Sound, display, language and keys live in Settings.
+    this.panelLayer.add(this.button(28, y, t('opt.open'), () => this.openSettings()));
 
     const rx = 200;
     let ry = 56;
-    this.text(rx, 42, t('sys.skills'), '#7de5da');
+    const bosses = this.statusList === 'bosses';
+    const listHead = this.text(rx, 42, bosses ? t('sys.bosses') : t('sys.skills'), '#7de5da');
+    this.panelLayer.add(this.button(rx + listHead.width + 10, 42, `[${bosses ? t('sys.tabSkills') : t('sys.bosses')}]`, () => {
+      this.statusList = bosses ? 'skills' : 'bosses';
+      this.drawPanel();
+    }));
+    if (bosses) this.drawBossList(rx, ry);
+    else this.drawSkillList(rx, ry);
+    this.drawStatusFooter();
+  }
+
+  /** The Bosses list: kills and fastest time for each boss defeated. */
+  private drawBossList(rx: number, ry: number): void {
+    const record = session().core.state.bossRecord;
+    const met = BOSS_IDS.filter(id => record[id]);
+    const best = session().core.state.towerBest ?? 0;
+    if (best > 0) {
+      this.text(rx, ry, t('tower.best', { n: best }), '#ffe394');
+      ry += 12;
+    }
+    if (!met.length) this.text(rx, ry, t('sys.noBosses'), '#a3b7cb');
+    for (const id of met) {
+      const e = record[id]!;
+      this.panelLayer.add(this.icon(rx + 4, ry + 5, materialIcon(trophyId(id)), 0.6));
+      this.text(rx + 12, ry, t('sys.bossRow', { name: bossName(id), kills: e.kills, time: formatFightTime(e.bestMs) }), '#e8f5e0');
+      ry += 11;
+    }
+  }
+
+  private drawSkillList(rx: number, y: number): void {
+    const s = session();
+    const st = s.core.state;
+    let ry = y;
     if (st.skills.length === 0) {
       this.text(rx, ry, t('sys.noSkills'), '#a3b7cb');
       ry += 11;
@@ -756,6 +1037,10 @@ export class UIScene extends Phaser.Scene {
       ry += 11;
     }
     this.text(rx, Math.max(ry + 8, 160), t('sys.loot', { tomes: st.inventory.tomes.length, essence: st.loot.essence, pity: st.loot.pity, limit: BALANCE.pityLimit }), '#a3b7cb');
+  }
+
+  private drawStatusFooter(): void {
+    const s = session();
     this.text(VIEW_W - 28, VIEW_H - 74, t(cloudOn() ? 'sys.cloudOn' : 'sys.cloudOff'), '#a3b7cb', 8).setOrigin(1, 0);
     this.panelLayer.add(this.button(VIEW_W - 28, VIEW_H - 62, t('sys.saveData'), () => this.openSaveData()).setOrigin(1, 0));
     if (this.aiAvailable) {
@@ -815,7 +1100,7 @@ export class UIScene extends Phaser.Scene {
   private drawAnvil(): void {
     const st = session().core.state;
     this.text(28, 28, t('anvil.header', { level: st.player.masteries.smithing.level, essence: st.loot.essence }), '#7de5da');
-    const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['tomes', t('anvil.tabTomes')], ['equipment', t('shop.equipment')], ['shop', t('shop.tomes')], ['upgrade',t('v.upgrade')]];
+    const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['tomes', t('anvil.tabTomes')], ['equipment', t('shop.equipment')], ['shop', t('shop.tomes')], ['upgrade',t('v.upgrade')], ['sets', t('anvil.tabSets')]];
     let tx = 28;
     for (const [id, label] of tabs) {
       const tab = this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => {
@@ -829,6 +1114,7 @@ export class UIScene extends Phaser.Scene {
       tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
     }
     if (this.anvilTab === 'craft') this.drawCraft();
+    else if (this.anvilTab === 'sets') this.drawSets();
     else if (this.anvilTab === 'tomes') this.drawTomes();
     else if (this.anvilTab==='upgrade') drawTown(this.panelKit(),'upgrade',this.smith);
     else drawMarket(this.panelKit(), this.anvilTab, this.market);
@@ -836,8 +1122,10 @@ export class UIScene extends Phaser.Scene {
 
   private drawCraft(): void {
     const s = session();
-    const { recipes, gearBases } = s.core.data;
-    const { player, inventory } = s.core.state;
+    const { gearBases } = s.core.data;
+    // Boss set pieces have their own tab; they come last, so indices here do not move.
+    const recipes = s.core.data.recipes.filter(r => !gearBases.find(b => b.id === r.gearBaseId)?.set);
+    const { player } = s.core.state;
     const smithing = player.masteries.smithing.level;
     const selected = recipes[this.recipeIndex] ?? recipes[0]!;
     const rows = Math.ceil(recipes.length / 2);
@@ -858,7 +1146,47 @@ export class UIScene extends Phaser.Scene {
       const label = this.text(x+19, y+3, name, active ? '#ffdc90' : locked ? '#a3b7cb' : '#ecf6ff');
       if (label.width > 87) label.setScale(87/label.width, 1);
     });
+    this.drawRecipe(selected);
+  }
 
+  /** The boss sets of bosses met so far: a row per set, with its four pieces to pick from. */
+  private drawSets(): void {
+    const s = session();
+    const { gearBases, recipes } = s.core.data;
+    const st = s.core.state;
+    const known = BOSS_SETS.filter(set => st.bossRecord[set.id] || (st.inventory.materials[trophyId(set.id)] ?? 0) > 0);
+    if (!known.length) {
+      this.text(28, 62, t('anvil.noSets'), '#a3b7cb');
+      return;
+    }
+    const all = recipes.filter(r => gearBases.find(b => b.id === r.gearBaseId)?.set);
+    const selected = all.find(r => r.id === this.setRecipe && known.some(k => r.id.startsWith(k.id + '_')))
+      ?? all.find(r => r.id.startsWith(known[0]!.id + '_'))!;
+    known.forEach((set, i) => {
+      const y = 58 + i * 15;
+      const trophy = trophyId(set.id);
+      this.panelLayer.add(this.add.rectangle(28, y, 222, 14, 0x192941).setOrigin(0));
+      this.panelLayer.add(this.icon(36, y + 7, materialIcon(trophy), 0.8));
+      const label = this.text(46, y + 2, `${set.name}  ${st.inventory.materials[trophy] ?? 0}`, '#ecf6ff', 8);
+      if (label.width > 100) label.setScale(100 / label.width, 1);
+      gearBases.filter(b => b.set === set.id).forEach((b, j) => {
+        const x = 160 + j * 22;
+        const on = selected.gearBaseId === b.id;
+        const cell = this.add.rectangle(x, y, 20, 14, on ? 0x385269 : 0x22344c).setOrigin(0)
+          .setStrokeStyle(1, on ? 0xf6c274 : 0x3a4656).setInteractive({ useHandCursor: true });
+        cell.on('pointerdown', () => { this.setRecipe = b.id; sfx('click'); this.drawPanel(); });
+        this.panelLayer.add([cell, this.icon(x + 10, y + 7, gearIcon(b.id), 0.8)]);
+      });
+    });
+    this.drawRecipe(selected);
+  }
+
+  /** The right side of the craft tabs: the chosen recipe, what it needs, and the craft button. */
+  private drawRecipe(selected: RecipeDef): void {
+    const s = session();
+    const { gearBases } = s.core.data;
+    const { player, inventory } = s.core.state;
+    const smithing = player.masteries.smithing.level;
     const base = gearBases.find(b => b.id === selected.gearBaseId);
     const name = base?.name ?? materialName(selected.output!.material) + ' ×' + selected.output!.qty;
     const locked = smithing < selected.masteryRequired;
@@ -875,18 +1203,21 @@ export class UIScene extends Phaser.Scene {
     if (title.width > 108) title.setScale(108/title.width, 1);
     if (base) {
       this.text(340,84,gearTypeWord(base.id)+' / '+t('shop.tier',{n:base.tier}),'#abc9dc');
-      const stat = base.attack ? t('gear.atk',{n:base.attack}) : base.defense ? t('gear.def',{n:base.defense}) : t('slot.tool');
+      const stat = base.attack ? t('gear.atk',{n:base.attack}) : base.defense ? t('gear.def',{n:base.defense}) : t(`slot.${base.slot}`);
       this.text(340,99,stat,'#77e3cd',11);
     }
     this.text(340,119,t('anvil.needLevel',{level:selected.masteryRequired}),locked ? '#ff9b90' : '#bcd3df');
-    const feature = base?.weapon ? t(`shop.${base.weapon}`) : base?.slot === 'armor' ? t('shop.armor')
+    const feature = base?.set ? t('anvil.setNeed') : base?.weapon ? t(`shop.${base.weapon}`) : base?.slot === 'armor' ? t('shop.armor')
       : base?.slot === 'tool' ? t('shop.tool') : t('craft.ammo');
     this.text(354,143,feature,'#e3f0ff').setOrigin(0.5,0);
-    Object.entries(selected.materials).forEach(([id,need],i)=>{
-      const x = 262+i*95;
+    const needs = Object.entries(selected.materials);
+    const step = needs.length > 2 ? 64 : 95;
+    needs.forEach(([id,need],i)=>{
+      const x = 262+i*step;
       const have = inventory.materials[id] ?? 0;
       this.panelLayer.add(this.icon(x+8,167,materialIcon(id)));
-      this.text(x+17,163,materialName(id)+' '+have+'/'+need,have>=need ? '#8ce5c4' : '#ffa69c',8);
+      const label = this.text(x+17,163,materialName(id)+' '+have+'/'+need,have>=need ? '#8ce5c4' : '#ffa69c',8);
+      if (label.width > step-19) label.setScale((step-19)/label.width, 1);
     });
     const craft = this.add.rectangle(354,193,176,20,ready ? 0x24675e : 0x33374e)
       .setStrokeStyle(1,ready ? 0x7ae5c9 : 0x907879).setInteractive({useHandCursor:true});
@@ -904,13 +1235,24 @@ export class UIScene extends Phaser.Scene {
     return img;
   }
 
+  private bookPage=0;
+  private targetPage=0;
   private drawTomes(): void {
     const s = session();
     const st = s.core.state;
     const tomes = st.inventory.tomes;
     this.text(28, 60, t('anvil.yourTomes'), '#7de5da');
     if (tomes.length === 0) this.text(28, 72, t('anvil.noTomes'), '#a3b7cb');
-    tomes.slice(0, 10).forEach((tome, i) => {
+    const pager=(x:number,page:number,total:number,set:(n:number)=>void)=>{
+      if(total<=1)return;
+      this.panelLayer.add(this.button(x,193,'[<]',()=>{set((page+total-1)%total);this.drawPanel();}));
+      this.text(x+36,193,(page+1)+' / '+total,'#ffda87');
+      this.panelLayer.add(this.button(x+104,193,'[>]',()=>{set((page+1)%total);this.drawPanel();}));
+    };
+    const pages=Math.ceil(tomes.length/10);
+    this.bookPage=Math.max(0,Math.min(this.bookPage,pages-1));
+    pager(28,this.bookPage,pages,n=>{this.bookPage=n;this.selectedTome=null;});
+    tomes.slice(this.bookPage*10,this.bookPage*10+10).forEach((tome, i) => {
       const y = 72 + i * 11;
       const sel = tome.id === this.selectedTome;
       this.panelLayer.add(this.button(28, y, `${sel ? '>' : ' '} ${tomeLabel(tome)}`, () => {
@@ -924,7 +1266,7 @@ export class UIScene extends Phaser.Scene {
         this.drawPanel();
       }));
     });
-    if (tomes.length > 10) this.text(28, 72 + 110, t('ui.more', { n: tomes.length - 10 }), '#a3b7cb');
+
 
     const sel = tomes.find((x) => x.id === this.selectedTome);
     const rx = 240;
@@ -933,7 +1275,10 @@ export class UIScene extends Phaser.Scene {
       return;
     }
     this.text(rx, 60, t('anvil.applyTo', { tome: tomeLabel(sel) }), '#7de5da');
-    const gear = st.inventory.gear.slice(0, 8);
+    const targets=Math.ceil(st.inventory.gear.length/8);
+    this.targetPage=Math.max(0,Math.min(this.targetPage,targets-1));
+    pager(rx,this.targetPage,targets,n=>this.targetPage=n);
+    const gear = st.inventory.gear.slice(this.targetPage*8,this.targetPage*8+8);
     if (gear.length === 0) this.text(rx, 72, t('anvil.noGear'), '#a3b7cb');
     gear.forEach((g, i) => {
       const used = g.affixes.length;

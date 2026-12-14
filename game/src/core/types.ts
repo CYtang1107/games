@@ -22,7 +22,9 @@ export const rankIndex = (r: Rank): number => RANKS.indexOf(r);
 export const rarityIndex = (r: Rarity): number => RARITIES.indexOf(r);
 
 export type TomeTier = 1 | 2 | 3;
-export type GearSlot = 'weapon' | 'armor' | 'tool';
+/** Helm and charm hold boss set pieces only. */
+export type GearSlot = 'weapon' | 'armor' | 'tool' | 'helm' | 'charm';
+export const GEAR_SLOTS: readonly GearSlot[] = ['weapon', 'armor', 'tool', 'helm', 'charm'];
 export type SkillAction = 'Strike' | 'Dash' | 'Burst' | 'Aura' | 'Trap'
   // Signature moves, two per weapon kind (see SKILL_WEAPON).
   | 'Dash Strike' | 'Blade Storm' | 'Shadow Step' | 'Fan of Knives' | 'Whirlwind' | 'Cleaver Throw'
@@ -33,6 +35,7 @@ export type SkillModifier = 'Chain' | 'Lingering' | 'Piercing' | 'Quick';
 export interface AffixRoll { affixId: string; tier: TomeTier }
 
 export interface Gear {
+  locked?: boolean;
   plus?: number;
   id: string;
   baseId: string;
@@ -98,12 +101,24 @@ export interface Gate {
   seed: number;
   spawnPointId: string;
   trial: boolean;
+  /** The Ascension Tower: an endless climb (see core/tower.ts). */
+  tower?: boolean;
 }
 
 export const FLOOR_COUNT = 5;
-export interface ActiveGate { slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
+export const PATHS=['haven','storm','wager'] as const;
+export type GatePath=typeof PATHS[number];
+export const RECOVERY:Record<GatePath,number>={haven:.6,storm:.35,wager:0};
+/** `path` is the descent choice for gate floors 2+; tower runs never set it. */
+export interface ActiveGate { path?:GatePath; essence?: number; cleared?: boolean; slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
 export interface GameState {
+  /** Kills and fastest kill time per boss id (see core/bosses.ts). */
+  bossRecord: Record<string, { kills: number; bestMs: number | null }>;
+  /** Unlocked achievements: id to unlock time in epoch ms (see core/achievements.ts). */
+  achievements?: Record<string, number>;
+  /** Highest Ascension Tower floor reached. */
+  towerBest?: number;
   souls?: number[];
   equippedSoul?: number;
   jobs?: { day:number; counts:number[] };
@@ -122,6 +137,7 @@ export interface GameState {
   loot: { pity: number; essence: number; prayed?: boolean; epicMisses?:number; legendMisses?:number };
   world: {
     day: number;
+    started?: boolean;
     gates: Gate[];
     activeGate: ActiveGate | null;
     /** Shrines the player has attuned to and can respawn at, as `region:name` ids. */

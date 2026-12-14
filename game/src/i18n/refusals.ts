@@ -12,6 +12,7 @@ export const REFUSALS: readonly (readonly [RegExp, MsgKey])[] = [
   [/^Not enough health\.$/, 'refuse.lowHp'],
   [/^Chest unavailable\.$/, 'depth.empty'],
   [/^No descent available\.$/, 'depth.stop'],
+  [/^No tower floor to clear\.$/, 'tower.noClear'],
   [/^No stat points to spend\.$/, 'refuse.noPoints'],
   [/^Only two identical tomes \(same affix and tier\) can be combined\.$/, 'refuse.combineSame'],
   [/^Pick two different tomes\.$/, 'refuse.pickTwo'],

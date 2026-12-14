@@ -49,6 +49,15 @@ describe('Session', () => {
     expect(spy.mock.calls[1][0]).toMatchObject({ type: 'Kill', sinceLastKillMs: 1500 });
   });
 
+  it('sends a boss fight time only when there is one', () => {
+    const s = make();
+    const spy = vi.spyOn(s.core, 'handle');
+    s.kill('slime_king', false, false, 41000);
+    s.kill('slime', false, false);
+    expect(spy.mock.calls[0][0]).toMatchObject({ type: 'Kill', fightMs: 41000 });
+    expect(spy.mock.calls[1][0]).not.toHaveProperty('fightMs');
+  });
+
   it('queues notices from events and commands until drained', () => {
     const s = make();
     s.kill('slime', true, false);
@@ -122,6 +131,7 @@ describe('Session days and gates', () => {
     const store = memoryStore();
     const s = new Session(GameCore.newGame(3), store);
     s.setGateSpawns(spawns);
+    expect(s.core.state.world.day).toBe(1);
     expect(s.core.state.world.gates.length).toBeGreaterThan(0);
     expect(s.drain().some((n) => n.type === 'gateOpened')).toBe(true);
     expect(store.getItem(SAVE_KEYS.latest)).not.toBeNull();
@@ -254,5 +264,45 @@ describe('Session cooldowns and clock', () => {
     s.setGateSpawns(['a', 'b', 'c']);
     s.save();
     expect(store.getItem(DAY_CLOCK_KEY)).not.toBeNull();
+  });
+});
+
+describe('Session achievements', () => {
+  it('collects new unlocks as frames pass and hands them to the UI once', () => {
+    const s = new Session(GameCore.newGame(3), memoryStore());
+    s.kill('slime', false, false);
+    expect(s.takeUnlocks()).toEqual([]);
+    s.update(300);
+    expect(s.takeUnlocks()).toEqual(['first_blood']);
+    s.update(300);
+    expect(s.takeUnlocks()).toEqual([]);
+  });
+
+  it('a boss kill passes on whether the player was hit', () => {
+    const core = GameCore.newGame(4);
+    const handle = vi.spyOn(core, 'handle');
+    new Session(core, memoryStore()).kill('slime_king', false, false, 5000, true);
+    expect(handle).toHaveBeenCalledWith(expect.objectContaining({ fightMs: 5000, hitless: true }));
+  });
+});
+
+describe('Session retroactive achievements', () => {
+  it('an older save earns what it proves quietly, with one summary line', () => {
+    const store = memoryStore();
+    const state = GameCore.newGame(7).snapshot();
+    state.achievements = {};
+    state.tally = { kills: 150, fish: 2 };
+    writeSave(store, state);
+    const boot = Session.boot(store, 1);
+    if (boot.kind !== 'ready') throw new Error('expected ready');
+    const lines = boot.session.drain().filter((n) => n.type === 'warning').map((n) => (n as { message: string }).message);
+    expect(lines).toEqual(['3 achievements recognised']);
+    boot.session.update(300);
+    expect(boot.session.takeUnlocks()).toEqual([]);
+  });
+
+  it('a new game says nothing', () => {
+    const s = Session.fresh(memoryStore(), 5);
+    expect(s.drain()).toEqual([]);
   });
 });

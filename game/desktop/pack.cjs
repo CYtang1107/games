@@ -1,0 +1,16 @@
+const fs=require('node:fs');
+const path=require('node:path');
+if(process.platform!=='win32'||process.arch!=='x64')throw Error('Run on Windows x64.');
+const electron=require('electron');
+const target=fs.mkdtempSync(path.resolve('Ascent-win64-'));
+const app=path.join(target,'resources','app');
+fs.cpSync(path.dirname(electron),target,{recursive:true,filter:p=>path.basename(p)!=='default_app.asar'});
+fs.renameSync(path.join(target,'electron.exe'),path.join(target,'Ascent.exe'));
+require('./brand.cjs')(path.join(target,'Ascent.exe'));
+fs.mkdirSync(app,{recursive:true});
+fs.copyFileSync('desktop/main.cjs',path.join(app,'main.cjs'));
+fs.writeFileSync(path.join(app,'package.json'),JSON.stringify({name:'ascent',productName:'Ascent',main:'main.cjs',version:require('../package.json').version}));
+fs.cpSync('dist',path.join(app,'dist'),{recursive:true});
+fs.copyFileSync('../LICENSE',path.join(target,'LICENSE-Ascent.txt'));
+fs.copyFileSync('node_modules/phaser/LICENSE.md',path.join(target,'LICENSE-Phaser.txt'));
+console.log(target);

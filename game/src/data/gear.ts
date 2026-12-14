@@ -12,6 +12,10 @@ export interface GearBase {
   defense: number;
   /** For weapons: how it attacks. */
   weapon?: WeaponKind;
+  /** Boss set pieces: the boss id of their set (data/bossSets.ts). Never dropped or sold. */
+  set?: string;
+  /** Use another base's body art when worn (set chests). */
+  look?: string;
 }
 
 export const GEAR_BASES: GearBase[] = [

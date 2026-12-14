@@ -45,7 +45,7 @@ export function rollGear(
   rng: Rng,
   legendaryBonus = 0,
 ): Gear {
-  const base = rng.pick(bases.filter((b) => b.tier <= maxTier && b.slot !== 'tool'));
+  const base = rng.pick(bases.filter((b) => b.tier <= maxTier && b.slot !== 'tool' && !b.set));
   const rarity = rollRarity(rng, luck, legendaryBonus);
   return makeGear(id, base, rarity, rollGearAffixes(base, rarity, affixes, rng));
 }

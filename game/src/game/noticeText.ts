@@ -1,6 +1,7 @@
 import type { Notice } from '../core/notices';
 import { BALANCE } from '../data/balance';
 import { DATA, materialName } from '../data';
+import { BOSS_SETS, type SetEffect } from '../data/bossSets';
 import { hasKey, t, type MsgKey } from '../i18n';
 import { translateRefusal } from '../i18n/refusals';
 
@@ -34,7 +35,29 @@ export function materialSource(id: string): string {
   if (DATA.ores.some((o) => o.id === id)) return t('mat.fromMining');
   if (DATA.fish.some((f) => f.id === id)) return t('mat.fromFishing');
   if (DATA.supplies.some((x) => x.id === id)) return t('mat.fromAnvil');
+  if (DATA.trophies.some((x) => x.id === id)) return t('mat.fromBoss');
   return '';
+}
+
+/** A set bonus in the current language: "heals 8% of damage". */
+function setEffectText(e: SetEffect): string {
+  if (e.effect === 'bossDamage') return '';
+  if (e.effect === 'guardReduction') return t('set.guard', { v: Math.round(e.amount * 100) });
+  const v = PERCENT_EFFECTS.has(e.effect) ? Math.round(e.amount * 100) : e.amount;
+  return t(`fx.${e.effect}` as MsgKey, { v });
+}
+
+/** Tooltip lines for a boss set piece: the set and pieces worn, then each bonus, lit when it applies. */
+export function setLines(baseId: string, worn: Record<string, number>): { text: string; on: boolean }[] {
+  const base = DATA.gearBases.find((b) => b.id === baseId);
+  const set = base?.set ? BOSS_SETS.find((s) => s.id === base.set) : undefined;
+  if (!set) return [];
+  const n = worn[set.id] ?? 0;
+  return [
+    { text: t('set.title', { name: set.name, n }), on: n > 0 },
+    { text: t('set.two'), on: n >= 2 },
+    { text: t('set.four', { bonus: setEffectText(set.four) }), on: n >= 4 },
+  ];
 }
 
 /** A weapon kind ("sword") or gear slot ("armor") in the current language. */

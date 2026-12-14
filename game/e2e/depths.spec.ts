@@ -25,6 +25,8 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     await page.waitForTimeout(170);
   };
   const active=()=>page.evaluate(async url=>(await import(url)).session().core.state.world.activeGate,url);
+  // Gear dropped by boss adds (10% a kill), counted so the vault checks stay exact.
+  let extra=0;
   for(let i=1;i<=5;i++){
     await page.waitForFunction(i=>{
       const d=(globalThis as any).ascentGame?.scene.getScene('dungeon');
@@ -64,12 +66,15 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
         return d.finalPhase && d.zones.length===7;
       });
     }
-    await page.evaluate(async url=>{
+    extra+=await page.evaluate(async url=>{
       const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
-      const stats=(await import(url)).session().core.derivedStats();
+      const s=(await import(url)).session();
+      const stats=s.core.derivedStats();
       d.hitMonster(d.boss,99999,{},stats);
+      const before=s.core.state.world.activeGate.loot.gear.length;
       // The B1 rank boss (Slime King) splits at half HP; the arena opens once its slimelings are gone too.
       for(const m of [...d.adds])if(m.active)d.hitMonster(m,99999,{},stats);
+      return s.core.state.world.activeGate.loot.gear.length-before;
     },url);
     expect(await page.evaluate(()=>{
       const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
@@ -90,7 +95,7 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     await interact('vault');
     const a=await active();
     expect(a.opened).toEqual(['cache','vault']);
-    expect(a.loot.gear.filter((g:any)=>!g.locked)).toHaveLength(i*2);
+    expect(a.loot.gear.filter((g:any)=>!g.locked)).toHaveLength(i*2+extra);
     expect(a.loot.gear.filter((g:any)=>g.locked && g.rarity==='legendary')).toHaveLength(i);
     if(i===2){
       await page.reload();
@@ -115,6 +120,6 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     }
   }
   expect(await active()).toBeNull();
-  expect(await page.evaluate(async url=>(await import(url)).session().core.state.inventory.gear.length,url)).toBe(15);
+  expect(await page.evaluate(async url=>(await import(url)).session().core.state.inventory.gear.length,url)).toBe(15+extra);
   expect(errors).toEqual([]);
 });

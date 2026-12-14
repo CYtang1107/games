@@ -10,6 +10,10 @@ export type ActionEvent =
       fightMs?: number;
       /** Boss kills: the player took no damage since the first blow on the boss. */
       hitless?: boolean;
+      /** The monster was an elite (never a boss): more XP and gear, and it can be bound. */
+      elite?: boolean;
+      /** The id of the shade that landed the kill; it gets a share of the XP. */
+      shadeId?: string;
     }
   | { type: 'Dodge'; perfect: boolean }
   | { type: 'Block'; parry: boolean }

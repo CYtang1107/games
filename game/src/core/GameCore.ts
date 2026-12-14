@@ -20,6 +20,9 @@ import { equipmentPrice, PRAYER_COST, applyTomeToGear, canBuyTome, combineTomePa
 import { makeGear, rollGear, rollGearAffixes } from './items/gear';
 import { towerDepth, towerEssence, towerVaultMinimum } from './tower';
 import { callingBonus, callingCost, callingTier, RANGED_KINDS, recommendCalling, type CallingBonus } from './classes';
+import {
+  ELITE, bindChance, gainShadeXp, releaseShade, rosterFull, setShadeActive, shadeKillXp, shadeSlots,
+} from './companions';
 import { checkRecipe, consumeMaterials } from './items/smithing';
 import { rollCatch } from './loot/catch';
 import { drawWeights, rollFromWeights, rollRarity } from './loot/rarity';
@@ -38,7 +41,7 @@ import { assertValidData } from './validate';
 import {
   CALLINGS, type Calling, PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
   PATHS, type GatePath, STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
-  type ActiveGate, type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
+  type ActiveGate, type Companion, type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
 
 const copyGear = (g: Gear): Gear => ({ ...g, affixes: g.affixes.map((a) => ({ ...a })) });
@@ -73,6 +76,8 @@ export class GameCore {
   /** Achievement moments noticed since the last check (never saved). */
   private facts = new Set<string>();
   private unlocked: string[] = [];
+  /** Monster ids of elites killed in this gate and not yet bound (never saved: the body fades in seconds). */
+  private elites: string[] = [];
   /** How many achievements a loaded save already proved; they unlocked quietly. */
   readonly recognised: number;
 
@@ -261,6 +266,61 @@ export class GameCore {
     this.s.loot.essence -= cost;
     p.calling = calling;
     return ok(undefined);
+  }
+
+  // ---- shades (see core/companions.ts) ----
+
+  /** The chance to bind a fallen elite: PER and the Luck crit bonus help. */
+  bindChance(): number {
+    const per = this.s.player.stats.per + this.gearBonuses().allStats;
+    return bindChance(per, this.luk() * BALANCE.critPerLuk);
+  }
+
+  rosterFull(): boolean {
+    return rosterFull(this.s);
+  }
+
+  shadeSlots(): number {
+    return shadeSlots(this.s.player.rank);
+  }
+
+  /** The shades that fight beside the player, in slot order. */
+  activeShades(): Companion[] {
+    const list = this.s.companions ?? [];
+    return (this.s.activeShades ?? []).map((id) => list.find((c) => c.id === id)).filter((c): c is Companion => !!c);
+  }
+
+  /**
+   * Try to bind a fallen elite: one roll per elite with the game's Rng. `force` decides the roll
+   * (the e2e test). The value is the new shade, or null when it slipped away.
+   */
+  bindShade(monsterId: string, force?: boolean): Result<Companion | null> {
+    const at = this.elites.indexOf(monsterId);
+    if (at === -1) return fail('No fallen elite to bind.');
+    if (rosterFull(this.s)) return fail('The shade roster is full.');
+    this.elites.splice(at, 1);
+    const roll = this.rng.chance(this.bindChance());
+    this.sync();
+    const name = this.monsterName(monsterId);
+    if (!(force ?? roll)) return ok(null, [{ type: 'shadeLost', name }]);
+    const c: Companion = { id: newId(this.s, 'c'), monsterId, level: 1, xp: 0 };
+    (this.s.companions ??= []).push(c);
+    this.s.activeShades ??= [];
+    this.checkAchievements();
+    return ok({ ...c }, [{ type: 'shadeBound', companion: { ...c }, name }]);
+  }
+
+  setShadeActive(id: string, on: boolean): Result {
+    const refused = setShadeActive(this.s, id, on);
+    return refused ? fail(refused) : ok(undefined);
+  }
+
+  releaseShade(id: string): Result {
+    return releaseShade(this.s, id) ? ok(undefined) : fail('Unknown shade.');
+  }
+
+  private monsterName(id: string): string {
+    return this.data.monsters.find((m) => m.id === id)?.name ?? id;
   }
 
   allocateStat(stat: StatId): Result {
@@ -860,8 +920,18 @@ export class GameCore {
 
   private onKill(e: Extract<ActionEvent, { type: 'Kill' }>): Notice[] {
     const m = this.data.monsters.find((x) => x.id === e.monsterId)!;
-    const notices = grantXp(this.s.player, 'combat', m.xp);
+    const elite = e.elite === true && !m.boss;
+    const xp = elite ? m.xp * ELITE.xp : m.xp;
+    const notices = grantXp(this.s.player, 'combat', xp);
     const active = this.s.world.activeGate;
+    if (elite && active) {
+      this.elites.push(m.id);
+      if (this.elites.length > 8) this.elites.shift();
+    }
+    const shade = e.shadeId ? this.s.companions?.find((c) => c.id === e.shadeId) : undefined;
+    if (shade && gainShadeXp(shade, shadeKillXp(xp)) > 0) {
+      notices.push({ type: 'shadeLevelUp', companion: { ...shade }, name: this.monsterName(shade.monsterId) });
+    }
     let bossId: string | null = null;
     let first = false;
     let trophyRng: Rng | null = null;
@@ -892,7 +962,7 @@ export class GameCore {
       }
     }
     const luck = this.luck('combat');
-    if (m.boss || this.rng.chance(BALANCE.gearDropChance)) {
+    if (m.boss || this.rng.chance(BALANCE.gearDropChance * (elite ? ELITE.gearDrop : 1))) {
       let gear = rollGear(newId(this.s, 'g'), this.data.gearBases, rankIndex(m.rank) + 1, luck, this.data.affixes, this.rng, this.legendaryBonus());
       if (first && rarityIndex(gear.rarity) < rarityIndex('rare')) {
         // A first kill always pays out: at least Rare, on the same base.
@@ -944,6 +1014,7 @@ export class GameCore {
   private closeGate(keepLoot: boolean): Notice[] {
     const active = this.s.world.activeGate!;
     this.s.world.activeGate = null;
+    this.elites = [];
     this.s.world.gates = this.s.world.gates.filter((g) => g.id !== active.gateId);
     if (!keepLoot) return [{ type: 'gateLootLost' }];
     if (active.essence) this.s.loot.essence += active.essence;

@@ -159,10 +159,10 @@ describe('choosing a path in the game', () => {
 
 describe('save version 9', () => {
   it('migrates a v8 save with no path, and rejects a bad or too-early path', () => {
-    expect(SAVE_VERSION).toBe(9);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(9);
     const old = { ...newGameState(5), version: 8 } as any;
     const m = migrate(old);
-    expect(m.version).toBe(9);
+    expect(m.version).toBe(SAVE_VERSION);
     expect(m.player.calling).toBeUndefined();
     const bad = newGameState(5) as any;
     bad.player.rank = 'C';

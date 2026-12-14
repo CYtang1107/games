@@ -97,6 +97,9 @@ export function noticeText(n: Notice): string | null {
     case 'materialGained': return t('n.material', { qty: n.qty, name: materialName(n.materialId) });
     case 'gateOpened': return t(n.gate.trial ? 'n.trialGate' : 'n.gate', { rank: n.gate.rank });
     case 'gateLootLost': return t('n.lootLost');
+    case 'shadeBound': return t('n.shadeBound', { name: n.name });
+    case 'shadeLost': return t('n.shadeLost');
+    case 'shadeLevelUp': return t('n.shadeLevel', { name: n.name, level: n.companion.level });
     case 'warning': return translateRefusal(n.message);
   }
 }

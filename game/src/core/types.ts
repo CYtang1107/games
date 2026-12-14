@@ -117,6 +117,9 @@ export const RECOVERY:Record<GatePath,number>={haven:.6,storm:.35,wager:0};
 /** `path` is the descent choice for gate floors 2+; tower runs never set it. */
 export interface ActiveGate { path?:GatePath; essence?: number; cleared?: boolean; slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
+/** A bound shade: an elite monster that fights for the player. Level 1-10. */
+export interface Companion { id: string; monsterId: string; level: number; xp: number }
+
 export interface GameState {
   /** Kills and fastest kill time per boss id (see core/bosses.ts). */
   bossRecord: Record<string, { kills: number; bestMs: number | null }>;
@@ -126,6 +129,10 @@ export interface GameState {
   towerBest?: number;
   souls?: number[];
   equippedSoul?: number;
+  /** Bound shades (see core/companions.ts). */
+  companions?: Companion[];
+  /** Ids of the shades that fight beside the player. */
+  activeShades?: string[];
   jobs?: { day:number; counts:number[] };
   /** Play counts for the AI skill summary, keyed by tallyKey(). Counts only, nothing personal. */
   tally?: Record<string, number>;

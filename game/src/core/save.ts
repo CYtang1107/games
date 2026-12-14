@@ -6,6 +6,7 @@ import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
 import { CALLING_RANK } from './classes';
+import { MAX_SHADE_LEVEL, ROSTER_CAP, trimActiveShades } from './companions';
 import { CALLINGS, GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
@@ -57,6 +58,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   // Version 9 added the class path (player.calling). Older saves have none: a rank C or higher
   // hero is offered the choice on load.
   8: (s) => s,
+  // Version 10 added bound shades (see core/companions.ts): an empty roster.
+  9: (s) => ({ ...s, companions: [], activeShades: [] }),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -184,6 +187,32 @@ function checkShapes(errors: string[], warnings: string[], s: GameState, data: G
   }
 }
 
+/** The shade roster: ids, known non-boss monsters, levels 1-10, the cap, and active ids that exist. */
+function checkShades(errors: string[], s: GameState, data: GameData): void {
+  const list: unknown = s.companions;
+  const active: unknown = s.activeShades;
+  if (list === undefined && active === undefined) return;
+  if (!Array.isArray(list) || !Array.isArray(active)) {
+    errors.push('Invalid shades.');
+    return;
+  }
+  const normal = new Set(data.monsters.filter((m) => !m.boss).map((m) => m.id));
+  const ids = new Set<string>();
+  for (const c of list as unknown[]) {
+    const e = c as Record<string, unknown>;
+    if (!isObj(c) || !isStr(e.id) || ids.has(e.id) || !isStr(e.monsterId) || !normal.has(e.monsterId)
+      || !Number.isInteger(e.level) || (e.level as number) < 1 || (e.level as number) > MAX_SHADE_LEVEL || !isCount(e.xp)) {
+      errors.push('Invalid shade.');
+      return;
+    }
+    ids.add(e.id);
+  }
+  if (list.length > ROSTER_CAP) errors.push(`More than ${ROSTER_CAP} shades.`);
+  if ((active as unknown[]).some((id) => !isStr(id) || !ids.has(id)) || new Set(active).size !== active.length) {
+    errors.push('Invalid active shades.');
+  }
+}
+
 function checkNumbers(errors: string[], label: string, obj: unknown, keys: readonly string[]): void {
   if (!isObj(obj)) {
     errors.push(`${label} is missing.`);
@@ -263,6 +292,7 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     const calling: unknown = s.player.calling;
     if (calling !== undefined && (!(CALLINGS as readonly unknown[]).includes(calling)
       || RANKS.indexOf(s.player.rank) < RANKS.indexOf(CALLING_RANK))) errors.push('Invalid class path.');
+    checkShades(errors, s, data);
     if (!(RANKS as readonly string[]).includes(s.player.rank)) errors.push('player.rank is not a known rank.');
     else if (RANKS.indexOf(s.player.rank) > RANKS.indexOf(BALANCE.maxRank)) errors.push('player.rank is above the highest rank in this version.');
     if (s.hotkeys.length !== BALANCE.hotkeySlots) errors.push(`hotkeys must have ${BALANCE.hotkeySlots} slots.`);
@@ -351,8 +381,12 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
       return null;
     });
 
+    // Too many active shades for the rank: keep the first ones rather than refuse the save.
+    const trimmed = trimActiveShades(s);
+    if (trimmed > 0) warnings.push(`Rested ${trimmed} shade(s): not enough active slots.`);
+
     // Never hand out an id that already exists. Loot held in the active gate counts too.
-    const all = [...s.inventory.gear, ...s.inventory.tomes, ...s.world.gates, ...s.skills].map((x) => x.id);
+    const all = [...s.inventory.gear, ...s.inventory.tomes, ...s.world.gates, ...s.skills, ...(s.companions ?? [])].map((x) => x.id);
     if (lootOk) all.push(...s.world.activeGate!.loot.gear.map((g) => g.id), ...s.world.activeGate!.loot.tomes.map((t) => t.id));
     for (const id of all) {
       const m = /(\d+)$/.exec(id);

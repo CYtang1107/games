@@ -480,7 +480,8 @@ export class WorldScene extends ArenaScene {
     for (const exit of this.region.exits) {
       const mid = exit.tiles[Math.floor(exit.tiles.length / 2)]!;
       const toEast = exit.to !== 'home';
-      const sx = (mid.x + (toEast ? -1.5 : 2.5)) * TILE, sy = (mid.y - 1.5) * TILE;
+      // Below the road, not above it: up there the label sat under the minimap and clock at the map's edge.
+      const sx = (mid.x + (toEast ? -1.5 : 2.5)) * TILE, sy = (mid.y + 2.5) * TILE;
       const g = this.add.graphics().setPosition(sx, sy).setDepth(3);
       g.fillStyle(0x3a2420).fillRect(-1, -6, 3, 16);
       g.fillStyle(0x9a6a44).fillRect(-9, -10, 18, 7);

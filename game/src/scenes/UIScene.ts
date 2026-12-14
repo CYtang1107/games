@@ -165,6 +165,7 @@ export class UIScene extends Phaser.Scene {
   private bigMarks!: Phaser.GameObjects.Graphics;
   private mapVersion = -1;
   private mapPlay: PlayScene | null = null;
+  private mapGrid: unknown = null;
   private bigMap: { x: number; y: number; scale: number } | null = null;
   private readonly padEdges = new PadEdges();
   private readonly navRepeat = new NavRepeat();
@@ -447,7 +448,9 @@ export class UIScene extends Phaser.Scene {
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x59dfca);
     // A tower run counts floors without end (F12); a gate shows its depth (B2/5).
     const inTower = s.core.towerRun() !== null;
-    const where = st.world.activeGate ? floorLabel(st.world.activeGate.floor ?? 1, inTower) : t('hud.day', { day: st.world.day });
+    const where = st.world.activeGate ? floorLabel(st.world.activeGate.floor ?? 1, inTower)
+      : st.world.region !== 'home' ? t('hud.dayIn', { region: t(`region.${st.world.region}`), day: st.world.day })
+      : t('hud.day', { day: st.world.day });
     const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : lastInput() === 'pad' ? 'Start' : keyLabel(bindings().system[0]) }) : '';
     this.status.setText(t('hud.status', { level: p.level, rank: p.rank, hp: Math.ceil(hud.hp), maxHp: hud.maxHp, where, points }));
     // The panel's header row sits over this line, so it hides while a panel is open.
@@ -551,8 +554,10 @@ export class UIScene extends Phaser.Scene {
 
   private updateMap(play: PlayScene, time: number, hideGuide:boolean): void {
     const view = play.mapView();
-    if (play !== this.mapPlay || view.version !== this.mapVersion) {
+    // A region change restarts the same scene with a new grid, so the grid is compared too.
+    if (play !== this.mapPlay || view.version !== this.mapVersion || view.grid !== this.mapGrid) {
       this.mapPlay = play;
+      this.mapGrid = view.grid;
       this.mapVersion = view.version;
       const key = paintMap(this, view);
       const sc = Math.min(MM_W / view.grid.width, MM_H / view.grid.height);
@@ -566,7 +571,7 @@ export class UIScene extends Phaser.Scene {
     this.guideArrow.setVisible(false);
     if(guide){
       const id=goal(session().core.state);
-      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):null;
+      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):id==='east'?bearing(view,'road'):null;
       const path=session().core.state.world.activeGate?.path;
       this.guide.setText((path?pathName(path)+' • ':'')+objective(id)+(target?'   '+target.tiles:'')+'    [Esc]');
       if(target)this.guideArrow.setVisible(true).setRotation(target.angle);

@@ -3,7 +3,8 @@ import { VIEW_H,VIEW_W } from '../game/tuning';
 import { reducedMotion } from './fx';
 
 // A single screen-space layer. Scene time owns the timer and all particles are procedural.
-export function outdoors(scene:Phaser.Scene,clock:()=>number){
+// The Highlands (ash) skip the seasons: a warm haze, slow falling ash and a few rising embers.
+export function outdoors(scene:Phaser.Scene,clock:()=>number,ash=false){
   const layer=scene.add.graphics().setScrollFactor(0).setDepth(21);
 
   scene.time.addEvent({delay:50,loop:true,callback:()=>{
@@ -14,6 +15,20 @@ export function outdoors(scene:Phaser.Scene,clock:()=>number){
     const rain=season===2 || season===3;
     const storm=season===3;
     layer.clear();
+    if(ash){
+      layer.fillStyle(0x5a2a14,0.10).fillRect(0,0,VIEW_W,VIEW_H);
+      if(calm)return;
+      for(let i=0;i<46;i++){
+        const x=(i*131+t*(6+i%5)+9*Math.sin(t*0.7+i))%(VIEW_W+6)-3;
+        const y=(i*61+t*(11+i%4*4))%(VIEW_H+6)-3;
+        layer.fillStyle(i%3?0xb8b0a8:0x8a8480,0.55).fillRect(x,y,i%4?1:2,1);
+      }
+      for(let i=0;i<8;i++){
+        const x=(i*211+t*5)%VIEW_W,y=VIEW_H-((i*97+t*(14+i*3))%(VIEW_H+10));
+        layer.fillStyle(0xff8a3a,0.45+0.35*Math.sin(t*3+i)).fillRect(x,y,1,1);
+      }
+      return;
+    }
     if(rain){
       layer.fillStyle(0x122f57,storm?0.18:0.10).fillRect(0,0,VIEW_W,VIEW_H);
       if(calm)return;

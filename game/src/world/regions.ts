@@ -51,8 +51,8 @@ const REGIONS: Record<RegionId, Region> = {
   ash: {
     id: 'ash', rows: ASH_MAP, shrines: ASH_SHRINES, monsters: ['cave_bat', 'ember_crab'],
     exits: [{ tiles: column(0, [15, 16, 17]), to: 'home', arrive: { x: 45, y: 16 } }],
-    signs: { board: { x: 5, y: 26 }, merchant: { x: 10, y: 26 } },
-    tint: { grass: 0xa8a396, tree: 0x8c8478, water: 0xff7a2a, bridge: 0xb09a88, rock: 0x9a8f8f, cave: 0xc0aa98, ore: 0xd8c8b8 },
+    signs: { board: { x: 5, y: 27 }, merchant: { x: 10, y: 27 } },
+    tint: { grass: 0xc0a48c, tree: 0x80746a, water: 0xff7a2a, bridge: 0xb09a88, rock: 0x9a8f8f, cave: 0xc0aa98, ore: 0xd8c8b8 },
     mapColors: { grass: 0x5d5c52, tree: 0x2e2b28, water: 0xe0602a, rock: 0x2a2526, cave: 0x77665e },
     minGateRank: HIGHLANDS_RANK, priceFactor: 0.9, fishing: false,
   },

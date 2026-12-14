@@ -4,7 +4,7 @@ import { FOG_COLOR, MAP_COLORS } from '../world/mapView';
 
 export const MARKER_COLORS: Readonly<Record<MapMarker['kind'], number>> = {
   gate: 0xc080ff, trial: 0xffe08a, anvil: 0xff9a40, draw: 0xff7adc, ore: 0xe0a050, spent: 0x707070,
-  chest: 0xffbf49, deeper: 0xce8dff, portal: 0x7fd0ff, clear: 0xfff0a0, boss: 0xff4040, shrine: 0x7fe8ff, shrine_off: 0x56607a,
+  chest: 0xffbf49, deeper: 0xce8dff, portal: 0x7fd0ff, clear: 0xfff0a0, boss: 0xff4040, shrine: 0x7fe8ff, shrine_off: 0x56607a, road: 0xffb070,
 };
 
 /**
@@ -21,7 +21,8 @@ export function paintMap(scene: Phaser.Scene, view: MapView): string {
   const img = ctx.createImageData(grid.width, grid.height);
   for (let y = 0; y < grid.height; y++) {
     for (let x = 0; x < grid.width; x++) {
-      const c = view.known(x, y) ? MAP_COLORS[grid.tiles[y]![x]!] : FOG_COLOR;
+      const kind = grid.tiles[y]![x]!;
+      const c = view.known(x, y) ? view.colors?.[kind] ?? MAP_COLORS[kind] : FOG_COLOR;
       const i = (y * grid.width + x) * 4;
       img.data[i] = (c >> 16) & 255;
       img.data[i + 1] = (c >> 8) & 255;

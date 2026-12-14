@@ -330,7 +330,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     const fade = cam.fadeEffect;
     // Already dark after falling here; after falling in a gate, this scene still has to fade.
     if (!(fade.direction && (fade.isRunning || fade.isComplete))) cam.fadeOut(300, 4, 3, 8);
-    const choices = respawnChoices(session().core.state.world.shrines, this.shrines(), this.playerTile());
+    const choices = this.deathChoices();
     const info: DeathInfo = { cause, lootLost, choices: choices.map(({ id, name }) => ({ id, name })) };
     this.game.events.emit('playerDied', info);
   }
@@ -403,6 +403,11 @@ export abstract class ArenaScene extends Phaser.Scene {
 
   protected mapTitle(): string {
     return tr('map.titleDefault');
+  }
+
+  /** The shrines the death screen offers, nearest first. */
+  protected deathChoices(): Shrine[] {
+    return respawnChoices(session().core.state.world.shrines, this.shrines(), this.playerTile());
   }
 
   /** The respawn shrines in this place. None inside gates. */

@@ -3,7 +3,7 @@ import { BALANCE } from '../../data/balance';
 import type { GearBase } from '../../data/gear';
 import { rollRarity } from '../loot/rarity';
 import type { Rng } from '../rng';
-import { rarityIndex, type AffixRoll, type Gear, type Rarity } from '../types';
+import { rarityIndex, type AffixRoll, type Gear, type GearSlot, type Rarity } from '../types';
 
 export function affixSlots(rarity: Rarity): number {
   return BALANCE.affixSlots[rarity];
@@ -48,4 +48,19 @@ export function rollGear(
   const base = rng.pick(bases.filter((b) => b.tier <= maxTier && b.slot !== 'tool' && !b.set));
   const rarity = rollRarity(rng, luck, legendaryBonus);
   return makeGear(id, base, rarity, rollGearAffixes(base, rarity, affixes, rng));
+}
+
+/** The bag's filters, in the order the button cycles them. Helms and charms are the accessories. */
+export const BAG_FILTERS: readonly { id: 'all' | 'weapon' | 'armor' | 'tool' | 'accessory'; slots: readonly GearSlot[] | null }[] = [
+  { id: 'all', slots: null },
+  { id: 'weapon', slots: ['weapon'] },
+  { id: 'armor', slots: ['armor'] },
+  { id: 'tool', slots: ['tool'] },
+  { id: 'accessory', slots: ['helm', 'charm'] },
+];
+
+/** The gear the bag shows under filter `i` (an unknown index shows everything). */
+export function filterBag<T extends Pick<Gear, 'slot'>>(gear: readonly T[], i: number): T[] {
+  const slots = BAG_FILTERS[i]?.slots;
+  return slots ? gear.filter((g) => slots.includes(g.slot)) : [...gear];
 }

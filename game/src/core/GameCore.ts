@@ -18,7 +18,7 @@ import { generateDungeon, type Dungeon } from './gates/dungeon';
 import { rollDailyGates } from './gates/spawner';
 import { equipmentPrice, PRAYER_COST, applyTomeToGear, canBuyTome, combineTomePair, salvageValue } from './items/anvil';
 import { makeGear, rollGear, rollGearAffixes } from './items/gear';
-import { towerDepth, towerEssence } from './tower';
+import { towerDepth, towerEssence, towerVaultMinimum } from './tower';
 import { checkRecipe, consumeMaterials } from './items/smithing';
 import { rollCatch } from './loot/catch';
 import { drawWeights, rollFromWeights, rollRarity } from './loot/rarity';
@@ -657,7 +657,7 @@ export class GameCore {
     if (kind === 'vault') {
       const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool' && !b.set));
       const rolled = rollRarity(this.rng, luck, this.legendaryBonus());
-      const minimum = active.path==='wager' ? (floor===FLOOR_COUNT?'legendary':'epic')
+      const minimum = this.towerRun() ? towerVaultMinimum(floor) : active.path==='wager' ? (floor===FLOOR_COUNT?'legendary':'epic')
         : floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
       const rarity = rarityIndex(rolled) < rarityIndex(minimum) ? minimum : rolled;
       notices.push(this.gainGear(makeGear(newId(this.s,'g'),base,rarity,rollGearAffixes(base,rarity,this.data.affixes,this.rng))));

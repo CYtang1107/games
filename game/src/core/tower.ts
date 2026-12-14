@@ -1,4 +1,5 @@
 import { Rng } from './rng';
+import { FLOOR_COUNT, type Rarity } from './types';
 
 /** The Ascension Tower: an endless climb. Pure rules; the scenes apply them. */
 export const TOWER_MODS = ['swift', 'haste', 'brittle', 'fog', 'leech', 'elite', 'drought'] as const;
@@ -60,3 +61,10 @@ export function modEffects(mods: readonly TowerMod[]): ModEffects {
   }
   return e;
 }
+
+/** The HUD's floor: `F12` in the tower, `B2/5` in a gate. */
+export const floorLabel = (floor: number, tower: boolean): string => (tower ? `F${floor}` : `B${floor}/${FLOOR_COUNT}`);
+
+/** The tower vault's lowest rarity: Uncommon from floor 5, Rare from 10, Epic from 25. */
+export const towerVaultMinimum = (floor: number): Rarity =>
+  floor >= 25 ? 'epic' : floor >= 10 ? 'rare' : floor >= 5 ? 'uncommon' : 'common';

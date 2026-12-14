@@ -9,7 +9,7 @@ import { awakeningPanel,loc } from './awakeningPanel';
 import { GEMS } from './stone';
 import { castPlan } from '../game/skillCast';
 import { drawTown, type SmithState } from './town';
-import { FLOOR_COUNT } from '../core/types';
+import { floorLabel, towerDepth } from '../core/tower';
 import { REVEAL_MS } from './drawReveal';
 import { drawMarket, type MarketTab, type MarketState } from './market';
 import Phaser from 'phaser';
@@ -432,7 +432,9 @@ export class UIScene extends Phaser.Scene {
     this.bars.fillStyle(0x10192e, 0.94).fillRect(4, 4, Math.max(128, this.status.width + 8), 31);
     this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xf05d70);
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x59dfca);
-    const where = st.world.activeGate ? 'B'+(st.world.activeGate.floor ?? 1)+'/'+FLOOR_COUNT : t('hud.day', { day: st.world.day });
+    // A tower run counts floors without end (F12); a gate shows its depth (B2/5).
+    const inTower = s.core.towerRun() !== null;
+    const where = st.world.activeGate ? floorLabel(st.world.activeGate.floor ?? 1, inTower) : t('hud.day', { day: st.world.day });
     const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : lastInput() === 'pad' ? 'Start' : keyLabel(bindings().system[0]) }) : '';
     this.status.setText(t('hud.status', { level: p.level, rank: p.rank, hp: Math.ceil(hud.hp), maxHp: hud.maxHp, where, points }));
     // The panel's header row sits over this line, so it hides while a panel is open.
@@ -474,7 +476,8 @@ export class UIScene extends Phaser.Scene {
     this.keysText.setVisible(!play.introducingBoss && !touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
     const floorKeys = ['depth.b1','depth.b2','depth.b3','depth.b4','depth.b5'] as const;
-    this.clock.setText(st.world.activeGate ? t(floorKeys[(st.world.activeGate.floor ?? 1)-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
+    const depth = st.world.activeGate ? (inTower ? towerDepth(st.world.activeGate.floor ?? 1) : st.world.activeGate.floor ?? 1) : 1;
+    this.clock.setText(st.world.activeGate ? t(floorKeys[depth-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
       .setVisible(!play.introducingBoss && this.panel === 'none');
     setMusic(pickTrack({ inGate: !!st.world.activeGate, bossNear: !!hud.boss, night: isNight(f), dead: this.panel === 'death' || play.dead === true }));
     this.promptText.setText(open || play.introducingBoss ? '' : hud.prompt);

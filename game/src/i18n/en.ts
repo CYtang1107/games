@@ -550,7 +550,7 @@ export const en = {
   'perk.heavy': 'Heavy: +50% damage',
   'perk.burn': 'Hits burn: +20% over 2 s',
   'perk.leech': 'Leech: hits heal you 1% max HP',
-  'perk.pierce': 'Pierce: hits every foe in a short line',
+  'perk.pierce': 'Pierce: hits all foes in a line',
 } as const;
 
 export type MsgKey = keyof typeof en;

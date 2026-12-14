@@ -31,7 +31,11 @@ import { WeaponSkills } from './weaponSkills';
 
 interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
 interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean; color: number }
-export interface HitOptions { slow?: { ms: number; factor: number }; knockback?: number; unawareBonus?: number; crit?: boolean }
+export interface HitOptions {
+  slow?: { ms: number; factor: number }; knockback?: number; unawareBonus?: number; crit?: boolean;
+  /** A shade's blow: shoved from the shade, no player lifesteal, and the kill feeds that shade. */
+  shade?: { id: string; x: number; y: number };
+}
 
 const ELEMENT_COLOR: Record<string, number> = { Frost: 0x9ad0ff, Stone: 0xc8a070, Tide: 0x4aa0e0, Shadow: 0x9a70d0, none: 0xffffff };
 const dist = (a: Point, b: Point) => Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
@@ -252,6 +256,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     if (level > this.lastLevel) this.fx.levelUp(this.player.x, this.player.y);
     this.lastLevel = level;
     this.updateMonsters(delta, now, stats);
+    if (!this.uiOpen) this.updateAllies(delta, now, stats);
     this.updateEffects(now, stats);
     this.weaponSkills.update(now, this.uiOpen);
     this.updateLighting();
@@ -417,16 +422,17 @@ export abstract class ArenaScene extends Phaser.Scene {
     const hpBefore = m.hp;
     m.firstDamageAt ??= s.time;
     m.hp -= dealt;
-    m.hit(s.time, this.player.x, this.player.y, 2.5 + (o.knockback ?? 0),
+    const from = o.shade ?? this.player;
+    m.hit(s.time, from.x, from.y, 2.5 + (o.knockback ?? 0),
       (x, y) => !isSolid(this.grid, Math.floor(x / TILE), Math.floor(y / TILE)));
     if (o.slow) m.slow(s.time + o.slow.ms, o.slow.factor);
     if (m.hp <= 0) {
       const lowHp = this.player.hp / stats.maxHp < LOW_HP;
       s.kill(m.def.id, m.firstHitUnaware === true, lowHp, m.def.boss ? s.time - m.firstDamageAt : undefined,
-        m.def.boss ? this.hurtAt < m.firstDamageAt! : undefined);
+        m.def.boss ? this.hurtAt < m.firstDamageAt! : undefined, { elite: m.elite, shadeId: o.shade?.id });
     }
     // Heal from the HP actually removed, so overkill on a weak monster does not over-heal.
-    const steal = stats.lifesteal + this.towerFx().leech;
+    const steal = o.shade ? 0 : stats.lifesteal + this.towerFx().leech;
     if (steal > 0) this.player.hp = Math.min(stats.maxHp, this.player.hp + Math.round(Math.min(dealt, hpBefore) * steal));
     this.fx.hit(m.x, m.y, o.crit === true);
     this.fx.number(m.x, m.y - 6 * m.size, dealt, o.crit ? 'crit' : 'dealt');
@@ -455,6 +461,8 @@ export abstract class ArenaScene extends Phaser.Scene {
   }
 
   protected movementFactor():number {return 1;}
+  /** Companions that fight beside the player (gates and the tower only). */
+  protected updateAllies(_delta:number,_now:number,_stats:DerivedStats):void {}
   /** Ascension Tower floor modifiers; none elsewhere. */
   protected towerFx():ModEffects {return modEffects([]);}
   /** The tower floor and its modifiers for the HUD, or null. */

@@ -90,12 +90,14 @@ export class Session {
     return notices;
   }
 
-  kill(monsterId: string, firstStrike: boolean, lowHp: boolean, fightMs?: number, hitless?: boolean): Notice[] {
+  kill(monsterId: string, firstStrike: boolean, lowHp: boolean, fightMs?: number, hitless?: boolean,
+    extra: { elite?: boolean; shadeId?: string } = {}): Notice[] {
     const since = this.lastKillAt === null ? Number.POSITIVE_INFINITY : this.elapsed - this.lastKillAt;
     this.lastKillAt = this.elapsed;
     return this.send({
       type: 'Kill', monsterId, firstStrike, lowHp, sinceLastKillMs: since,
       ...(fightMs === undefined ? {} : { fightMs }), ...(hitless === undefined ? {} : { hitless }),
+      ...(extra.elite ? { elite: true } : {}), ...(extra.shadeId ? { shadeId: extra.shadeId } : {}),
     });
   }
 

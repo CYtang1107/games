@@ -26,6 +26,9 @@ const LOOKS: Record<string, MonsterLook> = {
 };
 const FALLBACK: MonsterLook = { frame: DUNGEON.slime };
 
+/** A monster's frame in the 'dungeon' sheet (shades and the Shades tab draw with it). */
+export const monsterFrame = (id: string): number => (LOOKS[id] ?? FALLBACK).frame;
+
 export class Monster extends Phaser.Physics.Arcade.Sprite {
   hp: number;
   readonly brain: Brain = newBrain();
@@ -43,6 +46,10 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   /** The monster's own colour (null: none), for pictures of it. */
   get restingTint(): number | null { return this.baseTint; }
   private look!: Look;
+  /** An elite: bigger and tougher, with a gold glow and a label; it can be bound when it dies. */
+  elite = false;
+  private eliteGlow: Phaser.GameObjects.Image | null = null;
+  private eliteTag: Phaser.GameObjects.Text | null = null;
 
   constructor(
     scene: Phaser.Scene, readonly def: MonsterDef, readonly spawn: NamedPoint, x: number, y: number,
@@ -60,6 +67,17 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
     (this.body as Phaser.Physics.Arcade.Body).setSize(12, 10).setOffset(2, 6);
     this.restTint();
     this.look = new Look(this, !skin && look.crown === true);
+  }
+
+  /** Mark the monster an elite: a gold glow under it and a small label above it. */
+  makeElite(label: string): this {
+    this.elite = true;
+    this.eliteGlow = this.scene.add.image(this.x, this.y + 4, 'light').setTint(0xffc94a).setAlpha(0.55)
+      .setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(34, 20).setDepth(3.9);
+    this.eliteTag = this.scene.add.text(this.x, this.y - 13 * this.size, label, {
+      fontFamily: 'monospace', fontSize: '7px', color: '#ffd257', backgroundColor: '#1a1208', padding: { x: 1, y: 0 },
+    }).setOrigin(0.5, 1).setDepth(6);
+    return this;
   }
 
   /** Hit feedback: a white flash and a shove away from the attacker. */
@@ -103,12 +121,18 @@ export class Monster extends Phaser.Physics.Arcade.Sprite {
   protected preUpdate(time: number, delta: number): void {
     super.preUpdate(time, delta);
     this.look.update(delta);
+    if (this.eliteGlow) {
+      this.eliteGlow.setPosition(this.x, this.y + 5).setAlpha(0.45 + 0.15 * Math.sin(time / 180));
+      this.eliteTag!.setPosition(this.x, this.y - 11 * this.size);
+    }
     if(this.brain.state==='telegraph') this.setAngle(this.flipX ? 13 : -13);
     if(this.brain.state==='strike') this.setAngle(this.flipX ? -21 : 21);
   }
 
   destroy(fromScene?: boolean): void {
     this.look?.destroy();
+    this.eliteGlow?.destroy();
+    this.eliteTag?.destroy();
     super.destroy(fromScene);
   }
 }

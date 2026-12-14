@@ -48,6 +48,7 @@ import type { RecipeDef } from '../data/recipes';
 import { BOSS_SETS } from '../data/bossSets';
 import { AchievementToast } from './achievementToast';
 import { drawAchievementsTab } from './achievementsTab';
+import { drawShadesTab, type ShadesTabState } from './shadesTab';
 import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
 import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
 import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
@@ -93,7 +94,7 @@ function keyLines(): readonly [string, MsgKey][] {
 
 type Panel ='class' | 'path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
-export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive' | 'achievements';
+export type SystemTab = 'status' | 'gear' | 'souls' | 'shades' | 'fusion' | 'passive' | 'achievements';
 
 export class UIScene extends Phaser.Scene {
   /** The class path panel is changing an existing path (paid, can be cancelled), not the first choice. */
@@ -140,6 +141,7 @@ export class UIScene extends Phaser.Scene {
   private anvilTab: AnvilTab = 'craft';
   /** The System panel's tab. Not reset in create(), so it is remembered while the game runs. */
   private systemTab: SystemTab = 'status';
+  private shadesState: ShadesTabState = { confirm: null };
   private gearState: GearTabState = { page: 0, selected: null };
   private selectedTome: string | null = null;
   private death: DeathInfo | null = null;
@@ -433,7 +435,7 @@ export class UIScene extends Phaser.Scene {
     this.logText.setWordWrapWidth(open ? VIEW_W - 16 : 300, true).setMaxLines(open ? 1 : 0);
     this.logText.setText(shown.slice(-3).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel!=='path' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='path' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='shades'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -968,12 +970,13 @@ export class UIScene extends Phaser.Scene {
   showSystemTab(tab: SystemTab): void {
     this.systemTab = tab;
     this.gearState.selected = null;
+    this.shadesState.confirm = null;
     if (this.panel === 'system') this.drawPanel();
   }
 
   private drawSystem(): void {
     const title = this.text(28, 26, t('sys.title'), '#7de5da');
-    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')],['achievements',loc('Achievements','成就','実績')]];
+    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['shades',t('sys.tabShades')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')],['achievements',loc('Achievements','成就','実績')]];
     let tx = 28 + title.width + 18;
     for (const [id, label] of tabs) {
       const tab = this.button(tx, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id));
@@ -983,6 +986,7 @@ export class UIScene extends Phaser.Scene {
     }
     if (this.systemTab === 'gear') new GearTab(this.panelKit(), session(), this.gearState).draw();
     else if (this.systemTab === 'achievements') drawAchievementsTab(this.panelKit(), this.achState);
+    else if (this.systemTab === 'shades') drawShadesTab(this.panelKit(), this.shadesState);
     else if(this.systemTab==='fusion' || this.systemTab==='souls')awakeningPanel(this.panelKit(),this.systemTab==='fusion');
     else if(this.systemTab==='passive'){
       this.text(34,48,loc('Always active • No hotkey required','自动生效 • 无需快捷键','常時発動 • キー設定不要'),'#8fe3ce');

@@ -456,6 +456,13 @@ export class WorldScene extends ArenaScene {
       const c = tint[this.map.tiles[t.y]![t.x]!];
       if (c !== undefined) t.tint = c;
     });
+    // Tints only darken, so green grass stays green under them: a grade drains the colour from the art.
+    const grade = this.region.grade;
+    if (grade && this.renderer.type === Phaser.WEBGL) {
+      const fx = this.artLayer.postFX?.addColorMatrix();
+      fx?.saturate(((grade.saturation - 1) * 3) / 2);
+      fx?.brightness(grade.brightness, true);
+    }
     if (lava === undefined) return;
     const wash = this.add.graphics().setDepth(0.2);
     const glow = this.add.graphics().setDepth(0.25).setBlendMode(Phaser.BlendModes.ADD);

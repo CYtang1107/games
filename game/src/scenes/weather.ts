@@ -16,16 +16,19 @@ export function outdoors(scene:Phaser.Scene,clock:()=>number,ash=false){
     const storm=season===3;
     layer.clear();
     if(ash){
-      layer.fillStyle(0x5a2a14,0.10).fillRect(0,0,VIEW_W,VIEW_H);
+      // A warm-grey haze, so the Highlands read apart from home at a glance (kept even with reduced motion).
+      layer.fillStyle(0x5a3e2c,0.15).fillRect(0,0,VIEW_W,VIEW_H);
+      layer.fillStyle(0x6a2a10,0.07).fillRect(0,0,VIEW_W,VIEW_H);
       if(calm)return;
-      for(let i=0;i<46;i++){
-        const x=(i*131+t*(6+i%5)+9*Math.sin(t*0.7+i))%(VIEW_W+6)-3;
-        const y=(i*61+t*(11+i%4*4))%(VIEW_H+6)-3;
-        layer.fillStyle(i%3?0xb8b0a8:0x8a8480,0.55).fillRect(x,y,i%4?1:2,1);
+      // Falling ash: light grey flakes, 2 px, drifting slowly down and sideways.
+      for(let i=0;i<90;i++){
+        const x=(i*131+t*(4+i%5)+10*Math.sin(t*0.6+i))%(VIEW_W+8)-4;
+        const y=(i*61+t*(9+i%4*3))%(VIEW_H+8)-4;
+        layer.fillStyle(i%3?0xd6d0ca:0xa8a29c,i%3?0.8:0.65).fillRect(x,y,i%5?2:3,2);
       }
-      for(let i=0;i<8;i++){
+      for(let i=0;i<10;i++){
         const x=(i*211+t*5)%VIEW_W,y=VIEW_H-((i*97+t*(14+i*3))%(VIEW_H+10));
-        layer.fillStyle(0xff8a3a,0.45+0.35*Math.sin(t*3+i)).fillRect(x,y,1,1);
+        layer.fillStyle(0xff8a3a,0.45+0.35*Math.sin(t*3+i)).fillRect(x,y,2,1);
       }
       return;
     }

@@ -29,6 +29,8 @@ export interface Region {
   signs: { board: Point; merchant: Point };
   /** Tints laid over the shared tile art (the same colours colour the M map). */
   tint: Partial<Record<TileKind, number>>;
+  /** A colour grade over the tile art (WebGL): saturation (1 = unchanged) and brightness, or null. */
+  grade: { saturation: number; brightness: number } | null;
   /** Map colours that differ from the home palette. */
   mapColors: Partial<Record<TileKind, number>>;
   /** The lowest rank of a daily gate here (home: none). */
@@ -46,13 +48,14 @@ const REGIONS: Record<RegionId, Region> = {
     id: 'home', rows: HOME_MAP, shrines: HOME_SHRINES, monsters: ['slime', 'wolf'],
     exits: [{ tiles: column(47, [15, 16, 17]), to: 'ash', arrive: { x: 2, y: 16 } }],
     signs: { board: { x: 5, y: 28 }, merchant: { x: 11, y: 28 } },
-    tint: {}, mapColors: {}, minGateRank: null, priceFactor: 1, fishing: true,
+    tint: {}, grade: null, mapColors: {}, minGateRank: null, priceFactor: 1, fishing: true,
   },
   ash: {
     id: 'ash', rows: ASH_MAP, shrines: ASH_SHRINES, monsters: ['cave_bat', 'ember_crab'],
     exits: [{ tiles: column(0, [15, 16, 17]), to: 'home', arrive: { x: 45, y: 16 } }],
     signs: { board: { x: 5, y: 27 }, merchant: { x: 10, y: 27 } },
     tint: { grass: 0xc0a48c, tree: 0x80746a, water: 0xff7a2a, bridge: 0xb09a88, rock: 0x9a8f8f, cave: 0xc0aa98, ore: 0xd8c8b8 },
+    grade: { saturation: 0.5, brightness: 0.86 },
     mapColors: { grass: 0x5d5c52, tree: 0x2e2b28, water: 0xe0602a, rock: 0x2a2526, cave: 0x77665e },
     minGateRank: HIGHLANDS_RANK, priceFactor: 0.9, fishing: false,
   },

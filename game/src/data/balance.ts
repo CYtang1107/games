@@ -5,9 +5,13 @@ export const BALANCE = {
   statPointsPerLevel: 3,
   maxLevel: 100,
   maxMastery: 30,
-  rankLevels: { E: 1, D: 10, C: 20, B: 30, A: 40, S: 50 } as Record<Rank, number>,
-  /** Highest rank reachable in the first version. */
-  maxRank: 'D' as Rank,
+  /**
+   * Trial levels. Counted in kills of the current rank's monsters, each rank takes about 1.4x
+   * (or more) the play of the one before: ~440, ~1000, ~1670, ~2390, ~3290.
+   */
+  rankLevels: { E: 1, D: 10, C: 21, B: 34, A: 50, S: 70 } as Record<Rank, number>,
+  /** Highest rank reachable. */
+  maxRank: 'S' as Rank,
   tagThresholds: [100, 300, 700],
   hotkeySlots: 4,
   skillUsesPerLevel: 25,

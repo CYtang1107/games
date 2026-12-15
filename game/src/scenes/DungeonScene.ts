@@ -28,6 +28,15 @@ import { BossEntrance, arenaBounds } from './bossEntrance';
 import { ArenaScene, type HitOptions } from './ArenaScene';
 import type { InputSnapshot } from './controls';
 import type { Light } from './lighting';
+import { BIND_WINDOW_MS, ELITE, eliteSpawns } from '../core/companions';
+import { monsterFrame } from '../entities/Monster';
+import { bindings, keyLabel } from '../game/bindings';
+import { lastInput } from '../game/inputMode';
+import { touch } from '../game/touch';
+import { SHADE_GLOW, ShadeSquad } from './shades';
+
+/** A fallen elite's body, waiting a few seconds to be bound. */
+interface Body { x: number; y: number; monsterId: string; until: number; sprite: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image }
 
 type Exit = 'GateLeft' | 'GateCleared' | 'GateFailed';
 
@@ -412,6 +421,12 @@ export class DungeonScene extends ArenaScene {
   private mineBar!: Phaser.GameObjects.Graphics;
   private leaving = false;
   private run: GateRun | null = null;
+  /** Active shades fighting beside the player. */
+  private squad: ShadeSquad | null = null;
+  private bodies: Body[] = [];
+  /** Test hook: decide the next bind rolls (null: roll normally). */
+  forceBind: boolean | null = null;
+  private eliteCount = 0;
 
   constructor() {
     super('dungeon');
@@ -435,6 +450,9 @@ export class DungeonScene extends ArenaScene {
     this.mineQuarter = 0;
     this.leaving = false;
     this.run = null;
+    this.squad = null;
+    this.bodies = [];
+    this.eliteCount = 0;
   }
 
   create(): void {
@@ -483,6 +501,12 @@ export class DungeonScene extends ArenaScene {
     if (this.run.hp !== null) this.player.hp = Math.min(this.run.hp, s.core.derivedStats().maxHp);
 
     const bossDown = s.core.state.world.activeGate?.bossKilled === true;
+    // Half the floors hide one elite among the normal monsters; the tower's Elite modifier makes two.
+    const normal: string[] = [];
+    for (const room of this.dmap.rooms) d.rooms[room.id]!.monsterIds.forEach((id, i) => {
+      if (!s.core.data.monsters.find((m) => m.id === id)?.boss) normal.push(`r${room.id}m${i}`);
+    });
+    const elites = new Set(eliteSpawns(d.seed, normal.length, this.mods.includes('elite')).map((i) => normal[i]!));
     for (const room of this.dmap.rooms) {
       d.rooms[room.id]!.monsterIds.forEach((monsterId, i) => {
         const def = s.core.data.monsters.find((m) => m.id === monsterId);
@@ -495,9 +519,11 @@ export class DungeonScene extends ArenaScene {
         const hpScale = ts ? ts.hp * this.effects.monsterHp : scale, dmgScale = ts ? ts.damage * this.effects.monsterDamage : scale;
         // B1 shows the gate's own rank boss; deeper floors keep the depth bosses.
         const depthBoss = def.boss && this.floor > 1;
-        const hp = Math.round(def.hp*hpScale);
-        const enemy = {...def, name:depthBoss?BOSS_NAMES[this.floor-1]!:def.name, hp:def.boss?trialHp(hp,this.trial):hp, damage:Math.round(def.damage*dmgScale)};
-        const m = new Monster(this, enemy, { id: spawnId, ...spot }, (spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE, def.boss ? 2 : 1,depthBoss?'warden'+this.floor:undefined);
+        const elite = !def.boss && elites.has(spawnId);
+        const hp = Math.round(def.hp*hpScale*(elite?ELITE.hp:1));
+        const enemy = {...def, name:depthBoss?BOSS_NAMES[this.floor-1]!:def.name, hp:def.boss?trialHp(hp,this.trial):hp, damage:Math.round(def.damage*dmgScale*(elite?ELITE.damage:1))};
+        const m = new Monster(this, enemy, { id: spawnId, ...spot }, (spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE, def.boss ? 2 : elite ? ELITE.size : 1,depthBoss?'warden'+this.floor:undefined);
+        if (elite) m.makeElite(tr('shade.elite'));
         this.monsters.add(m);
         if (def.boss) this.boss = m.setVisible(false);
       });
@@ -506,6 +532,19 @@ export class DungeonScene extends ArenaScene {
     if (this.boss && this.run.sealed) {
       this.player.setPosition(this.boss.x,this.boss.y+48);
     }
+    // Active shades rise beside the player on every floor.
+    this.squad = new ShadeSquad(this, {
+      player: () => this.player,
+      live: () => this.liveMonsters(),
+      hit: (m, amount, o) => this.hitMonster(m, amount, o, session().core.derivedStats()),
+      heal: (share) => {
+        const max = session().core.derivedStats().maxHp;
+        const heal = Math.min(max - this.player.hp, Math.ceil(max * share));
+        if (heal > 0) { this.player.hp += heal; this.fx.heal(this.player.x, this.player.y, heal); }
+      },
+      burst: (x, y, color) => this.fx.burst(x, y, color),
+    }, s.core.data.monsters);
+    this.squad.sync(s.core.activeShades());
     this.homePortal = { x: this.dmap.entrance.x, y: this.dmap.entrance.y - 3 };
     // The tower has no way back at the entrance: only the gold portal after a boss floor.
     if (!this.towerFloor) this.add.image((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE, 'portal_home').setDepth(2);
@@ -663,6 +702,7 @@ export class DungeonScene extends ArenaScene {
     const wasAdd = this.adds.includes(m);
     const {x,y} = m;
     this.run?.killed.push(m.spawn.id);
+    if (m.elite) this.leaveBody(m);
     m.destroy();
     if (wasAdd) {
       this.adds = this.adds.filter(a => a !== m);
@@ -682,6 +722,58 @@ export class DungeonScene extends ArenaScene {
       }
       this.finishBoss(x,y);
     }
+  }
+
+  // ---- elites and shades ----
+
+  protected updateAllies(delta:number, now:number):void {
+    if (!this.squad) return;
+    this.squad.sync(session().core.activeShades());
+    this.squad.update(delta, now);
+    for (const body of [...this.bodies]) if (now >= body.until) this.dropBody(body, false);
+  }
+
+  /** The elite's body stays a few seconds as a dark silhouette, waiting to be bound. */
+  private leaveBody(m: Monster): void {
+    const now = session().time;
+    const glow = this.add.image(m.x, m.y + 3, 'light').setTint(SHADE_GLOW).setAlpha(0.35).setDisplaySize(36, 22).setDepth(2.4);
+    const sprite = this.add.image(m.x, m.y, 'dungeon', monsterFrame(m.def.id)).setScale(ELITE.size)
+      .setTintFill(0x150b26).setAlpha(0.88).setDepth(2.5).setFlipX(m.flipX);
+    this.tweens.add({ targets: glow, alpha: 0.12, duration: 500, yoyo: true, repeat: -1 });
+    this.bodies.push({ x: m.x, y: m.y, monsterId: m.def.id, until: now + BIND_WINDOW_MS, sprite, glow });
+  }
+
+  /** Bound: the shade rises in purple. Otherwise the body crumbles to dust. */
+  private dropBody(body: Body, bound: boolean): void {
+    this.bodies.splice(this.bodies.indexOf(body), 1);
+    this.tweens.killTweensOf(body.glow);
+    body.glow.destroy();
+    if (bound) {
+      this.fx.burst(body.x, body.y, SHADE_GLOW);
+      this.fx.burst(body.x, body.y - 10, 0x6b3fb8);
+      body.sprite.clearTint().setTint(0x8a5cff);
+      this.tweens.add({ targets: body.sprite, y: body.y - 22, alpha: 0, duration: 520, ease: 'Quad.easeOut', onComplete: () => body.sprite.destroy() });
+      return;
+    }
+    this.fx.puff(body.x, body.y);
+    this.fx.chips(body.x, body.y);
+    this.tweens.add({ targets: body.sprite, alpha: 0, scaleY: 0.2, y: body.y + 6, duration: 360, onComplete: () => body.sprite.destroy() });
+  }
+
+  /** Test hook: an elite of `monsterId` beside the player. Returns its spawn id. */
+  spawnElite(monsterId = 'wolf'): string {
+    const def = { ...session().core.data.monsters.find((d) => d.id === monsterId)! };
+    def.hp = Math.round(def.hp * ELITE.hp);
+    def.damage = Math.round(def.damage * ELITE.damage);
+    const x = this.player.x + 30, y = this.player.y;
+    const id = 'elite' + this.eliteCount++;
+    const m = new Monster(this, def, { id, x: Math.floor(x / TILE), y: Math.floor(y / TILE) }, x, y, ELITE.size).makeElite(tr('shade.elite'));
+    this.monsters.add(m);
+    return id;
+  }
+
+  private bindKey(): string {
+    return lastInput() === 'pad' ? 'X' : touch.active ? 'E' : keyLabel(bindings().interact[0]);
   }
 
   private finishBoss(x:number,y:number):void {
@@ -759,6 +851,24 @@ export class DungeonScene extends ArenaScene {
         this.refreshChests();
         s.save();
       }
+    }
+    const body = this.bodies.find((b) => Phaser.Math.Distance.Between(this.player.x, this.player.y, b.x, b.y) <= 24);
+    if (body) {
+      this.mining.release();
+      if (s.core.rosterFull()) {
+        this.prompt = tr('shade.full');
+        return;
+      }
+      this.prompt = tr('shade.bind', { key: this.bindKey() });
+      if (input.interact) {
+        const r = s.run(s.core.bindShade(body.monsterId, this.forceBind ?? undefined));
+        const bound = r.ok && r.value !== null;
+        if (bound) sfx('skShadowStep');
+        this.dropBody(body, bound);
+        this.prompt = '';
+        s.save();
+      }
+      return;
     }
     const chest=this.runeChest;
     if(chest.seal.visible && solved(active)){

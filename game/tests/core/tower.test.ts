@@ -37,3 +37,17 @@ describe('tower rules', () => {
     expect(modEffects(['fog']).fog).toBeGreaterThan(0);
   });
 });
+
+describe('tower labels and vault', () => {
+  it('names a tower floor F<n> and a gate floor B<n>/5', async () => {
+    const { floorLabel } = await import('../../src/core/tower');
+    expect(floorLabel(2, true)).toBe('F2');
+    expect(floorLabel(37, true)).toBe('F37');
+    expect(floorLabel(2, false)).toBe('B2/5');
+  });
+  it('raises the vault minimum with the tower floor', async () => {
+    const { towerVaultMinimum } = await import('../../src/core/tower');
+    expect([1, 4, 5, 9, 10, 24, 25, 80].map(towerVaultMinimum))
+      .toEqual(['common', 'common', 'uncommon', 'uncommon', 'rare', 'rare', 'epic', 'epic']);
+  });
+});

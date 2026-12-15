@@ -2,6 +2,7 @@
  * The home region, one character per 16 px tile.
  * . grass  T tree  ~ river  = bridge  # rock  , cave floor  o ore node
  * H house wall  _ house floor  A anvil  P player start  m monster spawn  G gate spawn
+ * The sandy road on row 16 runs east to the gap in the trees (rows 15-17): the road to the Ashen Highlands.
  */
 export const HOME_MAP: readonly string[] = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
@@ -19,9 +20,9 @@ export const HOME_MAP: readonly string[] = [
   'T...T....Tm...T....T..........~~...#####,,#####T',
   'T.....T....T....T....T........~~...............T',
   'T.............................~~...............T',
-  'T.............................==...............T',
-  'T.............................==...............T',
-  'T.............................~~...............T',
+  'T.............................==................',
+  'T.............................==,,,,,,,,,,,,,,,,',
+  'T.............................~~................',
   'T.............................~~......m........T',
   'T.............................~~...............T',
   'T...HHHHHHHHH...........m.....~~...............T',

@@ -2,7 +2,8 @@ import { initialSlide, isSlider, slide } from './gates/slider';
 import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
 import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
 import { relics } from './relics';
-import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus } from './adventure';
+import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus, regionPrice } from './adventure';
+import { region, regionOfSpawn, roadOpen, type RegionId } from '../world/regions';
 import { DATA, type GameData } from '../data';
 import { setBonuses, setCounts } from '../data/bossSets';
 import { bossIdFor, bossLoot, recordKill, trophyId } from './bosses';
@@ -18,7 +19,11 @@ import { generateDungeon, type Dungeon } from './gates/dungeon';
 import { rollDailyGates } from './gates/spawner';
 import { equipmentPrice, PRAYER_COST, applyTomeToGear, canBuyTome, combineTomePair, salvageValue } from './items/anvil';
 import { makeGear, rollGear, rollGearAffixes } from './items/gear';
-import { towerDepth, towerEssence } from './tower';
+import { towerDepth, towerEssence, towerVaultMinimum } from './tower';
+import { callingBonus, callingCost, callingTier, RANGED_KINDS, recommendCalling, type CallingBonus } from './classes';
+import {
+  ELITE, bindChance, gainShadeXp, releaseShade, rosterFull, setShadeActive, shadeKillXp, shadeSlots,
+} from './companions';
 import { checkRecipe, consumeMaterials } from './items/smithing';
 import { rollCatch } from './loot/catch';
 import { drawWeights, rollFromWeights, rollRarity } from './loot/rarity';
@@ -35,9 +40,9 @@ import { trackUnique } from './skills/unique';
 import { emptyInventory, mergeInventory, newGameState, newId, SHRINE_ID } from './state';
 import { assertValidData } from './validate';
 import {
-  PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
+  CALLINGS, type Calling, PASSIVES, type Passive, FLOOR_COUNT, rarityIndex, rankIndex,
   PATHS, type GatePath, STATS, type ActivityId, type GameState, type Rarity, type Gear, type GearSlot, type Inventory,
-  type ActiveGate, type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
+  type ActiveGate, type Companion, type Gate, type Skill, type StatId, type TagId, type Tome, type TomeTier,
 } from './types';
 
 const copyGear = (g: Gear): Gear => ({ ...g, affixes: g.affixes.map((a) => ({ ...a })) });
@@ -57,6 +62,8 @@ export interface DerivedStats {
   bossDamage: number;
   /** Boss set bonus: damage taken while guarding is cut by this fraction. */
   guardReduction: number;
+  /** The class path's bonuses (all neutral without a path); the scenes apply the combat ones. */
+  calling: CallingBonus;
 }
 
 /**
@@ -70,6 +77,8 @@ export class GameCore {
   /** Achievement moments noticed since the last check (never saved). */
   private facts = new Set<string>();
   private unlocked: string[] = [];
+  /** Monster ids of elites killed in this gate and not yet bound (never saved: the body fades in seconds). */
+  private elites: string[] = [];
   /** How many achievements a loaded save already proved; they unlocked quietly. */
   readonly recognised: number;
 
@@ -150,7 +159,9 @@ export class GameCore {
     const activeId = w.activeGate?.gateId;
     w.gates = w.gates.filter((g) => g.trial || g.id === activeId);
     const used = new Set(w.gates.map((g) => g.spawnPointId));
-    const free = [...new Set(spawnPointIds)].filter((id) => !used.has(id));
+    const unused = [...new Set(spawnPointIds)].filter((id) => !used.has(id));
+    // Home rolls first, exactly as before regions; trials open only at home.
+    const free = unused.filter((id) => regionOfSpawn(id) === 'home');
     const fresh: Gate[] = [];
 
     if (canAttemptTrial(this.s.player) && !w.gates.some((g) => g.trial) && free.length > 0) {
@@ -165,6 +176,13 @@ export class GameCore {
       });
     }
     fresh.push(...rollDailyGates(this.s.player.rank, free, this.rng, () => newId(this.s, 'gate')));
+    // Each other region rolls at its own spawns, from its lowest gate rank up to the player's.
+    for (const id of new Set(unused.map(regionOfSpawn))) {
+      const min = region(id).minGateRank;
+      if (id === 'home' || !min || !roadOpen(this.s.player.rank)) continue;
+      const spots = unused.filter((sp) => regionOfSpawn(sp) === id);
+      fresh.push(...rollDailyGates(this.s.player.rank, spots, this.rng, () => newId(this.s, 'gate'), min));
+    }
 
     w.gates.push(...fresh);
     this.sync();
@@ -229,6 +247,90 @@ export class GameCore {
   private setTotals() {
     const worn = Object.values(this.s.equipped).map((id) => this.s.inventory.gear.find((g) => g.id === id)?.baseId);
     return setBonuses(setCounts(worn));
+  }
+
+  /** The class path's bonuses at the player's rank. */
+  callingBonus(): CallingBonus {
+    return callingBonus(this.s.player.calling, this.s.player.rank);
+  }
+
+  /** Rank C or higher with no path yet: the choice panel should open. */
+  needsCalling(): boolean {
+    return !this.s.player.calling && callingTier(this.s.player.rank) > 0;
+  }
+
+  /** The path that fits how the player has played. */
+  recommendedCalling(): Calling {
+    return recommendCalling(this.s.behaviour.tags, this.s.skills);
+  }
+
+  /** Take a class path: free the first time; a change costs CALLING_CHANGE_COST Essence, outside gates. */
+  chooseCalling(calling: Calling): Result {
+    const p = this.s.player;
+    if (!CALLINGS.includes(calling)) return fail('Unknown class path.');
+    if (callingTier(p.rank) === 0) return fail('Class paths open at rank C.');
+    if (p.calling === calling) return fail('You already walk that path.');
+    const cost = callingCost(p.calling);
+    if (cost > 0 && this.s.world.activeGate) return fail('Change your path outside a gate.');
+    if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
+    this.s.loot.essence -= cost;
+    p.calling = calling;
+    return ok(undefined);
+  }
+
+  // ---- shades (see core/companions.ts) ----
+
+  /** The chance to bind a fallen elite: PER and the Luck crit bonus help. */
+  bindChance(): number {
+    const per = this.s.player.stats.per + this.gearBonuses().allStats;
+    return bindChance(per, this.luk() * BALANCE.critPerLuk);
+  }
+
+  rosterFull(): boolean {
+    return rosterFull(this.s);
+  }
+
+  shadeSlots(): number {
+    return shadeSlots(this.s.player.rank);
+  }
+
+  /** The shades that fight beside the player, in slot order. */
+  activeShades(): Companion[] {
+    const list = this.s.companions ?? [];
+    return (this.s.activeShades ?? []).map((id) => list.find((c) => c.id === id)).filter((c): c is Companion => !!c);
+  }
+
+  /**
+   * Try to bind a fallen elite: one roll per elite with the game's Rng. `force` decides the roll
+   * (the e2e test). The value is the new shade, or null when it slipped away.
+   */
+  bindShade(monsterId: string, force?: boolean): Result<Companion | null> {
+    const at = this.elites.indexOf(monsterId);
+    if (at === -1) return fail('No fallen elite to bind.');
+    if (rosterFull(this.s)) return fail('The shade roster is full.');
+    this.elites.splice(at, 1);
+    const roll = this.rng.chance(this.bindChance());
+    this.sync();
+    const name = this.monsterName(monsterId);
+    if (!(force ?? roll)) return ok(null, [{ type: 'shadeLost', name }]);
+    const c: Companion = { id: newId(this.s, 'c'), monsterId, level: 1, xp: 0 };
+    (this.s.companions ??= []).push(c);
+    this.s.activeShades ??= [];
+    this.checkAchievements();
+    return ok({ ...c }, [{ type: 'shadeBound', companion: { ...c }, name }]);
+  }
+
+  setShadeActive(id: string, on: boolean): Result {
+    const refused = setShadeActive(this.s, id, on);
+    return refused ? fail(refused) : ok(undefined);
+  }
+
+  releaseShade(id: string): Result {
+    return releaseShade(this.s, id) ? ok(undefined) : fail('Unknown shade.');
+  }
+
+  private monsterName(id: string): string {
+    return this.data.monsters.find((m) => m.id === id)?.name ?? id;
   }
 
   allocateStat(stat: StatId): Result {
@@ -347,7 +449,7 @@ export class GameCore {
     if(!Number.isSafeInteger(batches)||batches<1)return false;
     const offer=OFFERS[i];
     if (!offer || this.s.world.activeGate) return false;
-    const id=offer.id,qty=offer.qty*batches,price=offer.price*batches;
+    const id=offer.id,qty=offer.qty*batches,price=this.offerPrice(i)*batches;
     if(!Number.isSafeInteger(qty)||!Number.isSafeInteger(price))return false;
     const bag=this.s.inventory.materials;
     const total=(bag[id] ?? 0)+(price<0 ? qty : -qty);
@@ -426,6 +528,24 @@ export class GameCore {
     if (!((m.arrow ?? 0) > 0)) return fail('No arrows: make some at the anvil.');
     m.arrow = (m.arrow ?? 0) - 1;
     return ok(undefined);
+  }
+
+  /** Walk to another region. The road east opens at rank C; the way home is always open. */
+  travel(to: RegionId): Result {
+    const w = this.s.world;
+    if (to !== 'home' && to !== 'ash') return fail('Unknown region.');
+    if (w.activeGate) return fail('Travel outside a gate.');
+    if (to !== 'home' && !roadOpen(this.s.player.rank)) return fail('The road east is sealed. Reach rank C.');
+    w.region = to;
+    if (!w.visited.includes(to)) w.visited.push(to);
+    this.checkAchievements();
+    return ok(undefined);
+  }
+
+  /** An offer's price where the player stands (Emberfall's merchant sells cheaper). */
+  offerPrice(i: number): number {
+    const offer = OFFERS[i];
+    return offer ? regionPrice(offer.price, region(this.s.world.region).priceFactor) : 0;
   }
 
   /** Attune to a shrine, so the player can respawn beside it. */
@@ -657,7 +777,7 @@ export class GameCore {
     if (kind === 'vault') {
       const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool' && !b.set));
       const rolled = rollRarity(this.rng, luck, this.legendaryBonus());
-      const minimum = active.path==='wager' ? (floor===FLOOR_COUNT?'legendary':'epic')
+      const minimum = this.towerRun() ? towerVaultMinimum(floor) : active.path==='wager' ? (floor===FLOOR_COUNT?'legendary':'epic')
         : floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
       const rarity = rarityIndex(rolled) < rarityIndex(minimum) ? minimum : rolled;
       notices.push(this.gainGear(makeGear(newId(this.s,'g'),base,rarity,rollGearAffixes(base,rarity,this.data.affixes,this.rng))));
@@ -737,20 +857,25 @@ export class GameCore {
     const per = p.per + b.allStats;
     const luk = this.luk();
     const sets = this.setTotals();
+    const cb = this.callingBonus();
+    const kind = equippedBase('weapon')?.weapon;
+    const attack = 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0);
     return {
-      maxHp: 100 + vit * 10 + b.maxHp + 15*(passive?.vitality??0) + 5*bonus(this.equippedItem('charm')),
-      attack: 10 + bonus(this.equippedItem('weapon')) + str * 2 + (equippedBase('weapon')?.attack ?? 0),
+      maxHp: 100 + vit * (10 + cb.hpPerVit) + b.maxHp + 15*(passive?.vitality??0) + 5*bonus(this.equippedItem('charm')),
+      // Hunter: bows and daggers hit harder.
+      attack: kind && RANGED_KINDS.includes(kind) ? Math.round(attack * (1 + cb.rangedPower)) : attack,
       defense: (path==='haven'?4:0) + bonus(this.equippedItem('armor')) + (equippedBase('armor')?.defense ?? 0) + b.defense + 2*(passive?.guard??0)
         + bonus(this.equippedItem('helm')) + (equippedBase('helm')?.defense ?? 0),
       attackSpeed: 1 + b.attackSpeed,
       moveSpeed: 1 + agi * 0.01 + b.moveSpeed + .04*(passive?.stride??0),
       critChance: 0.05 + per * 0.005 + luk * BALANCE.critPerLuk + b.critChance,
-      dodgeCooldownMs: Math.max(400, 1000 - agi * 10),
+      dodgeCooldownMs: Math.round(Math.max(400, 1000 - agi * 10) * cb.rollCooldown),
       lifesteal: b.lifesteal,
       slowOnHit: b.slowOnHit,
       chainHit: b.chainHit+(path==='storm'?1:0),
       bossDamage: sets.bossDamage,
-      guardReduction: Math.min(0.9, sets.guardReduction),
+      guardReduction: Math.min(0.9, sets.guardReduction + cb.guardBlock),
+      calling: cb,
     };
   }
 
@@ -823,8 +948,18 @@ export class GameCore {
 
   private onKill(e: Extract<ActionEvent, { type: 'Kill' }>): Notice[] {
     const m = this.data.monsters.find((x) => x.id === e.monsterId)!;
-    const notices = grantXp(this.s.player, 'combat', m.xp);
+    const elite = e.elite === true && !m.boss;
+    const xp = elite ? m.xp * ELITE.xp : m.xp;
+    const notices = grantXp(this.s.player, 'combat', xp);
     const active = this.s.world.activeGate;
+    if (elite && active) {
+      this.elites.push(m.id);
+      if (this.elites.length > 8) this.elites.shift();
+    }
+    const shade = e.shadeId ? this.s.companions?.find((c) => c.id === e.shadeId) : undefined;
+    if (shade && gainShadeXp(shade, shadeKillXp(xp)) > 0) {
+      notices.push({ type: 'shadeLevelUp', companion: { ...shade }, name: this.monsterName(shade.monsterId) });
+    }
     let bossId: string | null = null;
     let first = false;
     let trophyRng: Rng | null = null;
@@ -855,7 +990,7 @@ export class GameCore {
       }
     }
     const luck = this.luck('combat');
-    if (m.boss || this.rng.chance(BALANCE.gearDropChance)) {
+    if (m.boss || this.rng.chance(BALANCE.gearDropChance * (elite ? ELITE.gearDrop : 1))) {
       let gear = rollGear(newId(this.s, 'g'), this.data.gearBases, rankIndex(m.rank) + 1, luck, this.data.affixes, this.rng, this.legendaryBonus());
       if (first && rarityIndex(gear.rarity) < rarityIndex('rare')) {
         // A first kill always pays out: at least Rare, on the same base.
@@ -907,6 +1042,7 @@ export class GameCore {
   private closeGate(keepLoot: boolean): Notice[] {
     const active = this.s.world.activeGate!;
     this.s.world.activeGate = null;
+    this.elites = [];
     this.s.world.gates = this.s.world.gates.filter((g) => g.id !== active.gateId);
     if (!keepLoot) return [{ type: 'gateLootLost' }];
     if (active.essence) this.s.loot.essence += active.essence;

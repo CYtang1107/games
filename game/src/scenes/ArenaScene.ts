@@ -9,6 +9,7 @@ import { Monster } from '../entities/Monster';
 import { Player } from '../entities/Player';
 import { alert, damage, stagger, stepBrain } from '../game/combat';
 import { modEffects, type ModEffects } from '../core/tower';
+import { CALLING_COLORS, empowerPlan } from '../core/classes';
 import { blockOutcome, STAGGER_MS } from '../game/guard';
 import { session, setPlayScene, type DeathInfo, type HudState, type MapMarker, type MapView } from '../game/runtime';
 import { readZoom } from '../game/zoom';
@@ -30,7 +31,11 @@ import { WeaponSkills } from './weaponSkills';
 
 interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
 interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean; color: number }
-export interface HitOptions { slow?: { ms: number; factor: number }; knockback?: number; unawareBonus?: number; crit?: boolean }
+export interface HitOptions {
+  slow?: { ms: number; factor: number }; knockback?: number; unawareBonus?: number; crit?: boolean;
+  /** A shade's blow: shoved from the shade, no player lifesteal, and the kill feeds that shade. */
+  shade?: { id: string; x: number; y: number };
+}
 
 const ELEMENT_COLOR: Record<string, number> = { Frost: 0x9ad0ff, Stone: 0xc8a070, Tide: 0x4aa0e0, Shadow: 0x9a70d0, none: 0xffffff };
 const dist = (a: Point, b: Point) => Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y);
@@ -209,6 +214,8 @@ export abstract class ArenaScene extends Phaser.Scene {
     const now = s.time;
     const stats = s.core.derivedStats();
     this.player.hp = Math.min(this.player.hp, stats.maxHp);
+    const calling = s.core.state.player.calling;
+    this.player.showCalling(calling ? CALLING_COLORS[calling] : null);
     const input = this.controls.read();
     if (this.skipInput) {
       // Keys pressed to pick a shrine were also seen here; drop them so they do not attack or cast.
@@ -249,6 +256,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     if (level > this.lastLevel) this.fx.levelUp(this.player.x, this.player.y);
     this.lastLevel = level;
     this.updateMonsters(delta, now, stats);
+    if (!this.uiOpen) this.updateAllies(delta, now, stats);
     this.updateEffects(now, stats);
     this.weaponSkills.update(now, this.uiOpen);
     this.updateLighting();
@@ -322,7 +330,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     const fade = cam.fadeEffect;
     // Already dark after falling here; after falling in a gate, this scene still has to fade.
     if (!(fade.direction && (fade.isRunning || fade.isComplete))) cam.fadeOut(300, 4, 3, 8);
-    const choices = respawnChoices(session().core.state.world.shrines, this.shrines(), this.playerTile());
+    const choices = this.deathChoices();
     const info: DeathInfo = { cause, lootLost, choices: choices.map(({ id, name }) => ({ id, name })) };
     this.game.events.emit('playerDied', info);
   }
@@ -358,7 +366,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       const skill = id ? s.core.state.skills.find((k) => k.id === id) : undefined;
       if (!skill) return { slot, label: `${slot + 1}`, ready: 1, empty: true };
       const recipe=FUSIONS.find(r=>skill.source==='unique' && skill.name===r.name);
-      const cd = Math.max(castPlan(skill, 0, held).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0)*this.towerFx().cooldown;
+      const cd = Math.max(castPlan(skill, 0, held).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0)*this.towerFx().cooldown*s.core.callingBonus().skillCooldown;
       return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false, match: castPlan(skill, 0, held).affinity };
     });
     const boss = this.bossForHud();
@@ -397,6 +405,11 @@ export abstract class ArenaScene extends Phaser.Scene {
     return tr('map.titleDefault');
   }
 
+  /** The shrines the death screen offers, nearest first. */
+  protected deathChoices(): Shrine[] {
+    return respawnChoices(session().core.state.world.shrines, this.shrines(), this.playerTile());
+  }
+
   /** The respawn shrines in this place. None inside gates. */
   protected shrines(): readonly Shrine[] {
     return [];
@@ -414,16 +427,17 @@ export abstract class ArenaScene extends Phaser.Scene {
     const hpBefore = m.hp;
     m.firstDamageAt ??= s.time;
     m.hp -= dealt;
-    m.hit(s.time, this.player.x, this.player.y, 2.5 + (o.knockback ?? 0),
+    const from = o.shade ?? this.player;
+    m.hit(s.time, from.x, from.y, 2.5 + (o.knockback ?? 0),
       (x, y) => !isSolid(this.grid, Math.floor(x / TILE), Math.floor(y / TILE)));
     if (o.slow) m.slow(s.time + o.slow.ms, o.slow.factor);
     if (m.hp <= 0) {
       const lowHp = this.player.hp / stats.maxHp < LOW_HP;
       s.kill(m.def.id, m.firstHitUnaware === true, lowHp, m.def.boss ? s.time - m.firstDamageAt : undefined,
-        m.def.boss ? this.hurtAt < m.firstDamageAt! : undefined);
+        m.def.boss ? this.hurtAt < m.firstDamageAt! : undefined, { elite: m.elite, shadeId: o.shade?.id });
     }
     // Heal from the HP actually removed, so overkill on a weak monster does not over-heal.
-    const steal = stats.lifesteal + this.towerFx().leech;
+    const steal = o.shade ? 0 : stats.lifesteal + this.towerFx().leech;
     if (steal > 0) this.player.hp = Math.min(stats.maxHp, this.player.hp + Math.round(Math.min(dealt, hpBefore) * steal));
     this.fx.hit(m.x, m.y, o.crit === true);
     this.fx.number(m.x, m.y - 6 * m.size, dealt, o.crit ? 'crit' : 'dealt');
@@ -452,6 +466,8 @@ export abstract class ArenaScene extends Phaser.Scene {
   }
 
   protected movementFactor():number {return 1;}
+  /** Companions that fight beside the player (gates and the tower only). */
+  protected updateAllies(_delta:number,_now:number,_stats:DerivedStats):void {}
   /** Ascension Tower floor modifiers; none elsewhere. */
   protected towerFx():ModEffects {return modEffects([]);}
   /** The tower floor and its modifiers for the HUD, or null. */
@@ -470,6 +486,12 @@ export abstract class ArenaScene extends Phaser.Scene {
         stagger(m.brain, STAGGER_MS);
         m.staggerUntil = now + STAGGER_MS;
         this.fx.hitStop(60);
+        // Warden: a perfect parry heals.
+        const heal = Math.min(stats.maxHp - this.player.hp, Math.ceil(stats.maxHp * stats.calling.parryHeal));
+        if (heal > 0) {
+          this.player.hp += heal;
+          this.fx.number(this.player.x, this.player.y - 10, heal, 'heal');
+        }
       }
     }
     // Stone Warden set: guarding takes even less.
@@ -570,9 +592,10 @@ export abstract class ArenaScene extends Phaser.Scene {
     }
     const skill = s.core.state.skills.find((k) => k.id === id);
     if (!skill || !s.cooldowns.ready(id, now)) return;
-    const plan = castPlan(skill, stats.attack, s.core.equippedWeaponKind());
+    // Arcanist: skills hit harder and come back sooner (neutral for other paths).
+    const plan = empowerPlan(castPlan(skill, stats.attack, s.core.equippedWeaponKind()), skill.element, stats.calling);
     const fusion=FUSIONS.find(r=>r.name===skill.name && skill.source==='unique');
-    const second=fusion?castPlan({...skill,action:fusion.extra},stats.attack):null;
+    const second=fusion?empowerPlan(castPlan({...skill,action:fusion.extra},stats.attack), skill.element, stats.calling):null;
     s.cooldowns.start(id,now,Math.round((second?Math.max(plan.cooldownMs,second.cooldownMs):plan.cooldownMs)*this.towerFx().cooldown));
     let counted=false;
     const used=(hit:number)=>{

@@ -1,4 +1,4 @@
-import type { ActivityId, Gate, Gear, Rank, Skill, Tome } from './types';
+import type { ActivityId, Companion, Gate, Gear, Rank, Skill, Tome } from './types';
 
 /** Messages GameCore returns for the UI (System window, log, pop-ups). */
 export type Notice =
@@ -17,6 +17,10 @@ export type Notice =
   | { type: 'materialGained'; materialId: string; qty: number; pending: boolean }
   | { type: 'gateOpened'; gate: Gate }
   | { type: 'gateLootLost' }
+  /** `name` is the monster's name. */
+  | { type: 'shadeBound'; companion: Companion; name: string }
+  | { type: 'shadeLost'; name: string }
+  | { type: 'shadeLevelUp'; companion: Companion; name: string }
   | { type: 'warning'; message: string };
 
 export type Result<T = undefined> =

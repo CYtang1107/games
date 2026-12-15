@@ -1,6 +1,7 @@
 import { loc } from './awakeningPanel';
 import { rarityIndex } from '../core/types';
 import { bonus,gearTitle } from '../core/adventure';
+import { BAG_FILTERS, filterBag } from '../core/items/gear';
 import Phaser from 'phaser';
 import type { GameCore } from '../core/GameCore';
 import type { Gear, GearSlot, Tome } from '../core/types';
@@ -141,12 +142,15 @@ export class GearTab {
 
   private drawBag(): void {
     const i=this.st.filter??0;
-    const gear=this.core.state.inventory.gear.filter(g=>!i || g.slot===SLOTS[i-1]);
+    const gear=filterBag(this.core.state.inventory.gear,i);
     if(this.st.sort)gear.sort((a,b)=>rarityIndex(b.rarity)-rarityIndex(a.rarity));
-    const labels=[loc('All','全部','全て'),loc('Weapon','武器','武器'),loc('Armor','护甲','防具'),loc('Tool','工具','道具')];
-    this.kit.button(334,38,'['+labels[i]+']',()=>{
-      this.st.filter=(i+1)%4;this.st.page=0;this.st.selected=null;this.kit.redraw();
+    // Accessories: the helm and charm boss pieces.
+    const labels=[loc('All','全部','全て'),loc('Weapon','武器','武器'),loc('Armor','护甲','防具'),loc('Tool','工具','道具'),loc('Accessory','饰品','装飾品')];
+    const filter=this.kit.button(334,38,'['+(labels[i]??labels[0])+']',()=>{
+      this.st.filter=(i+1)%BAG_FILTERS.length;this.st.page=0;this.st.selected=null;this.kit.redraw();
     });
+    // The longest label shrinks so it never runs into the sort button.
+    if(filter.width>54)filter.setScale(54/filter.width,1);
     this.kit.button(392,38,this.st.sort?loc('[Rarity]','[品质]','[レア度]'):loc('[Order]','[获取顺序]','[入手順]'),()=>{
       this.st.sort=!this.st.sort;this.st.page=0;this.st.selected=null;this.kit.redraw();
     });

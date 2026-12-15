@@ -1,3 +1,4 @@
+import type { RegionId } from '../world/regions';
 export const TAGS = [
   'stealth', 'aggression', 'evasion', 'precision',
   'endurance', 'patience', 'water', 'earth', 'guard',
@@ -66,7 +67,12 @@ export interface Mastery { level: number; xp: number }
 
 export const PASSIVES=['angler','vitality','guard','stride'] as const;
 export type Passive=typeof PASSIVES[number];
+/** Class paths, chosen at rank C (see core/classes.ts). */
+export const CALLINGS = ['warden', 'hunter', 'arcanist'] as const;
+export type Calling = (typeof CALLINGS)[number];
 export interface PlayerState {
+  /** The class path, once chosen (rank C or higher). */
+  calling?: Calling;
   passives?:Partial<Record<Passive,number>>;
   level: number;
   xp: number;
@@ -112,6 +118,9 @@ export const RECOVERY:Record<GatePath,number>={haven:.6,storm:.35,wager:0};
 /** `path` is the descent choice for gate floors 2+; tower runs never set it. */
 export interface ActiveGate { path?:GatePath; essence?: number; cleared?: boolean; slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
+/** A bound shade: an elite monster that fights for the player. Level 1-10. */
+export interface Companion { id: string; monsterId: string; level: number; xp: number }
+
 export interface GameState {
   /** Kills and fastest kill time per boss id (see core/bosses.ts). */
   bossRecord: Record<string, { kills: number; bestMs: number | null }>;
@@ -121,6 +130,10 @@ export interface GameState {
   towerBest?: number;
   souls?: number[];
   equippedSoul?: number;
+  /** Bound shades (see core/companions.ts). */
+  companions?: Companion[];
+  /** Ids of the shades that fight beside the player. */
+  activeShades?: string[];
   jobs?: { day:number; counts:number[] };
   /** Play counts for the AI skill summary, keyed by tallyKey(). Counts only, nothing personal. */
   tally?: Record<string, number>;
@@ -142,5 +155,9 @@ export interface GameState {
     activeGate: ActiveGate | null;
     /** Shrines the player has attuned to and can respawn at, as `region:name` ids. */
     shrines: string[];
+    /** The overworld region the player stands in (save version 11). */
+    region: RegionId;
+    /** Regions entered at least once, home included. */
+    visited: string[];
   };
 }

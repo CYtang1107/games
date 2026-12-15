@@ -25,7 +25,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - On a touch screen: stick bottom left; ATK, ROLL, E and SYS buttons on the right; tap a hotkey box to cast.
 - Fish at the river, mine in the cave to the north-east, fight in the forest, smith and work tomes at the anvil in the house.
 - Gates (purple portals) open each in-game day (20 minutes of play). Inside: beat the boss and step into its light to clear the gate, or take the blue portal home with your loot. Falling in a gate loses that gate's loot.
-- Reaching level 10 opens a trial gate (gold); clearing it ranks you up to D.
+- Reaching a rank's level opens a trial gate (gold); clearing it ranks you up. Ranks run E, D (level 10), C (21), B (34), A (50) and S (70); each step takes clearly more play than the last. Gate labels wear their rank's colour.
 - The game saves every minute, when you enter or leave a gate, and when the page is hidden or closed.
 
 ## Title screen and cloud save
@@ -96,7 +96,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - **Rank-gate bosses.** B1 of every gate is the gate's own rank boss, with its own name, look and attack pattern; B2 to B5 keep the depth bosses. The entrance banner shows the boss and its rank.
   - Slime King (E): jump slams on you; at half HP it splits off 3 slimelings (20% of its HP each) that must also die.
   - Stone Warden (D): falling rocks, then a charge along a line.
-  - Lantern Wraith (C), Bell Colossus (B), Hive Sovereign (A) and Eclipse Monarch (S): sweeping beams, alternating rings, eggs that hatch drones, and a cross and X of beams. They are reached once the rank cap (BALANCE.maxRank, now D) goes up.
+  - Lantern Wraith (C), Bell Colossus (B), Hive Sovereign (A) and Eclipse Monarch (S): sweeping beams, alternating rings, eggs that hatch drones, and a cross and X of beams. The rank cap is S, so all four are met in C to S gates.
   - A trial boss has 25% more HP and follows each phase-two attack with one more.
 - **The finish.** The killing blow slows the game to 30% for 0.4 s with a gold burst.
 - **Ancient Golden Dragon (B5).** At 25% HP it takes off: fire covers the arena except 2 or 3 safe circles that move each wave. Then it lands stunned for 2 s. This repeats until it dies.
@@ -121,7 +121,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 36 achievements cover combat, every boss and the depths, rank ups, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Rank achievements above D (and the C to S rank bosses) join the list on their own when the rank cap rises.
+- 55 achievements cover combat, every boss and the depths, rank ups, class paths, shades, the Ashen Highlands, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
@@ -135,6 +135,40 @@ The gold door beside the house opens an endless climb. Each floor is a generated
 - Banking rule: there is no way out at the entrance. After each boss floor a gold portal leaves and banks the run's loot and Essence. Falling loses everything since entry.
 - From floor 2 each floor rolls one modifier, from floor 10 two: Swift, Haste, Brittle, Fog, Leech, Elite, Drought. They show in the System log and on the HUD line.
 - The best floor is saved as towerBest (save v8) and shown in Status > Bosses. Achievements for floors 10, 25 and 50.
+- The top bar shows the tower floor (F12). The vault's lowest rarity rises with the floor: Uncommon from F5, Rare from F10, Epic from F25.
+
+## Class paths
+
+Reaching rank C opens a choice of three paths (core/classes.ts). The one that fits how you have played is marked Recommended; any can be taken. Bonuses grow at ranks B, A and S.
+- Warden (guard and defence): guarding cuts more damage, a perfect parry heals, more HP per VIT.
+- Hunter (ranged and mobility): bow and dagger hit harder, shorter roll cooldown, longer auto-aim and bow range.
+- Arcanist (skills): skill cooldowns -15% and more, skill damage up, elemental skills a little more.
+- The path is saved as player.calling (save v9). Status shows its icon and name; the hero wears a ring of its colour.
+- The first choice is free and must be made. Changing later costs 5000 Essence, outside gates, from [Change path] in Status: a real cost, so the choice matters, but a wrong pick is not a trap.
+- Paths stack with relics, descent paths and tower modifiers. One achievement per path: reach B rank on it.
+- Pad: the stick or d-pad moves between the cards and A picks; keys 1-3 pick too.
+
+## Elites and shades
+
+Half the gate and tower floors hide one elite among the normal monsters; the tower Elite modifier makes it certain and adds a second (core/companions.ts). Bosses and boss adds are never elites.
+- An elite is 1.35x the size with a gold glow and an "Elite" label: x3 HP, x1.5 damage, x3 XP, double the gear drop chance.
+- Its body stays 5 seconds as a dark silhouette: "Bind [E]" (the interact key, or X on a pad). One roll per elite with the game Rng: 55% + 1% per PER above 5 + half the Luck crit bonus, at most 90%. Success raises it as a shade ("Shade bound: Grey Wolf"); failure crumbles it ("The shade slipped away"). With 12 shades the prompt reads "Roster full".
+- Active shades (1 slot at ranks E-C, 2 at B and A, 3 at S) rise beside the player on every gate and tower floor, follow within 40 px, and go for monsters within 110 px of the player. Monsters ignore them and they take no damage. Damage per hit = monster damage x (0.5 + 0.07 x level).
+- Each kind has an attack interval and a perk: Slime slows, Grey Wolf and Cave Bat are quick, Tusk Boar knocks back, Stone Imp hits 50% harder, Ember Crab burns, Hive Drone heals the player 1% max HP a hit, Void Acolyte pierces a short line.
+- A shade earns a quarter of the XP of each kill it lands; level n needs 60 x n^2 XP, up to level 10.
+- System > Shades lists the roster as cards (picture, level, XP bar, perk) with Set active / Rest and Release (asks first). Mouse, keys and pad all work.
+- Saved as companions and activeShades (save v10). Achievements: Arise (first shade), Legion (8 shades), Kinship (a shade at level 10).
+
+## The Ashen Highlands
+
+A second overworld region east of home (world/ashMap.ts, world/regions.ts), the same 48x32 size and legend.
+- A sandy road on the home map leads to a gap in the east trees. Below rank C a faint barrier blocks it and the log reads "The road east is sealed. Reach rank C." At rank C the screen fades and the player arrives at the Highlands' west gap; the same gap leads back to the home road.
+- The Highlands: a basalt ridge with an ore pocket, a lava river (the water kind, solid, no fishing) with two bridges, a caldera, Cave Bats (C) and Ember Crabs (B) in the field, and three gate spawns. Shared tile art with an ash palette, a molten wash on the lava and falling ash.
+- Emberfall: a smithy with an anvil, a quest board and a merchant. Same panels, offers and jobs as home; the merchant sells 10% cheaper (rounded down, never free).
+- Shrines: Emberfall, Basalt Ridge and Caldera. Dying in the Highlands offers the attuned ones there, and the Home shrine as the way back.
+- Daily gates roll per region. Highland gates open from rank C, are rank C up to the player's rank, and are never trials. Home gates are unchanged.
+- The HUD and the M map name the region; from rank C until the first visit the journal goal is "Take the road east to the Ashen Highlands".
+- Saved as world.region and world.visited (save v11; older saves start at home). Achievements: Wayfarer (reach the Highlands), Emberbound (attune all three Highland shrines).
 
 ## How it fits together
 

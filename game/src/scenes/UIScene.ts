@@ -9,7 +9,10 @@ import { awakeningPanel,loc } from './awakeningPanel';
 import { GEMS } from './stone';
 import { castPlan } from '../game/skillCast';
 import { drawTown, type SmithState } from './town';
-import { FLOOR_COUNT } from '../core/types';
+import { floorLabel, towerDepth } from '../core/tower';
+import { CALLINGS, CALLING_COLORS, type Calling } from '../core/classes';
+import { RANK_COLORS } from '../core/progression';
+import { callingName, drawCallingIcon, drawCallingPanel } from './classPanel';
 import { REVEAL_MS } from './drawReveal';
 import { drawMarket, type MarketTab, type MarketState } from './market';
 import Phaser from 'phaser';
@@ -45,6 +48,7 @@ import type { RecipeDef } from '../data/recipes';
 import { BOSS_SETS } from '../data/bossSets';
 import { AchievementToast } from './achievementToast';
 import { drawAchievementsTab } from './achievementsTab';
+import { drawShadesTab, type ShadesTabState } from './shadesTab';
 import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
 import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
 import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
@@ -88,11 +92,13 @@ function keyLines(): readonly [string, MsgKey][] {
   ];
 }
 
-type Panel ='path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
+type Panel ='class' | 'path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
-export type SystemTab = 'status' | 'gear' | 'souls' | 'fusion' | 'passive' | 'achievements';
+export type SystemTab = 'status' | 'gear' | 'souls' | 'shades' | 'fusion' | 'passive' | 'achievements';
 
 export class UIScene extends Phaser.Scene {
+  /** The class path panel is changing an existing path (paid, can be cancelled), not the first choice. */
+  private callingChange=false;
   private enterPath?: (path:GatePath)=>void;
   private pickPath(path:GatePath){
     if(this.panel!=='path'||!this.enterPath)return;
@@ -135,6 +141,7 @@ export class UIScene extends Phaser.Scene {
   private anvilTab: AnvilTab = 'craft';
   /** The System panel's tab. Not reset in create(), so it is remembered while the game runs. */
   private systemTab: SystemTab = 'status';
+  private shadesState: ShadesTabState = { confirm: null };
   private gearState: GearTabState = { page: 0, selected: null };
   private selectedTome: string | null = null;
   private death: DeathInfo | null = null;
@@ -158,6 +165,7 @@ export class UIScene extends Phaser.Scene {
   private bigMarks!: Phaser.GameObjects.Graphics;
   private mapVersion = -1;
   private mapPlay: PlayScene | null = null;
+  private mapGrid: unknown = null;
   private bigMap: { x: number; y: number; scale: number } | null = null;
   private readonly padEdges = new PadEdges();
   private readonly navRepeat = new NavRepeat();
@@ -325,10 +333,12 @@ export class UIScene extends Phaser.Scene {
       else if (name === 'ENTER' || a === 'attack' || a === 'interact') this.chooseShrine(this.deathPick);
       return;
     }
-    if (this.panel === 'choice' || this.panel === 'path') {
+    if (this.panel === 'choice' || this.panel === 'path' || this.panel === 'class') {
       const i: number = a === 'skill1' ? 0 : a === 'skill2' ? 1 : a === 'skill3' ? 2 : -1;
       if (i >= 0 && this.panel === 'choice') this.pickSkill(i);
+      else if (i >= 0 && this.panel === 'class') { if (!this.callingChange) this.pickCalling(CALLINGS[i]!); }
       else if (i >= 0) this.pickPath(PATHS[i]!);
+      else if (this.panel === 'class' && this.callingChange && a === 'system') this.closeCalling();
       return;
     }
     if (a === 'system') this.toggle('system');
@@ -389,6 +399,10 @@ export class UIScene extends Phaser.Scene {
       this.choiceReady = time + 300;
       this.toggle('choice');
     }
+    // Rank C with no class path yet: the choice opens once any skill pick is done.
+    if (this.panel === 'none' && !play.introducingBoss && !play.dead && !s.core.state.player.pendingSkills && s.core.needsCalling()) {
+      this.openCalling(false);
+    }
     if (this.market.reveal && this.time.now-this.market.reveal.start >= REVEAL_MS) {
       this.market.reveal = undefined;
       if (this.panel === 'draw') this.panelDirty = true;
@@ -422,7 +436,7 @@ export class UIScene extends Phaser.Scene {
     this.logText.setWordWrapWidth(open ? VIEW_W - 16 : 300, true).setMaxLines(open ? 1 : 0);
     this.logText.setText(shown.slice(-3).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel!=='path' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='path' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='shades'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -432,7 +446,11 @@ export class UIScene extends Phaser.Scene {
     this.bars.fillStyle(0x10192e, 0.94).fillRect(4, 4, Math.max(128, this.status.width + 8), 31);
     this.bar(8, 8, 120, 6, hud.hp / hud.maxHp, 0xf05d70);
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x59dfca);
-    const where = st.world.activeGate ? 'B'+(st.world.activeGate.floor ?? 1)+'/'+FLOOR_COUNT : t('hud.day', { day: st.world.day });
+    // A tower run counts floors without end (F12); a gate shows its depth (B2/5).
+    const inTower = s.core.towerRun() !== null;
+    const where = st.world.activeGate ? floorLabel(st.world.activeGate.floor ?? 1, inTower)
+      : st.world.region !== 'home' ? t('hud.dayIn', { region: t(`region.${st.world.region}`), day: st.world.day })
+      : t('hud.day', { day: st.world.day });
     const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : lastInput() === 'pad' ? 'Start' : keyLabel(bindings().system[0]) }) : '';
     this.status.setText(t('hud.status', { level: p.level, rank: p.rank, hp: Math.ceil(hud.hp), maxHp: hud.maxHp, where, points }));
     // The panel's header row sits over this line, so it hides while a panel is open.
@@ -474,7 +492,8 @@ export class UIScene extends Phaser.Scene {
     this.keysText.setVisible(!play.introducingBoss && !touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
     const floorKeys = ['depth.b1','depth.b2','depth.b3','depth.b4','depth.b5'] as const;
-    this.clock.setText(st.world.activeGate ? t(floorKeys[(st.world.activeGate.floor ?? 1)-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
+    const depth = st.world.activeGate ? (inTower ? towerDepth(st.world.activeGate.floor ?? 1) : st.world.activeGate.floor ?? 1) : 1;
+    this.clock.setText(st.world.activeGate ? t(floorKeys[depth-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
       .setVisible(!play.introducingBoss && this.panel === 'none');
     setMusic(pickTrack({ inGate: !!st.world.activeGate, bossNear: !!hud.boss, night: isNight(f), dead: this.panel === 'death' || play.dead === true }));
     this.promptText.setText(open || play.introducingBoss ? '' : hud.prompt);
@@ -535,8 +554,10 @@ export class UIScene extends Phaser.Scene {
 
   private updateMap(play: PlayScene, time: number, hideGuide:boolean): void {
     const view = play.mapView();
-    if (play !== this.mapPlay || view.version !== this.mapVersion) {
+    // A region change restarts the same scene with a new grid, so the grid is compared too.
+    if (play !== this.mapPlay || view.version !== this.mapVersion || view.grid !== this.mapGrid) {
       this.mapPlay = play;
+      this.mapGrid = view.grid;
       this.mapVersion = view.version;
       const key = paintMap(this, view);
       const sc = Math.min(MM_W / view.grid.width, MM_H / view.grid.height);
@@ -550,7 +571,7 @@ export class UIScene extends Phaser.Scene {
     this.guideArrow.setVisible(false);
     if(guide){
       const id=goal(session().core.state);
-      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):null;
+      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):id==='east'||id==='west'?bearing(view,'road'):null;
       const path=session().core.state.world.activeGate?.path;
       this.guide.setText((path?pathName(path)+' • ':'')+objective(id)+(target?'   '+target.tiles:'')+'    [Esc]');
       if(target)this.guideArrow.setVisible(true).setRotation(target.angle);
@@ -613,6 +634,11 @@ export class UIScene extends Phaser.Scene {
 
   private toggle(p: Panel): void {
     if (this.settingsOpen() || playScene()?.introducingBoss || this.panel === 'death' || this.panel === 'choice') return;
+    // The first path choice must be made; a change can be backed out of (B, or the same key again).
+    if (this.panel === 'class') {
+      if (this.callingChange && p === 'class') this.closeCalling();
+      return;
+    }
     if(this.panel==='path' && p!=='path')return;
     if(p==='path'){
       if(this.panel==='path')this.enterPath=undefined;
@@ -702,6 +728,10 @@ export class UIScene extends Phaser.Scene {
       this.drawChoice();
       return;
     }
+    if (this.panel === 'class') {
+      drawCallingPanel(this.panelKit(), { change: this.callingChange, pick: (c) => this.pickCalling(c), cancel: () => this.closeCalling() });
+      return;
+    }
     if (this.panel === 'death') {
       this.drawDeath();
       return;
@@ -732,6 +762,48 @@ export class UIScene extends Phaser.Scene {
     // The longer Chinese and Japanese label slides left so it stays on the screen.
     if (close.x + close.width > VIEW_W - 28) close.setX(VIEW_W - 28 - close.width);
     this.panelLayer.add(close);
+  }
+
+  /** Open the class path panel: the first choice (from the update loop) or a paid change (from Status). Public for the e2e test. */
+  openCalling(change: boolean): void {
+    if (this.panel !== 'none' && !(change && this.panel === 'system')) return;
+    const play = playScene();
+    if (!play) return;
+    this.callingChange = change;
+    this.panel = 'class';
+    this.choiceReady = this.time.now + 300;
+    for (const c of this.pads) if (c.input) c.input.enabled = false;
+    play.uiOpen = true;
+    play.pauseForChoice(true);
+    this.drawPanel();
+    sfx('panelOpen');
+  }
+
+  private closeCalling(): void {
+    if (this.panel !== 'class') return;
+    this.panel = 'none';
+    this.callingChange = false;
+    for (const c of this.pads) if (c.input) c.input.enabled = true;
+    const play = playScene();
+    if (play) {
+      play.uiOpen = false;
+      play.pauseForChoice(false);
+    }
+    this.drawPanel();
+    sfx('panelClose');
+  }
+
+  private pickCalling(c: Calling): void {
+    if (this.panel !== 'class' || this.time.now < this.choiceReady) return;
+    const s = session();
+    if (!s.run(s.core.chooseCalling(c)).ok) {
+      this.drawPanel();
+      return;
+    }
+    s.note(t('class.chosen', { name: callingName(c) }));
+    sfx('skillNew');
+    s.save();
+    this.closeCalling();
   }
 
   private pickSkill(index: number): void {
@@ -903,21 +975,32 @@ export class UIScene extends Phaser.Scene {
   showSystemTab(tab: SystemTab): void {
     this.systemTab = tab;
     this.gearState.selected = null;
+    this.shadesState.confirm = null;
     if (this.panel === 'system') this.drawPanel();
   }
 
   private drawSystem(): void {
     const title = this.text(28, 26, t('sys.title'), '#7de5da');
-    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')],['achievements',loc('Achievements','成就','実績')]];
-    let tx = 28 + title.width + 18;
-    for (const [id, label] of tabs) {
-      const tab = this.button(tx, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id));
-      if (id === this.systemTab) this.panelLayer.add(this.add.rectangle(tx, 36, tab.width, 1, 0xffcf77).setOrigin(0));
+    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['shades',t('sys.tabShades')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')],['achievements',loc('Achievements','成就','実績')]];
+    // Spaced by measured width (Chinese and Japanese characters are wider than Latin ones), closer
+    // together when the row would run into [ Close ].
+    const buttons = tabs.map(([id, label]) => this.button(0, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id)));
+    const probe = this.add.text(0, 0, t('ui.close'), font());
+    const closeLeft = Math.min(VIEW_W - 60, VIEW_W - 28 - probe.width);
+    probe.destroy();
+    const start = 28 + title.width + 14, room = closeLeft - 6 - start;
+    const used = buttons.reduce((sum, b) => sum + b.width, 0);
+    const gap = Math.max(3, Math.min(11, (room - used) / (buttons.length - 1)));
+    let tx = start;
+    tabs.forEach(([id], i) => {
+      const tab = buttons[i]!.setX(Math.round(tx));
+      if (id === this.systemTab) this.panelLayer.add(this.add.rectangle(tab.x, 36, tab.width, 1, 0xffcf77).setOrigin(0));
       this.panelLayer.add(tab);
-      tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
-    }
+      tx += tab.width + gap;
+    });
     if (this.systemTab === 'gear') new GearTab(this.panelKit(), session(), this.gearState).draw();
     else if (this.systemTab === 'achievements') drawAchievementsTab(this.panelKit(), this.achState);
+    else if (this.systemTab === 'shades') drawShadesTab(this.panelKit(), this.shadesState);
     else if(this.systemTab==='fusion' || this.systemTab==='souls')awakeningPanel(this.panelKit(),this.systemTab==='fusion');
     else if(this.systemTab==='passive'){
       this.text(34,48,loc('Always active • No hotkey required','自动生效 • 无需快捷键','常時発動 • キー設定不要'),'#8fe3ce');
@@ -955,7 +1038,9 @@ export class UIScene extends Phaser.Scene {
     const st = s.core.state;
     const p = st.player;
     let y = 42;
-    this.text(28, y, t('sys.header', { level: p.level, rank: p.rank, points: p.statPoints }), '#7de5da');
+    const header = this.text(28, y, t('sys.header', { level: p.level, rank: p.rank, points: p.statPoints }), '#7de5da');
+    // A badge in the rank's colour.
+    this.panelLayer.add(this.add.rectangle(header.x + header.width + 6, y + 1, 5, 9, RANK_COLORS[p.rank]).setOrigin(0));
     y += 14;
     for (const stat of STATS) {
       this.text(28, y, t(`stat.${stat}`));
@@ -971,7 +1056,17 @@ export class UIScene extends Phaser.Scene {
       this.text(110, y, String(m.level));
       y += 11;
     }
-    y += 4;
+    y += 3;
+    // The class path: its icon and name, and a paid change.
+    const calling = p.calling;
+    if (calling) {
+      const g = this.add.graphics();
+      this.panelLayer.add(g);
+      drawCallingIcon(g, calling, 34, y + 5, 0.55);
+      const line = this.text(44, y, t('class.status', { name: callingName(calling) }), '#' + CALLING_COLORS[calling].toString(16).padStart(6, '0'));
+      this.panelLayer.add(this.button(48 + line.width, y, t('class.change'), () => this.openCalling(true)));
+    } else this.text(28, y, t('class.none'), '#a3b7cb', 8);
+    y += 14;
     // Sound, display, language and keys live in Settings.
     this.panelLayer.add(this.button(28, y, t('opt.open'), () => this.openSettings()));
 

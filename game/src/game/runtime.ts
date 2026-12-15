@@ -1,4 +1,4 @@
-import type { Grid, Point } from '../world/map';
+import type { Grid, Point, TileKind } from '../world/map';
 import type { Session } from './session';
 
 export interface HotkeyView {
@@ -26,7 +26,7 @@ export interface HudState {
 export interface MapMarker {
   x: number;
   y: number;
-  kind: 'chest' | 'deeper' | 'gate' | 'trial' | 'anvil' | 'draw' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off';
+  kind: 'chest' | 'deeper' | 'gate' | 'trial' | 'anvil' | 'draw' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off' | 'road';
 }
 
 /** What the map shows of the scene the player is in. All positions are in tiles. */
@@ -39,6 +39,8 @@ export interface MapView {
   player: Point;
   markers: MapMarker[];
   title: string;
+  /** Map colours that differ from the usual ones (the Highlands' ash and lava). */
+  colors?: Partial<Record<TileKind, number>>;
 }
 
 /** What the death screen shows. */

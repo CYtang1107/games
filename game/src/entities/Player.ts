@@ -36,6 +36,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private weapon!: Phaser.GameObjects.Image;
   private armorSuffix='';
   private aura!: Phaser.GameObjects.Image;
+  /** The class path's ring under the feet, and its colour (null: no path). */
+  private ring!: Phaser.GameObjects.Image;
+  private ringColor: number | null = null;
   private sheen!: Phaser.GameObjects.Image;
   private weaponAnim: { style: AttackPose; at: number; ms: number; x: number; y: number } | null = null;
 
@@ -49,6 +52,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     (this.body as Phaser.Physics.Arcade.Body).setSize(8, 6).setOffset(4, 10);
     this.look = new Look(this);
     this.aura=scene.add.image(x,y,'light').setDepth(4.8).setDisplaySize(29,29).setVisible(false);
+    this.ring=scene.add.image(x,y,'light').setDepth(4.75).setDisplaySize(22,9).setVisible(false);
     this.sheen=scene.add.image(x,y,'light').setDepth(4.85).setDisplaySize(16,16).setVisible(false);
     this.shield = scene.add.image(x, y, 'shield').setVisible(false);
     // The new diagonal icons have their grip at the lower left.
@@ -63,6 +67,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       .setDepth(this.facing.y < -0.5 ? 4.9 : 5.1).setFlipX(this.facing.x < 0);
     this.placeWeapon();
     this.aura.setPosition(this.x,this.y).setAlpha(this.alpha*(0.28+0.1*Math.sin(time/310)));
+    this.ring.setPosition(this.x,this.y+7).setAlpha(this.alpha*(0.55+0.15*Math.sin(time/420))).setVisible(this.ringColor!==null && this.visible);
     if(this.radiant)this.sheen.setRotation(this.scene.time.now/410).setScale(0.32+0.06*Math.sin(this.scene.time.now/190));
     this.sheen.setPosition(this.weapon.x,this.weapon.y).setAlpha(this.weapon.visible?(this.weaponAnim?0.66:0.35):0);
   }
@@ -83,6 +88,18 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const hues:Record<string,number>={bow:0x63eeff,hammer:0xb0eaff,sword:0xff752a,dagger:0xff3266,axe:0xce81ff,spear:0x65ffbf};
     const hue=hues[weapon?.baseId.split('_').pop()??''];
     if(weapon)this.sheen.setTint(this.radiant && hue?hue:RARITY_COLOR[weapon.rarity]);
+  }
+
+  /** A soft ring of the class path's colour under the hero; null hides it. Cheap to call every frame. */
+  showCalling(color: number | null): void {
+    if (color === this.ringColor) return;
+    this.ringColor = color;
+    if (color !== null) this.ring.setTint(color);
+  }
+
+  /** The ring's colour, for the e2e test. */
+  callingColor(): number | null {
+    return this.ringColor;
   }
 
   setWeapon(icon: Icon | null): void {
@@ -139,6 +156,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.shield?.destroy();
     this.weapon?.destroy();
     this.aura?.destroy();
+    this.ring?.destroy();
     this.sheen?.destroy();
     super.destroy(fromScene);
   }

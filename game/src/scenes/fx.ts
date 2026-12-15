@@ -79,10 +79,10 @@ export class Fx {
     this.floatText(x, y - 14, 'LEVEL UP', '#ffd040', '10px', 1100);
   }
 
-  /** A floating number: white for damage dealt, big yellow for a critical hit, red for damage taken. */
-  number(x: number, y: number, amount: number, kind: 'dealt' | 'crit' | 'taken'): void {
-    const color = kind === 'crit' ? '#ffe066' : kind === 'taken' ? '#ff7070' : '#ffffff';
-    this.floatText(x, y - 8, String(amount), color, kind === 'crit' ? '11px' : '8px', 650);
+  /** A floating number: white for damage dealt, big yellow for a critical hit, red for damage taken, green for healing. */
+  number(x: number, y: number, amount: number, kind: 'dealt' | 'crit' | 'taken' | 'heal'): void {
+    const color = kind === 'crit' ? '#ffe066' : kind === 'taken' ? '#ff7070' : kind === 'heal' ? '#8ef0a8' : '#ffffff';
+    this.floatText(x, y - 8, (kind === 'heal' ? '+' : '') + String(amount), color, kind === 'crit' ? '11px' : '8px', 650);
   }
 
   shake(strong = false): void {

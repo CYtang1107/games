@@ -2,6 +2,13 @@ import { BALANCE } from '../data/balance';
 import { fail, ok, type Notice, type Result } from './notices';
 import { RANKS, rankIndex, type ActivityId, type PlayerState, type Rank, type StatId } from './types';
 
+/** Each rank's colour in the UI: gate labels, the Status rank badge and the path panel. */
+export const RANK_COLORS: Record<Rank, number> = {
+  E: 0xb8c4d0, D: 0x7fe0a0, C: 0x6fc8ff, B: 0xc39bff, A: 0xffb35c, S: 0xff5f6d,
+};
+
+export const rankInk = (rank: Rank): string => '#' + RANK_COLORS[rank].toString(16).padStart(6, '0');
+
 export function xpToNext(level: number): number {
   return Math.floor(50 * Math.pow(level, 1.5));
 }

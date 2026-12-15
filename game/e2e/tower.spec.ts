@@ -15,6 +15,9 @@ test('enter the tower, clear floor 1, climb to floor 2 with a modifier line', as
     return d?.ready && d.towerFloor===1;
   });
   expect(await page.evaluate(()=>(globalThis as any).ascentGame.scene.getScene('dungeon').hud().tower)).toBe('F1');
+  // The top bar counts tower floors, not gate depths.
+  await expect.poll(()=>page.evaluate(()=>(globalThis as any).ascentGame.scene.getScene('ui').status.text)).toContain('F1');
+  expect(await page.evaluate(()=>(globalThis as any).ascentGame.scene.getScene('ui').status.text)).not.toContain('B1/5');
   await page.evaluate(async url=>{
     const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
     d.player.grantInvuln(0,999999);

@@ -45,3 +45,22 @@ it('tower achievements unlock from the best floor', () => {
   expect(got).toContain('tower_25');
   expect(got).not.toContain('tower_50');
 });
+
+it('a tower vault follows the tower floor, not the five-floor gate rule', () => {
+  const vaultAt = (floor: number, seed: number) => {
+    const core = GameCore.newGame(seed);
+    core.enterTower();
+    core.towerRun()!.floor = floor;
+    core.clearTowerFloor();
+    expect(core.openChest('vault').ok).toBe(true);
+    return core.towerRun()!.loot.gear.at(-1)!.rarity;
+  };
+  const rank = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+  for (let seed = 1; seed <= 12; seed++) {
+    expect(rank.indexOf(vaultAt(10, seed))).toBeGreaterThanOrEqual(2);
+    expect(rank.indexOf(vaultAt(25, seed))).toBeGreaterThanOrEqual(3);
+  }
+  // Floors 3 and 5 of the tower no longer get the gate's Rare and Epic minimums.
+  const low = Array.from({ length: 30 }, (_, i) => vaultAt(5, 100 + i));
+  expect(low.some((r) => rank.indexOf(r) < 2)).toBe(true);
+});

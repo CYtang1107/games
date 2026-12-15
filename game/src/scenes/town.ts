@@ -51,7 +51,9 @@ export function drawTown(kit:PanelKit, mode:TownPanel, state:SmithState) {
   if(mode==='merchant'){
     text(29,48,t('v.trade'),gold);
     text(248,48,t('v.supply'),gold);
-    OFFERS.forEach(({id,qty,price},i)=>{
+    // Prices where the player stands: Emberfall's merchant sells cheaper.
+    OFFERS.forEach(({id,qty},i)=>{
+      const price=core.offerPrice(i);
       const buy=price<0, x=buy?248:28, y=65+(buy?i-6:i)*25;
       const have=st.inventory.materials[id]??0;
       box(x,y,204,23);

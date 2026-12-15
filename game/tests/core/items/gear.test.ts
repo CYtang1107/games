@@ -44,3 +44,16 @@ describe('rollGear', () => {
     }
   });
 });
+
+describe('bag filters', () => {
+  it('has an Accessories filter holding helms and charms', async () => {
+    const { BAG_FILTERS, filterBag } = await import('../../../src/core/items/gear');
+    expect(BAG_FILTERS.map((f) => f.id)).toEqual(['all', 'weapon', 'armor', 'tool', 'accessory']);
+    const g = (id: string, slot: 'weapon' | 'armor' | 'tool' | 'helm' | 'charm') => ({ id, baseId: id, name: id, slot, rarity: 'common' as const, affixes: [] });
+    const bag = [g('a', 'weapon'), g('b', 'helm'), g('c', 'armor'), g('d', 'charm'), g('e', 'tool')];
+    expect(filterBag(bag, 0).map((x) => x.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(filterBag(bag, 4).map((x) => x.id)).toEqual(['b', 'd']);
+    expect(filterBag(bag, 3).map((x) => x.id)).toEqual(['e']);
+    expect(filterBag(bag, 99).map((x) => x.id)).toHaveLength(5);
+  });
+});

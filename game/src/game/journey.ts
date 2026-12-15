@@ -1,5 +1,6 @@
 import type { GameState } from '../core/types';
 import type { MapView,MapMarker } from './runtime';
+import { roadOpen } from '../world/regions';
 
 export function goal(state:Readonly<GameState>){
   const gate=state.world.activeGate;
@@ -8,11 +9,14 @@ export function goal(state:Readonly<GameState>){
     if(!gate.opened?.includes('vault'))return 'vault';
     return (gate.floor??1)===5?'bank':'choice';
   }
-  if(!state.loot.prayed && !state.inventory.gear.length)return 'draw';
+  // The Lucky Draw and rank trials stand only at home: away, the draw is skipped and a trial sends the player west.
+  const home=(state.world.region??'home')==='home';
+  if(home && !state.loot.prayed && !state.inventory.gear.length)return 'draw';
   if(!state.equipped.weapon && state.inventory.gear.some(g=>g.slot==='weapon'))return 'equip';
   if(!state.equipped.armor && state.inventory.gear.some(g=>g.slot==='armor'))return 'armor';
   if(!state.tally?.kills)return 'combat';
-  if(state.world.gates.some(g=>g.trial))return 'trial';
+  if(roadOpen(state.player.rank) && !state.world.visited?.includes('ash'))return 'east';
+  if(state.world.gates.some(g=>g.trial))return home?'trial':'west';
   return state.world.gates.length?'gate':'rest';
 }
 

@@ -6,6 +6,7 @@ import type { Rarity } from '../core/types';
 import { sfx } from '../audio/player';
 import type { SfxId } from '../audio/sounds';
 import type { Monster } from '../entities/Monster';
+import { isDummy } from '../entities/TrainingDummy';
 import { damage, stagger } from '../game/combat';
 import { session } from '../game/runtime';
 import { distToSegment } from '../game/skillCast';
@@ -240,9 +241,10 @@ export class WeaponAttacks {
     for (const m of targets) {
       if (!m.active) continue;
       const crit = Math.random() < stats.critChance + (o.critBonus ?? 0);
-      if (crit) session().send({ type: 'CriticalHit' });
+      // The training dummy is practice only: no crit or weapon events, so it cannot grow tags.
+      if (crit && !isDummy(m)) session().send({ type: 'CriticalHit' });
       first ??= { x: m.x, y: m.y };
-      hit.push(m);
+      if (!isDummy(m)) hit.push(m);
       const drain=legendary && this.kind==='dagger' && crit;
       this.host.hit(m, damage(stats.attack * mult, 0, crit), { slow, crit, knockback: o.knockback },
         drain?{...stats,lifesteal:stats.lifesteal+0.15}:stats);

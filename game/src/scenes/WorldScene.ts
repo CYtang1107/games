@@ -4,6 +4,9 @@ import Phaser from 'phaser';
 import { sfx } from '../audio/player';
 import type { Gate } from '../core/types';
 import { Monster } from '../entities/Monster';
+import { DUMMY_SWING_MS, DUMMY_WINDUP_MS, TrainingDummy } from '../entities/TrainingDummy';
+import { activeQuest } from '../core/tutorial';
+import { blockOutcome } from '../game/guard';
 import { dayFraction, nightDarkness } from '../game/daylight';
 import { Mining, OreField } from '../game/mining';
 import { session, type MapMarker, type MapView } from '../game/runtime';
@@ -22,6 +25,10 @@ import type { Light } from './lighting';
 const DRAW_TILE = { x: 2, y: 27 };
 const DRAW_X = (DRAW_TILE.x+0.5)*TILE;
 const DRAW_Y = (DRAW_TILE.y+0.5)*TILE;
+/** The training dummy stands east of the house, clear of the paths to the draw, the shops and the gates. */
+export const DUMMY_TILE = { x: 16, y: 24 };
+/** It swings only at a player this close (and only during the guard and parry quests). */
+const DUMMY_RANGE = 3 * TILE;
 
 type GateOutcome = 'GateLeft' | 'GateCleared' | 'GateFailed';
 
@@ -45,6 +52,11 @@ export class WorldScene extends ArenaScene {
   private gateKey = '';
   private shrineSprites = new Map<string, { rune: Phaser.GameObjects.Image; motes?: Phaser.GameObjects.Particles.ParticleEmitter }>();
   private shrineKey = '';
+  /** The training dummy (home only), or null. */
+  dummy: TrainingDummy | null = null;
+  /** Where the player stood last frame, and the part of a tile walked since the last whole one (the move quest). */
+  private lastStep: { x: number; y: number } | null = null;
+  private walked = 0;
 
   constructor() {
     super('world');
@@ -210,6 +222,9 @@ export class WorldScene extends ArenaScene {
     this.barrierZone = undefined;
     this.drawLabel = undefined;
     this.towerLabel = undefined;
+    this.dummy = null;
+    this.lastStep = null;
+    this.walked = 0;
     const wake = data?.wake ? shrineById(data.wake) : undefined;
     const start = wake ? respawnTile(wake) : data?.arrive ?? this.map.playerSpawn;
     this.mining = new Mining();
@@ -226,6 +241,7 @@ export class WorldScene extends ArenaScene {
       dressMine(this);
       this.drawLuckyStand();
       this.drawTowerDoor();
+      this.placeDummy();
     }
     this.drawRoad();
     this.createTown();
@@ -265,6 +281,72 @@ export class WorldScene extends ArenaScene {
     if (active) {
       s.note(tr('note.backInGate'));
       this.time.delayedCall(1, () => this.enterGate(active.gateId, true));
+    }
+  }
+
+  private placeDummy(): void {
+    const x = (DUMMY_TILE.x + 0.5) * TILE, y = (DUMMY_TILE.y + 0.5) * TILE;
+    this.dummy = new TrainingDummy(this, x, y, tr('v.dummy'));
+    this.physics.add.collider(this.player, this.dummy);
+  }
+
+  protected weaponTargets(): Monster[] {
+    const live = super.weaponTargets();
+    return this.dummy?.active ? [...live, this.dummy] : live;
+  }
+
+  /** The move quest: whole tiles walked (a jump such as a respawn or a test teleport does not count). */
+  private trackWalk(): void {
+    const { x, y } = this.player;
+    const last = this.lastStep;
+    this.lastStep = { x, y };
+    if (!last || activeQuest(session().core.state) !== 'move') return;
+    const d = Math.hypot(x - last.x, y - last.y);
+    if (d <= 0 || d > TILE) return;
+    this.walked += d;
+    if (this.walked < TILE) return;
+    const tiles = Math.floor(this.walked / TILE);
+    this.walked -= tiles * TILE;
+    session().quest({ type: 'walked', tiles });
+  }
+
+  /**
+   * During the guard and parry quests the dummy winds up (a red tell) and swings at a near player every few seconds.
+   * The swing deals no damage; guarding or parrying it uses the same guard rules as a monster's strike.
+   */
+  private updateDummy(now: number): void {
+    const d = this.dummy;
+    if (!d?.active) return;
+    if (d.label.text !== tr('v.dummy')) d.label.setText(tr('v.dummy'));
+    const q = activeQuest(session().core.state);
+    const near = Phaser.Math.Distance.Between(this.player.x, this.player.y, d.x, d.y) <= DUMMY_RANGE;
+    if ((q !== 'guard' && q !== 'parry') || !near || this.uiOpen || this.dead) {
+      d.windupAt = null;
+      d.nextSwingAt = Math.max(d.nextSwingAt, now + 600);
+    } else if (d.windupAt === null && now >= d.nextSwingAt) {
+      d.windupAt = now;
+      d.setFlipX(this.player.x < d.x);
+    } else if (d.windupAt !== null && now - d.windupAt >= DUMMY_WINDUP_MS) {
+      d.windupAt = null;
+      d.nextSwingAt = now + DUMMY_SWING_MS - DUMMY_WINDUP_MS;
+      d.swing(this.player.x);
+      this.dummySwing(now);
+    }
+    d.showTell(now);
+    d.showTint(now);
+  }
+
+  private dummySwing(now: number): void {
+    const g = blockOutcome(0, this.player.guardSince, now);
+    if (g.blocked && this.player.exposed(now)) {
+      sfx(g.parry ? 'parry' : 'block');
+      this.fx.hit(this.player.x + this.player.facing.x * 6, this.player.y + this.player.facing.y * 4, g.parry);
+      if (g.parry) this.fx.hitStop(60);
+      // Not a Block event: the dummy must not grow the guard tag or the parry count.
+      session().quest({ type: 'block', parry: g.parry });
+    } else {
+      sfx('swing');
+      this.fx.number(this.player.x, this.player.y - 10, 0, 'taken');
     }
   }
 
@@ -336,6 +418,8 @@ export class WorldScene extends ArenaScene {
   protected interact(input: InputSnapshot, delta: number, now: number): void {
     const s = session();
     this.healAtSpawn(delta);
+    this.trackWalk();
+    this.updateDummy(now);
     this.mineBar.clear();
     if (this.mining.progress === 0) this.mineQuarter = 0;
     this.refreshOres(now);

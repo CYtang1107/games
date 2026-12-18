@@ -51,6 +51,11 @@ export function startGame(scene: Phaser.Scene, s: Session, persistent: boolean, 
       if (document.visibilityState === 'hidden') saveNow();
     });
   }
+  // A new game plays the story intro first; it starts the world when it ends or is skipped.
+  if (s.core.state.world.introSeen === false) {
+    scene.scene.start('intro');
+    return;
+  }
   scene.scene.start('world');
   scene.scene.launch('ui');
 }

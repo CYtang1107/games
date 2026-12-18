@@ -143,6 +143,11 @@ export class GameCore {
     return notices;
   }
 
+  /** The story intro has played (or was skipped): it does not play again for this save. */
+  markIntroSeen(): void {
+    this.s.world.introSeen = true;
+  }
+
   /** Settings > Tutorial off: end the quest chain now, with no rewards. */
   endTutorial(): boolean {
     return endTutorial(this.s);

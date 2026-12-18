@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "build": "node build.cjs"
+    "build": "node build.cjs",
+    "test": "node --test duet.test.mjs",
+    "check": "npm run build && node check.cjs"
   },
   "keywords": [],
   "author": "",
@@ -14,6 +16,7 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
     "prettier": "^3.10.3"
   }
 }

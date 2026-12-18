@@ -23,6 +23,31 @@ const assert = require('node:assert/strict')
       page.waitForSelector('body[data-mode="' + mode + '"]', { timeout: 16000 })
     await wait('title')
     await shot('opening')
+    await page.click('#duet')
+    await wait('duet')
+    await page.click('#mother')
+    await page.click('#reset')
+    await page.click('#help')
+    await page.waitForSelector('text=Call Mother next')
+    await page.click('#leave')
+    await page.click('#duet')
+    for (const [i, route] of ['112', '11122', '1112222'].entries()) {
+      await page.waitForSelector(
+        'text=' + ['First echo', 'Undertow', 'Two hearts'][i],
+      )
+      if (i === 2) {
+        await shot('duet')
+        await page.setViewportSize({ width: 390, height: 844 })
+        await shot('duet-mobile')
+        await page.setViewportSize({ width: 1100, height: 700 })
+      }
+      for (const k of route) await page.keyboard.press(k)
+    }
+    await wait('coda')
+    await page.waitForSelector('text=Perfect harmony')
+    await page.click('#duet')
+    await page.keyboard.press('Escape')
+    await wait('title')
     await page.click('#go')
     const u = 700 / 7.3
     let level = 0

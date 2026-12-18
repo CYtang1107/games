@@ -1,3 +1,4 @@
+import * as echo from './echo'
 import { whale } from './whale'
 import { backdrop } from './ocean'
 import { charts, step, remaining, solve } from './paths'
@@ -105,8 +106,16 @@ function enter(next) {
           : 'Listen. A third voice is singing beneath the ice.'
         : line,
   )
-  $('go').hidden = !title && !end
-  for (const id of ['reset', 'meter', 'help']) $(id).hidden = !turn && !trace
+  const duet = mode === 'duet',
+    coda = mode === 'coda'
+  $('voices').hidden = !duet
+  $('leave').hidden = !duet
+  $('duet').hidden = !title && !end && !coda
+  text('duet', 'Echo duet')
+  $('go').hidden = !title && !end && !coda
+  $('reset').disabled = $('help').disabled = false
+  for (const id of ['reset', 'meter', 'help'])
+    $(id).hidden = !turn && !trace && !duet
   text('go', title ? 'Begin the journey' : 'Play again')
   text('reset', trace ? 'Undo' : 'Reset')
   text('help', 'Hint')
@@ -125,6 +134,11 @@ function enter(next) {
             : 'Follow the song…',
   )
   canvas.style.cursor = trace ? 'pointer' : turn ? 'grab' : 'default'
+  if (duet) {
+    text('reset', 'Undo')
+    echo.startDuet()
+  }
+  if (coda) echo.finish()
   if (turn) {
     yaw = a
     pitch = b
@@ -212,7 +226,10 @@ function begin() {
   text('hint', 'Tap or press Enter to skip')
 }
 $('go').onclick = begin
+$('duet').onclick = () => enter('duet')
+$('leave').onclick = () => enter('title')
 function reset() {
+  if (mode === 'duet') return echo.undo()
   if (mode === 'trace') {
     if (path.length > 1) path.pop()
     help = false
@@ -227,6 +244,7 @@ function reset() {
 }
 $('reset').onclick = reset
 function hint() {
+  if (mode === 'duet') return echo.guide()
   if (mode !== 'trace' && mode !== 'turn') return
   assisted = true
   help = true
@@ -315,6 +333,10 @@ onkeydown = (e) => {
   )
     return
   if (e.repeat) return
+  if (mode === 'duet') {
+    if (e.key === 'Escape') enter('title')
+    if (['1', '2'].includes(e.key)) echo.call(+e.key - 1)
+  }
   if (e.key === 'Enter' && mode === 'intro') enter('turn')
   if (e.key === 'Enter' && ['title', 'end'].includes(mode)) begin()
   if (e.key === 'Backspace' || e.key === 'r') reset()
@@ -484,12 +506,14 @@ function frame(ms) {
   const t = reduced ? 0 : clock
   sky(g, t)
   music(stage)
-  if (mode === 'intro') prologue()
+  if (mode === 'duet') {
+    if (echo.drawDuet(g, w, h, dt, reduced)) enter('coda')
+  } else if (mode === 'intro') prologue()
   else if (mode === 'turn') rotate(dt)
   else if (mode === 'trace') trace(t)
   else if (mode === 'cross') crossing()
   else {
-    const end = mode === 'end'
+    const end = mode === 'end' || mode === 'coda'
     const y = h * 0.53 + u * 0.09 * Math.sin(t * 1.1)
     whale(
       g,

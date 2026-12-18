@@ -23,10 +23,18 @@ body[data-mode=title] footer{bottom:8%}
 [hidden]{display:none!important}
 @media(max-aspect-ratio:1/1){header,body[data-mode=title] header{top:12%}footer{bottom:9%}#bar{gap:.5em}button{padding:.8em}#meter{min-width:8em}nav{top:0}}
 @media(max-height:480px){header{top:2%}footer{bottom:2%}#bar{margin-top:.4em}nav{top:0}button{padding:.55em}#story{font-size:12px}}
+#voices{display:flex;justify-content:center;gap:1em;margin:0 auto .6em}
+#voices button{border-radius:12px;min-width:12em;line-height:1.7}
+#voices span{display:block;font-weight:400;letter-spacing:.07em;text-transform:none}
+#mother{color:#ffdd96;border-color:#ffdc92}#calf{color:#99fff9;border-color:#8bf0f0}
+#voices button:disabled{opacity:.55;cursor:default}
+body[data-mode=duet] footer{bottom:2%}
+body[data-mode=duet] #bar{margin-top:.45em}
+@media(max-width:530px){#bar{gap:.4em;flex-wrap:wrap}#go{padding:1em 1.4em}#voices button{min-width:0}#voices{gap:.6em}}
+@media(max-height:540px){#voices{margin-bottom:2px}#voices span{display:inline;margin-left:1em}#voices button{padding:.3em .6em}body[data-mode=duet] #bar{margin-top:2px}}
 </style></head>
 <body><canvas aria-label="Whalefall sky puzzle"></canvas>
 <header><small id="chapter"></small><h1 id="title">Whalefall</h1><div id="story">Loading the sky…</div></header>
 <nav><button id="motion">Motion</button><button id="sound">Sound on</button></nav>
-<footer><div id="hint"></div><div id="bar"><button id="reset">Reset</button><small id="meter"></small><button id="help">Hint</button><button id="go">Begin</button></div></footer>
+<footer><div id="voices" hidden><button id="mother">1 · Mother<span id="mstep"></span></button><button id="calf">2 · Calf<span id="cstep"></span></button></div><div id="hint"></div><div id="bar"><button id="reset">Reset</button><small id="meter"></small><button id="help">Hint</button><button id="go">Begin</button><button id="duet">Echo duet</button><button hidden id="leave">Home</button></div></footer>
 <script>/*game*/</script></body></html>
-

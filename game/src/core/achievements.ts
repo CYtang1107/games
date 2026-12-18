@@ -93,8 +93,6 @@ const ach = (id: string, name: string, icon: string, en: string, zh: string, ja:
 
 /** The full list, in the order the Achievements tab shows it. */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
-  // The first-steps quests (see core/tutorial.ts): a moment, so a migrated save does not earn it for free.
-  ach('first_light', 'First Light', 'tome_vigor', 'Finish the first-steps quests.', '完成新手任务。', '最初のクエストをすべて達成する。'),
   // Combat
   ach('first_blood', 'First Blood', 'copper_sword', 'Defeat your first monster.', '击败第一只怪物。', '初めてモンスターを倒す。', (s) => count(s, 'kills') >= 1),
   ach('centurion', 'Centurion', 'copper_axe', 'Defeat 100 monsters.', '击败 100 只怪物。', 'モンスターを100体倒す。', (s) => count(s, 'kills') >= 100),
@@ -145,6 +143,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   ach('first_ore', 'Strike the Vein', 'iron_pickaxe', 'Mine your first ore.', '开采第一块矿石。', '初めて鉱石を掘る。', (s) => count(s, 'ore') >= 1),
   // Lucky Draw, quests, puzzles, Luck
   ach('draw_legendary', "Fortune's Favourite", 'golden_dragon_charm', 'Draw a Legendary at the Lucky Draw.', '在幸运抽奖中抽到传说装备。', 'ラッキードローでレジェンダリーを引く。'),
+  // The first-steps quests (see core/tutorial.ts): a moment, so a migrated save does not earn it for free.
+  ach('first_light', 'First Light', 'tome_vigor', 'Finish the first-steps quests.', '完成新手任务。', '最初のクエストをすべて達成する。'),
   ach('quest', 'Odd Jobs', 'copper', 'Claim a reward from the quest board.', '领取任务板的奖励。', 'クエストボードの報酬を受け取る。'),
   ach('runes', 'Runebreaker', 'tome_prospector', 'Open a rune lock.', '解开一道符文锁。', 'ルーンロックを解く。'),
   ach('slider', 'Tile by Tile', 'tome_haste', 'Solve a slider puzzle.', '完成一道滑块谜题。', 'スライドパズルを解く。'),

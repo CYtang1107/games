@@ -79,15 +79,15 @@ test('three hits on the training dummy finish the strike quest, with no XP or ta
 test('a save from before the intro continues with no intro and no quest card', async ({ page }) => {
   await page.goto('/');
   await titleReady(page);
-  await page.evaluate(async () => {
-    const { newGameState } = await import(/* @vite-ignore */ '/src/core/state.ts');
+  await page.evaluate(async (url) => {
+    const { newGameState } = await import(/* @vite-ignore */ url);
     const s = newGameState(42);
     s.version = 11;
     delete s.tutorial;
     delete s.world.introSeen;
     localStorage.setItem('ascent.save.a', JSON.stringify(s));
     localStorage.setItem('ascent.save.latest', 'ascent.save.a');
-  });
+  }, '/src/core/state.ts');
   await page.reload();
   await titleReady(page);
   await hold(page, 'Enter');

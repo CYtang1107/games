@@ -56,7 +56,7 @@ import { PanelFocus } from './panelFocus';
 import { readPad } from './pad';
 import { SettingsScene } from './SettingsScene';
 import { questLine, questShort } from './quests';
-import { tutorialOff } from '../core/tutorial';
+import { activeQuest, tutorialOff } from '../core/tutorial';
 import { actionForKey, bindings, bindingsVersion, keyLabel, keyNameFromCode, keysFor, moveLabel, type Action } from '../game/bindings';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
@@ -576,10 +576,17 @@ export class UIScene extends Phaser.Scene {
     const s=session();
     const quest=!play.introducingBoss && this.panel==='none' && !hideGuide ? questLine(s.core.state,s.core.questProgress) : null;
     this.questCard.setVisible(quest!==null);
-    if(quest!==null && this.questCard.text!==quest)this.questCard.setText(quest);
     const guide=this.guideOn && !touch.active && !play.introducingBoss && this.panel==='none' && !hideGuide && quest===null;
     this.guide.setVisible(guide);
     this.guideArrow.setVisible(false);
+    if(quest!==null){
+      // The draw and gate steps point the way, like the goal line does.
+      const step=activeQuest(s.core.state);
+      const target=step==='draw'||step==='gate'?bearing(view,step):null;
+      const line=quest+(target?'   '+target.tiles:'');
+      if(this.questCard.text!==line)this.questCard.setPadding(target?17:5,2,5,2).setText(line);
+      if(target)this.guideArrow.setVisible(true).setRotation(target.angle);
+    }
     if(guide){
       const id=goal(session().core.state);
       const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):id==='east'||id==='west'?bearing(view,'road'):null;

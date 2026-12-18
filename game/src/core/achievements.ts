@@ -93,6 +93,8 @@ const ach = (id: string, name: string, icon: string, en: string, zh: string, ja:
 
 /** The full list, in the order the Achievements tab shows it. */
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
+  // The first-steps quests (see core/tutorial.ts): a moment, so a migrated save does not earn it for free.
+  ach('first_light', 'First Light', 'tome_vigor', 'Finish the first-steps quests.', '完成新手任务。', '最初のクエストをすべて達成する。'),
   // Combat
   ach('first_blood', 'First Blood', 'copper_sword', 'Defeat your first monster.', '击败第一只怪物。', '初めてモンスターを倒す。', (s) => count(s, 'kills') >= 1),
   ach('centurion', 'Centurion', 'copper_axe', 'Defeat 100 monsters.', '击败 100 只怪物。', 'モンスターを100体倒す。', (s) => count(s, 'kills') >= 100),

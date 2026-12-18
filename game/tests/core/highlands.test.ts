@@ -13,7 +13,7 @@ const HOME = ['gate_spawn1', 'gate_spawn2', 'gate_spawn3'];
 
 describe('save version 11', () => {
   it('starts at home, having visited only home', () => {
-    expect(SAVE_VERSION).toBe(11);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(11);
     const s = newGameState(1);
     expect(s.world.region).toBe('home');
     expect(s.world.visited).toEqual(['home']);
@@ -26,7 +26,7 @@ describe('save version 11', () => {
     delete v10.world.visited;
     expect(MIGRATIONS[10]).toBeDefined();
     const s = migrate(v10);
-    expect(s.version).toBe(11);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.world.region).toBe('home');
     expect(s.world.visited).toEqual(['home']);
     expect(importSave(JSON.stringify(v10)).ok).toBe(true);

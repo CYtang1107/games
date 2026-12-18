@@ -2,6 +2,7 @@ import type { ActionEvent } from '../core/events';
 import { GameCore } from '../core/GameCore';
 import type { Notice, Result } from '../core/notices';
 import type { Skill } from '../core/types';
+import type { QuestSignal } from '../core/tutorial';
 import { loadSave, writeSave, type SaveStore } from '../core/save';
 import { t } from '../i18n';
 import { Cooldowns } from './skillCast';
@@ -111,6 +112,13 @@ export class Session {
     return r;
   }
 
+  /** Tell the first-steps quests what the player did (walked, rolled, hit or guarded the dummy). */
+  quest(sig: QuestSignal): Notice[] {
+    const notices = this.core.quest(sig);
+    this.queue.push(...notices);
+    return notices;
+  }
+
   note(message: string): void {
     this.queue.push({ type: 'warning', message });
   }
@@ -123,6 +131,8 @@ export class Session {
     this.sinceUnlockCheck += dtMs;
     if (this.sinceUnlockCheck >= 250) {
       this.sinceUnlockCheck = 0;
+      // Quest steps read from the state (the draw, the equip, a gate) are noticed here, whichever panel did them.
+      this.queue.push(...this.core.quest(null));
       this.unlocks.push(...this.core.takeAchievements());
     }
     if (this.spawnIds.length > 0 && !this.core.state.world.activeGate) {

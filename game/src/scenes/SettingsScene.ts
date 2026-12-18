@@ -12,6 +12,8 @@ import {
 import { lastInput } from '../game/inputMode';
 import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
 import { readPad } from './pad';
+import { session } from '../game/runtime';
+import { activeQuest } from '../core/tutorial';
 import { PanelFocus } from './panelFocus';
 
 type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
@@ -240,6 +242,16 @@ export class SettingsScene extends Phaser.Scene {
       this.focus.reset();
       this.draw();
     });
+    // The first-steps quests, for the game being played (not shown over the title screen).
+    if (this.scene.isActive('ui')) {
+      const s = session();
+      const on = activeQuest(s.core.state) !== null;
+      this.button(VALUE_X, row(t('opt.tutorial'), t(on ? 'opt.tutorialHint' : 'opt.tutorialNew')), onOff(on), () => {
+        // Off is final for this save: the hint says only a new game turns it back on.
+        if (on && s.core.endTutorial()) s.save();
+        this.draw();
+      });
+    }
     this.text(VIEW_W / 2, 232, t('opt.navHint'), '#8fa3b8', 8).setOrigin(0.5, 0);
   }
 

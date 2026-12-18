@@ -34,6 +34,7 @@ import { Rng } from './rng';
 import { generateSkill, recipeName, skillName } from './skills/generator';
 import { tallyKey } from './tally';
 import { unlockAchievements } from './achievements';
+import { advanceTutorial, endTutorial, newProgress, type QuestProgress, type QuestSignal } from './tutorial';
 import { namingProblem, type Naming } from './skills/naming';
 import { levelForUses } from './skills/stats';
 import { trackUnique } from './skills/unique';
@@ -77,6 +78,8 @@ export class GameCore {
   /** Achievement moments noticed since the last check (never saved). */
   private facts = new Set<string>();
   private unlocked: string[] = [];
+  /** Progress toward the active first-steps quest (tiles walked, dummy hits); never saved. */
+  readonly questProgress: QuestProgress = newProgress();
   /** Monster ids of elites killed in this gate and not yet bound (never saved: the body fades in seconds). */
   private elites: string[] = [];
   /** How many achievements a loaded save already proved; they unlocked quietly. */
@@ -124,9 +127,36 @@ export class GameCore {
     if (e.type === 'FishCaught' && e.waitMs >= 45000) this.facts.add('patient_angler');
     this.countJob(e);
     notices.push(...this.track(e, ctx));
+    notices.push(...this.advanceQuest(e.type === 'Kill' ? { type: 'kill' } : e.type === 'Block' ? { type: 'block', parry: e.parry } : null));
     this.sync();
     this.checkAchievements();
     return notices;
+  }
+
+  /**
+   * Feed the first-steps quests a signal from the game layer (walked, roll, dummy hit, a blocked dummy swing),
+   * or null to re-check the steps read from the state (draw, equip, gate). Pays Essence; never XP or tags.
+   */
+  quest(sig: QuestSignal | null): Notice[] {
+    const notices = this.advanceQuest(sig);
+    this.checkAchievements();
+    return notices;
+  }
+
+  /** The story intro has played (or was skipped): it does not play again for this save. */
+  markIntroSeen(): void {
+    this.s.world.introSeen = true;
+  }
+
+  /** Settings > Tutorial off: end the quest chain now, with no rewards. */
+  endTutorial(): boolean {
+    return endTutorial(this.s);
+  }
+
+  private advanceQuest(sig: QuestSignal | null): Notice[] {
+    const r = advanceTutorial(this.s, this.questProgress, sig);
+    if (r.finished) this.facts.add('first_light');
+    return r.notices;
   }
 
   /** Achievements unlocked since the last call, in list order. Also catches changes made without an event (equip, enhance). */

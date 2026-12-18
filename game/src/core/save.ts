@@ -8,6 +8,7 @@ import { SAVE_VERSION, SHRINE_ID, STARTING_SHRINE } from './state';
 import { isRegion, regionMap, regionOfShrine, regionOfSpawn } from '../world/regions';
 import { CALLING_RANK } from './classes';
 import { MAX_SHADE_LEVEL, ROSTER_CAP, trimActiveShades } from './companions';
+import { QUEST_COUNT, validTutorial } from './tutorial';
 import { CALLINGS, GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
@@ -63,6 +64,12 @@ export const MIGRATIONS: Record<number, Migration> = {
   9: (s) => ({ ...s, companions: [], activeShades: [] }),
   // Version 11 added regions: every older game stands at home, the only region it has seen.
   10: (s) => (s.world && typeof s.world === 'object' ? { ...s, world: { ...s.world, region: 'home', visited: ['home'] } } : s),
+  // Version 12 added the story intro and the first-steps quests: an existing player has seen and done both.
+  11: (s) => ({
+    ...s,
+    tutorial: { step: QUEST_COUNT, done: true },
+    ...(s.world && typeof s.world === 'object' ? { world: { ...s.world, introSeen: true } } : {}),
+  }),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -281,6 +288,8 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     if (s.jobs !== undefined && (!s.jobs || !Number.isInteger(s.jobs.day) || !Array.isArray(s.jobs.counts) ||
       s.jobs.counts.length!==JOBS.length || s.jobs.counts.some((v,i)=>!Number.isInteger(v)||v< -1||v>JOBS[i]!.target))) errors.push('Invalid job progress.');
     if (s.loot.prayed !== undefined && typeof s.loot.prayed !== 'boolean') errors.push('Invalid prayer flag.');
+    if (!validTutorial(s.tutorial)) errors.push('Invalid tutorial progress.');
+    if (s.world.introSeen !== undefined && typeof s.world.introSeen !== 'boolean') errors.push('Invalid intro flag.');
     checkNumbers(errors, 'world', s.world, ['day']);
     for (const [k, v] of [['nextId', s.nextId], ['rngState', s.rngState]] as const) {
       if (!isCount(v)) errors.push(`${k} is not a valid number.`);

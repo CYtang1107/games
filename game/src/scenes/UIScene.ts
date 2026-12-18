@@ -55,6 +55,8 @@ import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
 import { PanelFocus } from './panelFocus';
 import { readPad } from './pad';
 import { SettingsScene } from './SettingsScene';
+import { questLine, questShort } from './quests';
+import { activeQuest, tutorialOff } from '../core/tutorial';
 import { actionForKey, bindings, bindingsVersion, keyLabel, keyNameFromCode, keysFor, moveLabel, type Action } from '../game/bindings';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
@@ -107,6 +109,8 @@ export class UIScene extends Phaser.Scene {
     enter(path);
   }
   private guide!:Phaser.GameObjects.Text;
+  /** The first-steps "[QUEST]" card: it takes the goal line's place while a quest step is active. */
+  private questCard!:Phaser.GameObjects.Text;
   private guideArrow!:Phaser.GameObjects.Triangle;
   private guideOn=true;
   private saving='';
@@ -200,6 +204,7 @@ export class UIScene extends Phaser.Scene {
     this.guide=this.add.text(5,38,'',{...font(),color:'#ffdc96',backgroundColor:'#102137',padding:{left:17,right:5,top:2,bottom:2}}).setInteractive({useHandCursor:true});
     this.guide.on('pointerdown',()=>{if(this.panel==='none')this.toggle('pause');});
     this.guideArrow=this.add.triangle(13,44,0,0,9,4,0,8,0x6de2cb).setOrigin(.5);
+    this.questCard=this.add.text(5,38,'',{...font(),color:'#d8f6ff',backgroundColor:'#0b2a4a',padding:{left:5,right:5,top:2,bottom:2}}).setVisible(false);
     this.bars = this.add.graphics();
     this.status = this.add.text(8, 22, '', font());
     this.bossText = this.add.text(VIEW_W / 2, 4, '', { ...font(), color: '#ffb0b0', backgroundColor: '#10192e' }).setOrigin(0.5, 0);
@@ -515,6 +520,8 @@ export class UIScene extends Phaser.Scene {
    * the focused button and B closes the panel; on the death screen they pick and take a shrine.
    */
   private updatePad(): void {
+    // The intro replay has the pad to itself.
+    if (this.scene.isActive('intro')) return;
     const pad = readPad(this);
     const just = this.padEdges.update(pad?.held ?? new Set<PadButton>());
     if (this.panel !== this.focusPanel) {
@@ -566,9 +573,20 @@ export class UIScene extends Phaser.Scene {
       if (this.panel === 'map') this.drawPanel();
     }
     // Panels cover the middle of the screen; the minimap hides under them instead of poking over a corner.
-    const guide=this.guideOn && !touch.active && !play.introducingBoss && this.panel==='none' && !hideGuide;
+    const s=session();
+    const quest=!play.introducingBoss && this.panel==='none' && !hideGuide ? questLine(s.core.state,s.core.questProgress) : null;
+    this.questCard.setVisible(quest!==null);
+    const guide=this.guideOn && !touch.active && !play.introducingBoss && this.panel==='none' && !hideGuide && quest===null;
     this.guide.setVisible(guide);
     this.guideArrow.setVisible(false);
+    if(quest!==null){
+      // The draw and gate steps point the way, like the goal line does.
+      const step=activeQuest(s.core.state);
+      const target=step==='draw'||step==='gate'?bearing(view,step):null;
+      const line=quest+(target?'   '+target.tiles:'');
+      if(this.questCard.text!==line)this.questCard.setPadding(target?17:5,2,5,2).setText(line);
+      if(target)this.guideArrow.setVisible(true).setRotation(target.angle);
+    }
     if(guide){
       const id=goal(session().core.state);
       const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):id==='east'||id==='west'?bearing(view,'road'):null;
@@ -685,7 +703,7 @@ export class UIScene extends Phaser.Scene {
     };
     const on=(v:boolean)=>v?loc('On','开','オン'):loc('Off','关','オフ');
     k.text(29,25,loc('PAUSED   /   JOURNEY','暂停   /   冒险记录','一時停止   /   冒険記録'),'#8ae7d9',10);
-    k.text(34,50,objective(goal(st)),'#ffda87',9);
+    k.text(34,50,questShort(st,s.core.questProgress)??objective(goal(st)),'#ffda87',9);
     k.layer.add(this.add.rectangle(208,141,1,186,0x375169));
     k.button(34,69,loc('[ Resume • Esc ]','[ 继续 • Esc ]','[ 再開 • Esc ]'),()=>this.toggle('pause'));
     // Keys, display and the rest live in the Settings menu.
@@ -718,6 +736,19 @@ export class UIScene extends Phaser.Scene {
       else{this.saving=loc('Save failed','保存失败','保存失敗');this.drawPanel();}
     });
     journal(k,st);
+    k.button(222,236,t('intro.replay'),()=>this.replayIntro());
+  }
+
+  /** Play the story intro again over the pause journal; the journal's keys wait until it closes. */
+  private replayIntro():void {
+    if(this.scene.isActive('intro'))return;
+    this.input.keyboard!.enabled=false;
+    this.game.events.once('introClosed',()=>{
+      this.input.keyboard!.enabled=true;
+      this.drawPanel();
+    });
+    this.scene.launch('intro',{replay:true});
+    this.scene.bringToTop('intro');
   }
 
   private drawPanel(): void {
@@ -1069,6 +1100,7 @@ export class UIScene extends Phaser.Scene {
     y += 14;
     // Sound, display, language and keys live in Settings.
     this.panelLayer.add(this.button(28, y, t('opt.open'), () => this.openSettings()));
+    if (tutorialOff(st)) this.text(28, y + 14, t('sys.tutorialOff'), '#a3b7cb', 8).setWordWrapWidth(165, true);
 
     const rx = 200;
     let ry = 56;

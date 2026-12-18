@@ -100,6 +100,10 @@ export function noticeText(n: Notice): string | null {
     case 'shadeBound': return t('n.shadeBound', { name: n.name });
     case 'shadeLost': return t('n.shadeLost');
     case 'shadeLevelUp': return t('n.shadeLevel', { name: n.name, level: n.companion.level });
+    case 'questDone': {
+      const name = hasKey(`qn.${n.quest}`) ? t(`qn.${n.quest}` as MsgKey) : n.quest;
+      return n.reward > 0 ? t('n.quest', { name, n: n.reward }) : t('n.questFree', { name });
+    }
     case 'warning': return translateRefusal(n.message);
   }
 }

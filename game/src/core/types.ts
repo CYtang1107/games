@@ -137,6 +137,8 @@ export interface GameState {
   jobs?: { day:number; counts:number[] };
   /** Play counts for the AI skill summary, keyed by tallyKey(). Counts only, nothing personal. */
   tally?: Record<string, number>;
+  /** First-steps quests (save version 12, see core/tutorial.ts): the active step, and whether the chain is over. */
+  tutorial?: { step: number; done: boolean };
   version: number;
   rngState: number;
   nextId: number;
@@ -159,5 +161,7 @@ export interface GameState {
     region: RegionId;
     /** Regions entered at least once, home included. */
     visited: string[];
+    /** The story intro has played (save version 12). */
+    introSeen?: boolean;
   };
 }

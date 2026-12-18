@@ -15,6 +15,20 @@ export async function startGame(page: Page): Promise<void> {
   await page.keyboard.up('Enter');
   await page.waitForFunction(() => {
     const g = (globalThis as any).ascentGame;
+    return g.scene.isActive('world') || g.scene.isActive('dungeon') || g.scene.isActive('intro');
+  }, undefined, { timeout: 15_000 });
+  // A new game opens on the story intro: skip it with Esc, as a player who has seen it would.
+  if (await page.evaluate(() => (globalThis as any).ascentGame.scene.isActive('intro'))) await skipIntro(page);
+  await page.waitForFunction(() => {
+    const g = (globalThis as any).ascentGame;
     return g.scene.isActive('world') || g.scene.isActive('dungeon');
   }, undefined, { timeout: 15_000 });
+}
+
+/** Press Esc on the story intro and wait for the world. */
+export async function skipIntro(page: Page): Promise<void> {
+  await page.keyboard.down('Escape');
+  await page.waitForTimeout(60);
+  await page.keyboard.up('Escape');
+  await page.waitForFunction(() => (globalThis as any).ascentGame.scene.isActive('world'), undefined, { timeout: 15_000 });
 }

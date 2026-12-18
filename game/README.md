@@ -121,7 +121,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 55 achievements cover combat, every boss and the depths, rank ups, class paths, shades, the Ashen Highlands, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
+- 56 achievements cover the first-steps quests, combat, every boss and the depths, rank ups, class paths, shades, the Ashen Highlands, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
@@ -169,6 +169,15 @@ A second overworld region east of home (world/ashMap.ts, world/regions.ts), the 
 - Daily gates roll per region. Highland gates open from rank C, are rank C up to the player's rank, and are never trials. Home gates are unchanged.
 - The HUD and the M map name the region; from rank C until the first visit the journal goal is "Take the road east to the Ashen Highlands".
 - Saved as world.region and world.visited (save v11; older saves start at home). Achievements: Wayfarer (reach the Highlands), Emberbound (attune all three Highland shrines).
+
+## Story intro and first steps
+
+A new game opens on a short story intro and a chain of first-steps quests (scenes/IntroScene.ts, core/tutorial.ts).
+- The intro is four panels painted with Phaser graphics: a crack of light over a night valley, small gates along the hills, a lantern-lit house, and a blue System frame ("[SYSTEM] Climber found. The Ascent begins."). A panel moves on after about 4 s or on any key, click, tap or pad button; Esc or Start skips to the world. It plays once per new game, never for a loaded save, and Replay intro in the pause journal plays it again. Reduced motion swaps the fades for cuts.
+- A "[QUEST]" card stands where the goal line is while a step is active: walk 6 tiles, hit the training dummy 3 times, roll, guard the dummy's swing, parry it, use the Lucky Draw, equip your weapon, defeat a monster, enter a gate. Prompts name the keys as bound now, or pad buttons after the pad was used. Each step pays a little Essence (10 to 30) with a System log line and a chime; the last one unlocks First Light.
+- The training dummy stands east of the house. It flashes, wobbles and shows damage numbers, never dies, and gives no XP, drops, tags or play counts. During the guard and parry steps it winds up for 0.8 s (red) and swings every 3 s at a player within 3 tiles; the swing deals no damage.
+- Settings > Tutorial off ends the chain at once with no rewards; only a new game turns it back on (the Status tab says so).
+- Saved as tutorial ({ step, done }) and world.introSeen (save v12). Older saves count as done and seen, so existing players see neither.
 
 ## How it fits together
 

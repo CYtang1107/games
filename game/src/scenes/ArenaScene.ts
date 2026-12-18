@@ -6,6 +6,8 @@ import Phaser from 'phaser';
 import type { DerivedStats } from '../core/GameCore';
 import { sfx } from '../audio/player';
 import { Monster } from '../entities/Monster';
+import { isDummy, type TrainingDummy } from '../entities/TrainingDummy';
+import { activeQuest } from '../core/tutorial';
 import { Player } from '../entities/Player';
 import { alert, damage, stagger, stepBrain } from '../game/combat';
 import { modEffects, type ModEffects } from '../core/tower';
@@ -174,7 +176,7 @@ export abstract class ArenaScene extends Phaser.Scene {
 
     this.fx = new Fx(this);
     this.weapons = new WeaponAttacks(this, {
-      live: () => this.liveMonsters(),
+      live: () => this.weaponTargets(),
       hit: (m, amount, o, stats) => this.hitMonster(m, amount, o, stats),
       nearest: (p, range, exclude) => this.nearestTo(p, range, exclude),
     });
@@ -231,6 +233,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     if (rolling) {
       this.fx.dust(this.player.x, this.player.y);
       sfx('roll');
+      if (activeQuest(s.core.state)) s.quest({ type: 'roll' });
     }
     const w = this.weapons.update(input, stats, now, { canAct: !this.uiOpen && !guarding && !this.player.dodging(now), paused: this.uiOpen });
     this.player.steer(input, stats, now, this.uiOpen || w.frozen, w.speed*this.movementFactor());
@@ -420,6 +423,7 @@ export abstract class ArenaScene extends Phaser.Scene {
   /** Damage one monster: alert it, flash, shove, slow, heal from Vampiric, and report a kill. */
   protected hitMonster(m: Monster, amount: number, o: HitOptions, stats: DerivedStats): void {
     if (!m.active) return;
+    if (isDummy(m)) return this.hitDummy(m, amount, o);
     const s = session();
     const unaware = alert(m.brain);
     if (m.firstHitUnaware === null) m.firstHitUnaware = unaware;
@@ -449,6 +453,25 @@ export abstract class ArenaScene extends Phaser.Scene {
       this.fx.puff(m.x, m.y);
       this.onMonsterDied(m);
     }
+  }
+
+  /**
+   * The training dummy takes a hit: flash, wobble and a damage number, and it counts for the strike quest.
+   * Nothing reaches GameCore's combat rules, so it gives no XP, drops, tags or play counts.
+   */
+  private hitDummy(m: TrainingDummy, amount: number, o: HitOptions): void {
+    const s = session();
+    const dealt = Math.max(1, Math.round(amount));
+    m.struck(s.time);
+    this.fx.hit(m.x, m.y, o.crit === true);
+    this.fx.number(m.x, m.y - 6, dealt, o.crit ? 'crit' : 'dealt');
+    sfx(o.crit ? 'crit' : 'hit');
+    if (activeQuest(s.core.state)) s.quest({ type: 'dummyHit' });
+  }
+
+  /** What a weapon attack can hit: the live monsters, and (at home) the training dummy. */
+  protected weaponTargets(): Monster[] {
+    return this.liveMonsters();
   }
 
   private nearestTo(p: Point, range: number, exclude: Monster[]): Monster | null {

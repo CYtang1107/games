@@ -2,11 +2,11 @@ import { outdoors } from './weather';
 import { dressMine } from './stone';
 import Phaser from 'phaser';
 import { sfx } from '../audio/player';
-import type { Gate } from '../core/types';
 import { Monster } from '../entities/Monster';
 import { DUMMY_SWING_MS, DUMMY_WINDUP_MS, TrainingDummy } from '../entities/TrainingDummy';
 import { activeQuest } from '../core/tutorial';
 import { blockOutcome } from '../game/guard';
+import { nearestSpot, type Spot } from '../game/nearest';
 import { dayFraction, nightDarkness } from '../game/daylight';
 import { Mining, OreField } from '../game/mining';
 import { session, type MapMarker, type MapView } from '../game/runtime';
@@ -439,35 +439,14 @@ export class WorldScene extends ArenaScene {
     for(const sign of this.signs){
       const title=tr(`v.${sign.kind}`);
       if(sign.label.text!==title)sign.label.setText(title);
-      if(Phaser.Math.Distance.Between(this.player.x,this.player.y,sign.x,sign.y)<=24 && this.player.y>sign.y-8){
-        this.prompt='E  '+title;
-        if(input.interact)this.game.events.emit('openTown',sign.kind);
-        return;
-      }
     }
     if (this.drawLabel && this.drawLabel.text !== tr('shop.pray')) this.drawLabel.setText(tr('shop.pray'));
-    if (this.drawLabel && Phaser.Math.Distance.Between(this.player.x,this.player.y,DRAW_X,DRAW_Y) <= 26 && this.player.x < 4*TILE) {
-      this.prompt = tr('prompt.draw');
-      if (input.interact) this.game.events.emit('openDraw');
-      return;
-    }
-    const shrine = this.nearbyShrine();
-    if (shrine && !s.core.state.world.shrines.includes(shrine.id)) {
-      this.prompt = tr('prompt.attune', { name: shrineName(shrine.id, shrine.name) });
-      if (input.interact) this.attune(shrine);
-      return;
-    }
     if (this.towerLabel && this.towerLabel.text !== tr('tower.door')) this.towerLabel.setText(tr('tower.door'));
-    if (this.towerLabel && Phaser.Math.Distance.Between(this.player.x, this.player.y, this.towerDoor.x, this.towerDoor.y) <= 20) {
-      this.prompt = tr('prompt.tower', { n: s.core.state.towerBest ?? 0 });
-      // The door asks which climb: Endless or this week's Weekly Climb (see UIScene and climbPanel.ts).
-      if (input.interact) this.game.events.emit('openTower');
-      return;
-    }
-    const gate = this.nearbyGate();
-    if (gate) {
-      this.prompt = tr(gate.trial ? 'prompt.trialGate' : 'prompt.gate', { rank: gate.rank });
-      if (input.interact) this.enterGate(gate.id, false);
+    // The nearest thing in reach takes E, so the Merchant sign above the tower door no longer hides it.
+    const use = this.nearestUse();
+    if (use) {
+      this.prompt = use.prompt;
+      if (input.interact) use.run();
       return;
     }
 
@@ -651,11 +630,31 @@ export class WorldScene extends ArenaScene {
     return true;
   }
 
-  private nearbyShrine(): Shrine | null {
-    for (const sh of this.region.shrines) {
-      if (Phaser.Math.Distance.Between(this.player.x, this.player.y, (sh.x + 0.5) * TILE, (sh.y + 0.5) * TILE) <= 20) return sh;
+  /** The sign, draw stand, shrine, tower door or gate nearest the player and in its reach, with its prompt and action. */
+  private nearestUse(): { prompt: string; run: () => void } | undefined {
+    const s = session();
+    type Use = { prompt: string; run: () => void };
+    const spots: Spot<Use>[] = [];
+    for (const sign of this.signs) {
+      const title = tr(`v.${sign.kind}`);
+      // Used from below or beside, never from behind the stall.
+      spots.push({ x: sign.x, y: sign.y, range: 24, usable: this.player.y > sign.y - 8,
+        item: { prompt: 'E  ' + title, run: () => this.game.events.emit('openTown', sign.kind) } });
     }
-    return null;
+    if (this.drawLabel) spots.push({ x: DRAW_X, y: DRAW_Y, range: 26, usable: this.player.x < 4 * TILE,
+      item: { prompt: tr('prompt.draw'), run: () => this.game.events.emit('openDraw') } });
+    for (const sh of this.region.shrines) spots.push({ x: (sh.x + 0.5) * TILE, y: (sh.y + 0.5) * TILE, range: 20,
+      usable: !s.core.state.world.shrines.includes(sh.id),
+      item: { prompt: tr('prompt.attune', { name: shrineName(sh.id, sh.name) }), run: () => this.attune(sh) } });
+    // The door asks which climb: Endless or this week's Weekly Climb (see UIScene and climbPanel.ts).
+    if (this.towerLabel) spots.push({ x: this.towerDoor.x, y: this.towerDoor.y, range: 20,
+      item: { prompt: tr('prompt.tower', { n: s.core.state.towerBest ?? 0 }), run: () => this.game.events.emit('openTower') } });
+    for (const g of s.core.state.world.gates) {
+      const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
+      if (sp) spots.push({ x: (sp.x + 0.5) * TILE, y: (sp.y + 0.5) * TILE, range: 18,
+        item: { prompt: tr(g.trial ? 'prompt.trialGate' : 'prompt.gate', { rank: g.rank }), run: () => this.enterGate(g.id, false) } });
+    }
+    return nearestSpot(this.player.x, this.player.y, spots);
   }
 
   private attune(sh: Shrine): void {
@@ -683,14 +682,6 @@ export class WorldScene extends ArenaScene {
       if (on) this.tweens.add({ targets: v.rune, alpha: 0.55, duration: 900, yoyo: true, repeat: -1 });
       if (on && !v.motes) v.motes = this.fx.motes((sh.x + 0.5) * TILE, sh.y * TILE + 6, 0x7fe8ff);
     }
-  }
-
-  private nearbyGate(): Gate | null {
-    for (const g of session().core.state.world.gates) {
-      const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
-      if (sp && Phaser.Math.Distance.Between(this.player.x, this.player.y, (sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE) <= 18) return g;
-    }
-    return null;
   }
 
   protected mapTitle(): string {

@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { nearestSpot } from '../../src/game/nearest';
+
+describe('nearestSpot', () => {
+  it('returns nothing when no spot is in range', () => {
+    expect(nearestSpot(0, 0, [{ x: 30, y: 0, range: 20, item: 'a' }])).toBeUndefined();
+  });
+  it('counts a spot exactly at its range', () => {
+    expect(nearestSpot(0, 0, [{ x: 20, y: 0, range: 20, item: 'a' }])).toBe('a');
+  });
+  it('picks the nearest of several in range, whatever the list order', () => {
+    // The Merchant sign one tile above the tower door: standing on the door picks the door.
+    const sign = { x: 184, y: 456, range: 24, item: 'sign' };
+    const door = { x: 184, y: 472, range: 20, item: 'door' };
+    expect(nearestSpot(184, 472, [sign, door])).toBe('door');
+    expect(nearestSpot(184, 470, [door, sign])).toBe('door');
+    expect(nearestSpot(184, 462, [sign, door])).toBe('sign');
+  });
+  it('skips spots that are not usable from here', () => {
+    expect(nearestSpot(0, 0, [{ x: 1, y: 0, range: 20, item: 'a', usable: false }, { x: 10, y: 0, range: 20, item: 'b' }])).toBe('b');
+  });
+  it('keeps the earlier spot on a tie', () => {
+    expect(nearestSpot(0, 0, [{ x: 5, y: 0, range: 20, item: 'a' }, { x: -5, y: 0, range: 20, item: 'b' }])).toBe('a');
+  });
+});

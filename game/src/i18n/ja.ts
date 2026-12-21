@@ -198,6 +198,7 @@ export const ja: Record<MsgKey, string> = {
   'weekly.colTime': 'タイム',
   'weekly.over': '挑戦終了：{n} 階を突破、タイム {time}。',
   'weekly.newBest': '自己ベスト！',
+  'weekly.stale': '先週の挑戦のため記録なし。',
   'weekly.posted': 'ボードに投稿しました。',
   'weekly.start': 'ウィークリークライム • 第 {n} 週 • 全員が同じ階',
   'weekly.milestone': 'ウィークリー節目 {n} 階！+{e} エッセンス。',

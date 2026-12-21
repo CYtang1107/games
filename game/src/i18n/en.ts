@@ -196,6 +196,7 @@ export const en = {
   'weekly.colTime': 'Time',
   'weekly.over': 'Climb over: F{n} cleared in {time}.',
   'weekly.newBest': 'New best!',
+  'weekly.stale': 'Begun last week: not scored.',
   'weekly.posted': 'Posted to the board.',
   'weekly.start': 'Weekly Climb • Week {n} • the same floors for everyone',
   'weekly.milestone': 'Weekly milestone F{n}! +{e} Essence.',

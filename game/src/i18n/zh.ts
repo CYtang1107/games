@@ -198,6 +198,7 @@ export const zh: Record<MsgKey, string> = {
   'weekly.colTime': '用时',
   'weekly.over': '攀登结束：通过 {n} 层，用时 {time}。',
   'weekly.newBest': '新纪录！',
+  'weekly.stale': '上周开始的攀登，不计成绩。',
   'weekly.posted': '已上传到排行榜。',
   'weekly.start': '每周攀登 • 第 {n} 周 • 所有人的楼层都相同',
   'weekly.milestone': '每周里程碑 {n} 层！+{e} 精华。',

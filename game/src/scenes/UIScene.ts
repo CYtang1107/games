@@ -839,7 +839,8 @@ export class UIScene extends Phaser.Scene {
   openClimbBoard(result: ClimbResult | null): void {
     if (this.panel === 'tower') this.toggle('tower');
     if (this.panel !== 'none') return;
-    const week = result?.week ?? weekId(Date.now());
+    // A run that began before the Monday reset is not scored: show this week's board instead.
+    const week = result && !result.stale ? result.week : weekId(Date.now());
     const token = ++this.climbToken;
     this.climb = { week, status: 'loading', view: null, result, posted: null };
     this.toggle('climb');

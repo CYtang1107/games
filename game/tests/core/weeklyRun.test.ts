@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GameCore } from '../../src/core/GameCore';
 import { migrate, validateState } from '../../src/core/save';
 import { SAVE_VERSION } from '../../src/core/state';
@@ -7,6 +7,59 @@ import { weekSeed } from '../../src/core/weekly';
 
 const NOW = Date.parse('2026-12-21T12:00:00Z');
 const NEXT_WEEK = Date.parse('2026-12-29T12:00:00Z');
+
+// The game's clock is the (fake) system time, so a run can end in a later week than it began.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW); });
+afterEach(() => { vi.useRealTimers(); });
+/** Move the clock to `ms` and return it. */
+const at = (ms: number): number => { vi.setSystemTime(ms); return ms; };
+
+describe('a Weekly Climb across the Monday reset', () => {
+  it('a run that ends in the next week is not scored, and leaves the new week record alone', () => {
+    const core = GameCore.newGame(21);
+    core.enterWeekly(NOW);
+    climbTo(core, 4);
+    core.tickClimb(30_000);
+    (core.state as { weekly?: unknown }).weekly = { week: '2026-W53', best: 1, bestMs: 99_000, paid: [] };
+    at(NEXT_WEEK);
+    core.handle({ type: 'GateLeft' });
+    expect(core.takeClimbResult()).toEqual({ week: '2026-W52', floor: 3, ms: 30_000, improved: false, stale: true });
+    expect(core.state.weekly).toEqual({ week: '2026-W53', best: 1, bestMs: 99_000, paid: [] });
+  });
+
+  it('a fall after the reset is not scored either', () => {
+    const core = GameCore.newGame(22);
+    core.enterWeekly(NOW);
+    climbTo(core, 3);
+    const before = core.state.weekly;
+    at(NEXT_WEEK);
+    core.handle({ type: 'GateFailed' });
+    expect(core.takeClimbResult()).toMatchObject({ week: '2026-W52', improved: false, stale: true });
+    expect(core.state.weekly).toEqual(before);
+  });
+
+  it('a floor cleared after the reset pays no milestone and keeps the new week record', () => {
+    const core = GameCore.newGame(23);
+    core.enterWeekly(NOW);
+    core.towerRun()!.floor = 10;
+    (core.state as { weekly?: unknown }).weekly = { week: '2026-W53', best: 0, bestMs: 0, paid: [] };
+    at(NEXT_WEEK);
+    const essence = core.state.loot.essence;
+    expect(core.clearTowerFloor().ok).toBe(true);
+    expect(core.takeMilestone()).toBe(0);
+    expect(core.state.loot.essence).toBe(essence);
+    expect(core.state.weekly).toEqual({ week: '2026-W53', best: 0, bestMs: 0, paid: [] });
+  });
+
+  it('a run that ends in its own week is scored as before', () => {
+    const core = GameCore.newGame(24);
+    core.enterWeekly();
+    climbTo(core, 2);
+    at(NOW + 3_600_000);
+    core.handle({ type: 'GateLeft' });
+    expect(core.takeClimbResult()).toEqual({ week: '2026-W52', floor: 1, ms: 0, improved: true });
+  });
+});
 
 /** Clear floors until `floor` is the current one (not yet cleared). */
 function climbTo(core: GameCore, floor: number): void {
@@ -96,7 +149,7 @@ describe('a Weekly Climb run', () => {
     climbTo(core, 2);
     core.handle({ type: 'GateLeft' });
     expect(core.state.weekly!.best).toBe(1);
-    core.enterWeekly(NEXT_WEEK);
+    core.enterWeekly(at(NEXT_WEEK));
     expect(core.state.weekly).toEqual({ week: '2026-W53', best: 0, bestMs: 0, paid: [] });
     expect(core.state.world.gates.find((g) => g.weekly)!.seed).toBe(weekSeed('2026-W53'));
   });
@@ -123,7 +176,7 @@ describe('a Weekly Climb run', () => {
     expect(core.state.loot.essence).toBe(before + 200);
     core.handle({ type: 'GateLeft' });
     // Next week pays again.
-    core.enterWeekly(NEXT_WEEK);
+    core.enterWeekly(at(NEXT_WEEK));
     core.towerRun()!.floor = 20;
     const now = core.state.loot.essence;
     core.clearTowerFloor();

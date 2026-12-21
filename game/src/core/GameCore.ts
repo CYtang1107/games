@@ -22,8 +22,11 @@ import { makeGear, rollGear, rollGearAffixes } from './items/gear';
 import { towerDepth, towerEssence, towerVaultMinimum } from './tower';
 import { MAX_FLOOR, applyRun, milestonePay, milestonesDue, recordFor, weekId, weekSeed } from './weekly';
 
-/** How a Weekly Climb ended: the week, the highest floor cleared, the run time, and whether it is a new week best. */
-export interface ClimbResult { week: string; floor: number; ms: number; improved: boolean }
+/**
+ * How a Weekly Climb ended: the week, the highest floor cleared, the run time, and whether it is a new week best.
+ * stale marks a run that ended after the Monday reset: it is not scored, locally or on the board.
+ */
+export interface ClimbResult { week: string; floor: number; ms: number; improved: boolean; stale?: true }
 import { callingBonus, callingCost, callingTier, RANGED_KINDS, recommendCalling, type CallingBonus } from './classes';
 import {
   ELITE, bindChance, gainShadeXp, releaseShade, rosterFull, setShadeActive, shadeKillXp, shadeSlots,
@@ -762,7 +765,7 @@ export class GameCore {
    * Opens this week's Weekly Climb: a tower run seeded by the ISO week, so every player gets the same
    * floors and modifiers. A record from an earlier week is cleared here.
    */
-  enterWeekly(nowMs: number = Date.now()): Result<string> {
+  enterWeekly(nowMs: number = this.clock()): Result<string> {
     if (this.s.world.activeGate) return fail('Already inside a gate.');
     const week = weekId(nowMs);
     this.s.weekly = recordFor(this.s.weekly, week);
@@ -821,7 +824,8 @@ export class GameCore {
     run.bossKilled = true;
     run.essence = (run.essence ?? 0) + gain;
     const weekly = this.weeklyRun();
-    if (weekly) {
+    // A run from a week that is over pays no milestone, and never touches the new week's record.
+    if (weekly && weekly.week === weekId(this.clock())) {
       // Milestones go straight to Essence (a fall does not lose them), once a week.
       const rec = (this.s.weekly = recordFor(this.s.weekly, weekly.week));
       for (const m of milestonesDue(rec.paid, run.floor ?? 1)) {
@@ -1136,9 +1140,14 @@ export class GameCore {
       // The score is the highest floor cleared; a fall keeps it, only the run's loot is lost.
       const floor = Math.min(MAX_FLOOR, active.cleared ? active.floor ?? 1 : (active.floor ?? 1) - 1);
       const ms = Math.round(active.climbMs ?? 0);
-      const { record, improved } = applyRun(this.s.weekly, week, floor, ms);
-      this.s.weekly = record;
-      this.climbResult = { week, floor, ms, improved };
+      if (week !== weekId(this.clock())) {
+        // Begun before the Monday reset: scoring it would overwrite the new week's record.
+        this.climbResult = { week, floor, ms, improved: false, stale: true };
+      } else {
+        const { record, improved } = applyRun(this.s.weekly, week, floor, ms);
+        this.s.weekly = record;
+        this.climbResult = { week, floor, ms, improved };
+      }
     }
     this.s.world.activeGate = null;
     this.elites = [];

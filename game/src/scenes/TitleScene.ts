@@ -1,7 +1,8 @@
 import { loc } from './awakeningPanel';
 import { summit } from './summit';
 import Phaser from 'phaser';
-import { sfx } from '../audio/player';
+import { setMusic, sfx } from '../audio/player';
+import { pickTrack } from '../audio/choose';
 import type { Notice } from '../core/notices';
 import type { SaveStore } from '../core/save';
 import { noticeText } from '../game/noticeText';
@@ -171,6 +172,8 @@ export class TitleScene extends Phaser.Scene {
   }
 
   create():void {
+    // Calm and hopeful; it starts with the first click or key press, like all sound.
+    setMusic(pickTrack({ inGate: false, bossNear: false, night: false, dead: false, title: true }));
     this.bindStore();
     this.drawBackground();
     this.layer = this.add.container(0, 0);

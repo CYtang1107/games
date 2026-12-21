@@ -6,7 +6,7 @@
  *   { path: "climb/{self}", read: "view", write: "interact" }
  * Everything read is untrusted: rows are checked and clamped here, and shown only as Phaser text.
  */
-import { MAX_FLOOR, isBetter } from '../core/weekly';
+import { MAX_FLOOR, isBetter, weekId } from '../core/weekly';
 
 export interface BoardSnap { id?: string; exists: boolean; data(): unknown }
 export interface BoardDoc { get(): Promise<BoardSnap>; set(body: object): Promise<unknown> }
@@ -111,12 +111,13 @@ export async function loadBoard(host: BoardHost | null, week: string, timeoutMs 
 
 /**
  * Posts a finished climb when it beats the player's stored score for the week (or the stored one
- * is from an earlier week). Never writes a worse run, or a run that cleared nothing.
+ * is from an earlier week). Never writes a worse run, a run that cleared nothing, or a run from a week
+ * that is over (it began before the Monday reset).
  */
 export async function submitClimb(
   host: BoardHost | null, score: { week: string; floor: number; ms: number }, showName: boolean, now = Date.now(), timeoutMs = TIMEOUT_MS,
 ): Promise<SubmitOutcome> {
-  if (score.floor <= 0) return 'kept';
+  if (score.floor <= 0 || score.week !== weekId(now)) return 'kept';
   if (!host) return 'offline';
   try {
     const out = await limited((async (): Promise<SubmitOutcome> => {

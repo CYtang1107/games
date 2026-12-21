@@ -2,6 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { noticeSound, pickTrack } from '../../src/audio/choose';
 
 describe('pickTrack', () => {
+  const base = { inGate: false, bossNear: false, night: false, dead: false };
+  it('plays ash in the Ashen Highlands, day and night', () => {
+    expect(pickTrack({ ...base, region: 'ash' })).toBe('ash');
+    expect(pickTrack({ ...base, region: 'ash', night: true })).toBe('ash');
+    expect(pickTrack({ ...base, region: 'home', night: true })).toBe('night');
+    expect(pickTrack({ ...base, region: 'home' })).toBe('day');
+  });
+  it('plays tower in the Ascension Tower, and boss on its boss floors', () => {
+    expect(pickTrack({ ...base, inGate: true, tower: true })).toBe('tower');
+    expect(pickTrack({ ...base, inGate: true, tower: true, bossFloor: true })).toBe('boss');
+    expect(pickTrack({ ...base, inGate: true, tower: true, bossNear: true })).toBe('boss');
+    expect(pickTrack({ ...base, inGate: true, tower: true, region: 'ash' })).toBe('tower');
+    expect(pickTrack({ ...base, inGate: true, region: 'ash' })).toBe('gate');
+  });
+  it('plays title on the title screen, and nothing when dead', () => {
+    expect(pickTrack({ ...base, title: true })).toBe('title');
+    expect(pickTrack({ ...base, inGate: true, tower: true, dead: true })).toBeNull();
+  });
   it('chooses by place and danger', () => {
     expect(pickTrack({ inGate: false, bossNear: false, night: false, dead: false })).toBe('day');
     expect(pickTrack({ inGate: false, bossNear: false, night: true, dead: false })).toBe('night');

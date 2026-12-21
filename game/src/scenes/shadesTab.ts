@@ -2,7 +2,7 @@ import { MAX_SHADE_LEVEL, ROSTER_CAP, shadeKind, shadeXpNeeded } from '../core/c
 import type { Companion } from '../core/types';
 import { monsterFrame } from '../entities/Monster';
 import { session } from '../game/runtime';
-import { t, type MsgKey } from '../i18n';
+import { monsterName, t, type MsgKey } from '../i18n';
 import type { PanelKit } from './gearTab';
 import { SHADE_GLOW, SHADE_TINT } from './shades';
 
@@ -48,7 +48,7 @@ function card(kit: PanelKit, state: ShadesTabState, c: Companion, on: boolean, x
   layer.add(scene.add.rectangle(x, y, CARD_W, CARD_H, on ? 0x2b2052 : 0x182a42).setOrigin(0).setStrokeStyle(1, on ? SHADE_GLOW : 0x30475e));
   layer.add(scene.add.image(x + 13, y + 13, 'light').setTint(SHADE_GLOW).setDisplaySize(30, 26).setAlpha(on ? 0.4 : 0.18));
   layer.add(scene.add.image(x + 13, y + 13, 'dungeon', monsterFrame(c.monsterId)).setScale(1.25).setTint(SHADE_TINT).setAlpha(0.9));
-  kit.text(x + 27, y + 2, def?.name ?? c.monsterId, on ? '#e2ccff' : '#c9b8e8');
+  kit.text(x + 27, y + 2, monsterName(c.monsterId, def?.name ?? c.monsterId), on ? '#e2ccff' : '#c9b8e8');
   const top = c.level >= MAX_SHADE_LEVEL;
   kit.text(x + CARD_W - 4, y + 2, t('shade.level', { n: c.level }), top ? '#ffd257' : '#ffe08a').setOrigin(1, 0);
   // XP to the next level.

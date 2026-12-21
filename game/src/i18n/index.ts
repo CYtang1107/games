@@ -75,6 +75,24 @@ export const textRes = (): number => (current === 'en' ? 2 : 1);
 
 export const measureString = (): string => (current === 'en' ? '|M\u00c9qgy' : '|M\u00c9qgy\u56fd\u30a8');
 
+/** A monster's (or depth boss's) name in `lang`; `fallback` when the id has no key. Ids and data stay English. */
+export function monsterName(id: string, fallback: string, lang: Lang = current): string {
+  const key = `mon.${id}`;
+  return hasKey(key) ? t(key, {}, lang) : fallback;
+}
+
+/** An achievement's name in `lang`; `fallback` when the id has no key. */
+export function achievementName(id: string, fallback: string, lang: Lang = current): string {
+  const key = `ach.${id}`;
+  return hasKey(key) ? t(key, {}, lang) : fallback;
+}
+
+/** The name lookups core views take (see core/achievements.ts LocalNames), in `lang`. */
+export const localNames = (lang: Lang = current) => ({
+  achievement: (id: string, en: string): string => achievementName(id, en, lang),
+  monster: (id: string, en: string): string => monsterName(id, en, lang),
+});
+
 /** A shrine's name in the current language (shrines are places, so they are translated). */
 export function shrineName(id: string, fallback: string): string {
   const key = `shrine.${id}`;

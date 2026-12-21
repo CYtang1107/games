@@ -12,8 +12,8 @@ const panelTexts = (page: Page): Promise<string[]> => page.evaluate(() =>
 async function openDoor(page: Page): Promise<void> {
   await page.evaluate(() => {
     const w = (globalThis as any).ascentGame.scene.getScene('world');
-    // From below: the Merchant sign stands just above the door and takes the E key there.
-    w.player.setPosition(w.towerDoor.x, w.towerDoor.y + 12);
+    // On the door itself: the nearest thing takes E, so the Merchant sign just above no longer does.
+    w.player.setPosition(w.towerDoor.x, w.towerDoor.y);
   });
   await page.waitForTimeout(150);
   await page.keyboard.press('e', { delay: 120 });

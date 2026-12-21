@@ -9,7 +9,7 @@ import { awakeningPanel,loc } from './awakeningPanel';
 import { GEMS } from './stone';
 import { castPlan } from '../game/skillCast';
 import { drawTown, type SmithState } from './town';
-import { floorLabel, towerDepth } from '../core/tower';
+import { floorLabel, isBossFloor, towerDepth } from '../core/tower';
 import { CALLINGS, CALLING_COLORS, type Calling } from '../core/classes';
 import { RANK_COLORS } from '../core/progression';
 import { callingName, drawCallingIcon, drawCallingPanel } from './classPanel';
@@ -32,7 +32,7 @@ import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
 import { readZoom, stepZoom, writeZoom } from '../game/zoom';
-import { getLang, LANG_NAMES, measureString, nextLang, textRes, px, setLang, shrineName, t, type MsgKey } from '../i18n';
+import { getLang, LANG_NAMES, measureString, monsterName, nextLang, textRes, px, setLang, shrineName, t, type MsgKey } from '../i18n';
 import { translateRefusal } from '../i18n/refusals';
 import { GearTab, type GearTabState, type PanelKit } from './gearTab';
 import { materialIcon, recipeIcon, type Icon } from './itemIcons';
@@ -49,6 +49,7 @@ import { BOSS_SETS } from '../data/bossSets';
 import { AchievementToast } from './achievementToast';
 import { drawAchievementsTab } from './achievementsTab';
 import { drawShadesTab, type ShadesTabState } from './shadesTab';
+import { drawCodexTab, type CodexTabState } from './codexTab';
 import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
 import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
 import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
@@ -102,7 +103,7 @@ function keyLines(): readonly [string, MsgKey][] {
 
 type Panel ='class' | 'path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death' | 'tower' | 'climb';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
-export type SystemTab = 'status' | 'gear' | 'souls' | 'shades' | 'fusion' | 'passive' | 'achievements';
+export type SystemTab = 'status' | 'gear' | 'souls' | 'shades' | 'fusion' | 'passive' | 'achievements' | 'codex';
 
 export class UIScene extends Phaser.Scene {
   /** The class path panel is changing an existing path (paid, can be cancelled), not the first choice. */
@@ -146,6 +147,7 @@ export class UIScene extends Phaser.Scene {
   private toast!: AchievementToast;
   /** The Achievements tab's selected entry, kept between redraws. */
   private achState: { selected: string | null } = { selected: null };
+  private codexState: CodexTabState = { section: 'monsters', selected: null };
   private market: MarketState = { index: 0 };
   private smith: SmithState = {};
   private recipeIndex = 0;
@@ -463,7 +465,7 @@ export class UIScene extends Phaser.Scene {
     this.logText.setWordWrapWidth(open ? VIEW_W - 16 : 300, true).setMaxLines(open ? 1 : 0);
     this.logText.setText(shown.slice(-3).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel!=='path' && this.panel!=='tower' && this.panel!=='climb' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='shades'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='path' && this.panel!=='tower' && this.panel!=='climb' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='shades'||this.systemTab==='fusion'||this.systemTab==='codex')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -522,7 +524,10 @@ export class UIScene extends Phaser.Scene {
     const depth = st.world.activeGate ? (inTower ? towerDepth(st.world.activeGate.floor ?? 1) : st.world.activeGate.floor ?? 1) : 1;
     this.clock.setText(st.world.activeGate ? t(floorKeys[depth-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
       .setVisible(!play.introducingBoss && this.panel === 'none');
-    setMusic(pickTrack({ inGate: !!st.world.activeGate, bossNear: !!hud.boss, night: isNight(f), dead: this.panel === 'death' || play.dead === true }));
+    setMusic(pickTrack({
+      inGate: !!st.world.activeGate, bossNear: !!hud.boss, night: isNight(f), dead: this.panel === 'death' || play.dead === true,
+      region: st.world.region, tower: inTower, bossFloor: inTower && isBossFloor(st.world.activeGate?.floor ?? 1),
+    }));
     this.promptText.setText(open || play.introducingBoss ? '' : hud.prompt);
     if (this.panelDirty && open) this.drawPanel();
     this.panelDirty = false;
@@ -839,7 +844,8 @@ export class UIScene extends Phaser.Scene {
   openClimbBoard(result: ClimbResult | null): void {
     if (this.panel === 'tower') this.toggle('tower');
     if (this.panel !== 'none') return;
-    const week = result?.week ?? weekId(Date.now());
+    // A run that began before the Monday reset is not scored: show this week's board instead.
+    const week = result && !result.stale ? result.week : weekId(Date.now());
     const token = ++this.climbToken;
     this.climb = { week, status: 'loading', view: null, result, posted: null };
     this.toggle('climb');
@@ -1076,14 +1082,16 @@ export class UIScene extends Phaser.Scene {
 
   private drawSystem(): void {
     const title = this.text(28, 26, t('sys.title'), '#7de5da');
-    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['shades',t('sys.tabShades')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')],['achievements',loc('Achievements','成就','実績')]];
+    const tabs: [SystemTab, string][] = [['status', t('sys.tabStatus')], ['gear', t('sys.tabGear')],['souls',loc('Souls','灵魂','魂')],['shades',t('sys.tabShades')],['fusion',loc('Fusion','融合','合成')],['passive',loc('Passive','被动','パッシブ')],['achievements',loc('Achievements','成就','実績')],['codex',t('sys.tabCodex')]];
     // Spaced by measured width (Chinese and Japanese characters are wider than Latin ones), closer
     // together when the row would run into [ Close ].
-    const buttons = tabs.map(([id, label]) => this.button(0, 26, id === this.systemTab ? `<${label}>` : `[${label}]`, () => this.showSystemTab(id)));
-    const probe = this.add.text(0, 0, t('ui.close'), font());
-    const closeLeft = Math.min(VIEW_W - 60, VIEW_W - 28 - probe.width);
-    probe.destroy();
+    const measure = (s: string): number => { const p = this.add.text(0, 0, s, font()); const w = p.width; p.destroy(); return w; };
+    const closeLeft = Math.min(VIEW_W - 60, VIEW_W - 28 - measure(t('ui.close')));
     const start = 28 + title.width + 14, room = closeLeft - 6 - start;
+    // With eight tabs the bracketed labels can be too wide: then the others drop their brackets (the open tab keeps <>).
+    const label = (id: SystemTab, l: string, bare: boolean): string => (id === this.systemTab ? `<${l}>` : bare ? l : `[${l}]`);
+    const bare = tabs.reduce((sum, [id, l]) => sum + measure(label(id, l, false)), 0) + 3 * (tabs.length - 1) > room;
+    const buttons = tabs.map(([id, l]) => this.button(0, 26, label(id, l, bare), () => this.showSystemTab(id)));
     const used = buttons.reduce((sum, b) => sum + b.width, 0);
     const gap = Math.max(3, Math.min(11, (room - used) / (buttons.length - 1)));
     let tx = start;
@@ -1095,6 +1103,7 @@ export class UIScene extends Phaser.Scene {
     });
     if (this.systemTab === 'gear') new GearTab(this.panelKit(), session(), this.gearState).draw();
     else if (this.systemTab === 'achievements') drawAchievementsTab(this.panelKit(), this.achState);
+    else if (this.systemTab === 'codex') drawCodexTab(this.panelKit(), this.codexState);
     else if (this.systemTab === 'shades') drawShadesTab(this.panelKit(), this.shadesState);
     else if(this.systemTab==='fusion' || this.systemTab==='souls')awakeningPanel(this.panelKit(),this.systemTab==='fusion');
     else if(this.systemTab==='passive'){
@@ -1192,7 +1201,7 @@ export class UIScene extends Phaser.Scene {
     for (const id of met) {
       const e = record[id]!;
       this.panelLayer.add(this.icon(rx + 4, ry + 5, materialIcon(trophyId(id)), 0.6));
-      this.text(rx + 12, ry, t('sys.bossRow', { name: bossName(id), kills: e.kills, time: formatFightTime(e.bestMs) }), '#e8f5e0');
+      this.text(rx + 12, ry, t('sys.bossRow', { name: monsterName(id, bossName(id)), kills: e.kills, time: formatFightTime(e.bestMs) }), '#e8f5e0');
       ry += 11;
     }
   }

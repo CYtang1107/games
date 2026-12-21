@@ -71,7 +71,7 @@ export function drawClimbBoard(k: PanelKit, st: ClimbBoardState): void {
   k.text(28, 26, t('weekly.boardTitle', { n: weekNumber(st.week) }), '#7de5da', 10);
   let y = 44;
   if (st.result) {
-    const over = t('weekly.over', { n: st.result.floor, time: formatMs(st.result.ms) }) + (st.result.improved ? '  ' + t('weekly.newBest') : '');
+    const over = t('weekly.over', { n: st.result.floor, time: formatMs(st.result.ms) }) + (st.result.stale ? '  ' + t('weekly.stale') : st.result.improved ? '  ' + t('weekly.newBest') : '');
     k.text(34, y, over, '#ffda87');
     y += 14;
   }

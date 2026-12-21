@@ -53,7 +53,7 @@ export class TrainingDummy extends Monster {
     this.tell = scene.add.graphics().setDepth(2.8);
     this.label = scene.add.text(x, y - 11, label, {
       fontFamily: 'monospace', fontSize: '8px', color: '#ffe394', backgroundColor: '#251c33', padding: { x: 2, y: 1 },
-    }).setOrigin(0.5, 1).setDepth(4);
+    }).setOrigin(0.5, 1).setDepth(4).setVisible(false);
   }
 
   /** A hit: white flash and a wobble. */

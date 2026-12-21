@@ -10,6 +10,7 @@ import { CALLING_RANK } from './classes';
 import { MAX_SHADE_LEVEL, ROSTER_CAP, trimActiveShades } from './companions';
 import { QUEST_COUNT, validTutorial } from './tutorial';
 import { MAX_FLOOR, WEEK_ID, validWeekly } from './weekly';
+import { backfillCodex, cleanCodex } from './codex';
 import { CALLINGS, GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
@@ -73,6 +74,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   }),
   // Version 13 added the Weekly Climb record; it is optional, so there is nothing to add.
   12: (s) => s,
+  // Version 14 added the Hunter's Codex, back-filled from what the save already holds (see core/codex.ts).
+  13: (s) => ({ ...s, codex: backfillCodex(s) }),
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -294,6 +297,15 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     if (s.loot.prayed !== undefined && typeof s.loot.prayed !== 'boolean') errors.push('Invalid prayer flag.');
     if (!validTutorial(s.tutorial)) errors.push('Invalid tutorial progress.');
     if (!validWeekly(s.weekly)) errors.push('Invalid Weekly Climb record.');
+    if (s.codex !== undefined) {
+      const c = cleanCodex(s.codex);
+      if (!c) errors.push('Invalid codex.');
+      else {
+        // Unknown ids (from a newer or edited save) are dropped, not refused.
+        if (c.dropped > 0) warnings.push(`Dropped ${c.dropped} unknown codex entr${c.dropped === 1 ? 'y' : 'ies'}.`);
+        s.codex = c.codex;
+      }
+    }
     if (s.world.introSeen !== undefined && typeof s.world.introSeen !== 'boolean') errors.push('Invalid intro flag.');
     checkNumbers(errors, 'world', s.world, ['day']);
     for (const [k, v] of [['nextId', s.nextId], ['rngState', s.rngState]] as const) {

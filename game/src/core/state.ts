@@ -5,7 +5,7 @@ import {
   type ActivityId, type GameState, type Inventory, type Mastery, type TagId,
 } from './types';
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 /** The shrine every game starts attuned to: the one by the house. */
 export const STARTING_SHRINE = 'home:house';
@@ -58,6 +58,7 @@ export function newGameState(seed: number, data: GameData = DATA): GameState {
     achievements: {},
     companions: [],
     activeShades: [],
+    codex: { kills: {}, bound: [], sets: [], paid: [] },
     loot: { pity: 0, essence: 0 },
     tutorial: { step: 0, done: false },
     world: { day: 1, gates: [], activeGate: null, shrines: [STARTING_SHRINE], region: 'home', visited: ['home'], introSeen: false },

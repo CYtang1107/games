@@ -133,6 +133,8 @@ export class Session {
       this.sinceUnlockCheck = 0;
       // Quest steps read from the state (the draw, the equip, a gate) are noticed here, whichever panel did them.
       this.queue.push(...this.core.quest(null));
+      // Codex milestones (a new kill, shade, set piece, region or shrine) pay here and show in the System log.
+      this.queue.push(...this.core.takeCodexMilestones());
       this.unlocks.push(...this.core.takeAchievements());
     }
     if (this.spawnIds.length > 0 && !this.core.state.world.activeGate) {

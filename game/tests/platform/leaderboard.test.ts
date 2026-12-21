@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { anonName, boardName, cleanRow, loadBoard, submitClimb, type BoardHost } from '../../src/platform/leaderboard';
 
 const WEEK = '2026-W52';
+const NOW = Date.parse('2026-12-21T12:00:00Z');
 
 /** A fake db: documents by path, and a log of what the page asked for. */
 function fakeHost(docs: Record<string, unknown>, opts: { id?: string | null; name?: string; twoOrders?: boolean; fail?: boolean; hang?: boolean } = {}) {
@@ -87,10 +88,20 @@ describe('the name on the board', () => {
 });
 
 describe('submitting a climb', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('leaves the board alone for a run from a week that is over', async () => {
+    const { host, log } = fakeHost({});
+    expect(await submitClimb(host, { week: '2026-W51', floor: 9, ms: 1_000 }, true)).toBe('kept');
+    expect(await submitClimb(host, { week: WEEK, floor: 9, ms: 1_000 }, true, Date.parse('2026-12-28T00:00:01Z'))).toBe('kept');
+    expect(log).toEqual([]);
+  });
+
   it('writes the first score of the week to climb/<id>', async () => {
     const { host, writes } = fakeHost({});
-    expect(await submitClimb(host, { week: WEEK, floor: 4, ms: 80_000 }, true, 1234)).toBe('posted');
-    expect(writes).toEqual([['climb/user_abc123', { week: WEEK, floor: 4, ms: 80_000, name: 'Ada', at: 1234 }]]);
+    expect(await submitClimb(host, { week: WEEK, floor: 4, ms: 80_000 }, true, NOW + 1234)).toBe('posted');
+    expect(writes).toEqual([['climb/user_abc123', { week: WEEK, floor: 4, ms: 80_000, name: 'Ada', at: NOW + 1234 }]]);
   });
 
   it('writes only when better than what is stored', async () => {
@@ -104,8 +115,8 @@ describe('submitting a climb', () => {
 
   it('overwrites last week, and hides the name when asked', async () => {
     const { host, writes } = fakeHost({ 'climb/user_abc123': { week: '2026-W51', floor: 30, ms: 1, name: 'Ada', at: 1 } });
-    expect(await submitClimb(host, { week: WEEK, floor: 1, ms: 5_000 }, false, 9)).toBe('posted');
-    expect(writes[0]![1]).toEqual({ week: WEEK, floor: 1, ms: 5_000, name: anonName('user_abc123'), at: 9 });
+    expect(await submitClimb(host, { week: WEEK, floor: 1, ms: 5_000 }, false, NOW + 9)).toBe('posted');
+    expect(writes[0]![1]).toEqual({ week: WEEK, floor: 1, ms: 5_000, name: anonName('user_abc123'), at: NOW + 9 });
   });
 
   it('never writes a run that cleared nothing', async () => {

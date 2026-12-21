@@ -2,7 +2,7 @@ import type { Notice } from '../core/notices';
 import { BALANCE } from '../data/balance';
 import { DATA, materialName } from '../data';
 import { BOSS_SETS, type SetEffect } from '../data/bossSets';
-import { hasKey, t, type MsgKey } from '../i18n';
+import { hasKey, monsterName, t, type MsgKey } from '../i18n';
 import { translateRefusal } from '../i18n/refusals';
 
 const ROMAN = ['', 'I', 'II', 'III'];
@@ -97,9 +97,10 @@ export function noticeText(n: Notice): string | null {
     case 'materialGained': return t('n.material', { qty: n.qty, name: materialName(n.materialId) });
     case 'gateOpened': return t(n.gate.trial ? 'n.trialGate' : 'n.gate', { rank: n.gate.rank });
     case 'gateLootLost': return t('n.lootLost');
-    case 'shadeBound': return t('n.shadeBound', { name: n.name });
+    case 'shadeBound': return t('n.shadeBound', { name: monsterName(n.companion.monsterId, n.name) });
     case 'shadeLost': return t('n.shadeLost');
-    case 'shadeLevelUp': return t('n.shadeLevel', { name: n.name, level: n.companion.level });
+    case 'codexMilestone': return t('n.codexMilestone', { pct: n.pct, e: n.essence });
+    case 'shadeLevelUp': return t('n.shadeLevel', { name: monsterName(n.companion.monsterId, n.name), level: n.companion.level });
     case 'questDone': {
       const name = hasKey(`qn.${n.quest}`) ? t(`qn.${n.quest}` as MsgKey) : n.quest;
       return n.reward > 0 ? t('n.quest', { name, n: n.reward }) : t('n.questFree', { name });

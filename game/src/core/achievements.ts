@@ -7,6 +7,7 @@ import { FUSIONS } from './awakening';
 import { DEPTH_BOSS_IDS, bossName } from './bosses';
 import { GEAR_SLOTS, RANKS, rankIndex, type GameState, type Rank } from './types';
 import { ASH_SHRINES } from '../world/shrines';
+import { codexComplete } from './codex';
 
 export interface AchievementText { en: string; zh: string; ja: string }
 
@@ -19,6 +20,8 @@ export interface AchievementDef {
   icon: string;
   /** Shown as "???" until unlocked. */
   hidden?: boolean;
+  /** A boss achievement's boss id: its line names the boss in the player's language. */
+  boss?: string;
   /**
    * Proven by the state alone (so an older save can earn it on load).
    * Without one, the achievement is a fact: a moment GameCore notices as it happens.
@@ -42,16 +45,20 @@ const BOSS_ORDER = [
 ];
 const depth = (id: string): number => (DEPTH_BOSS_IDS as readonly string[]).indexOf(id) + 1;
 
-const bossEntry = (id: string): AchievementDef => {
-  const name = bossName(id), floor = depth(id);
+/** A boss achievement's line in `lang`, with the boss called `name` (English in the definition, translated in the view). */
+function bossDesc(id: string, lang: keyof AchievementText, name: string): string {
+  const floor = depth(id);
   const where = floor > 1 ? ` (B${floor})` : '';
+  if (lang === 'zh') return `击败${name}${where}。`;
+  if (lang === 'ja') return `${name}${where}を倒す。`;
+  return id === 'golden_dragon' ? 'Slay the Ancient Golden Dragon on B5.' : `Defeat the ${name}${where}.`;
+}
+
+const bossEntry = (id: string): AchievementDef => {
+  const name = bossName(id);
   return {
-    id: `boss_${id}`, name: BOSS_TITLES[id] ?? name, icon: `trophy_${id}`,
-    desc: {
-      en: id === 'golden_dragon' ? 'Slay the Ancient Golden Dragon on B5.' : `Defeat the ${name}${where}.`,
-      zh: `击败${name}${where}。`,
-      ja: `${name}${where}を倒す。`,
-    },
+    id: `boss_${id}`, name: BOSS_TITLES[id] ?? name, icon: `trophy_${id}`, boss: id,
+    desc: { en: bossDesc(id, 'en', name), zh: bossDesc(id, 'zh', name), ja: bossDesc(id, 'ja', name) },
     test: (s) => killed(s, id),
   };
 };
@@ -128,6 +135,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     (s) => s.world.visited?.includes('ash') ?? false),
   ach('emberbound', 'Emberbound', 'infernal_blacksmith_charm', 'Attune all three Highland shrines.', '与高地的三座神龛全部共鸣。', '高地の祠3つすべてと共鳴する。',
     (s) => ASH_SHRINES.every((sh) => s.world.shrines.includes(sh.id))),
+  // The Hunter's Codex (see core/codex.ts)
+  ach('archivist', 'Archivist', 'tome_prospector', "Find every entry in the Hunter's Codex.", '找到猎人图鉴中的所有条目。', '狩人の図鑑の全項目を発見する。', codexComplete),
   // Skills
   ach('first_skill', 'Awakened', 'tome_tempest', 'Gain your first skill.', '获得第一个技能。', '初めてスキルを得る。', (s) => s.skills.length >= 1),
   ach('signature', 'Signature Move', 'iron_dagger', 'Learn a weapon signature skill.', '习得一个武器招牌技能。', '武器のシグネチャースキルを習得する。',
@@ -186,11 +195,19 @@ export interface AchievementView { id: string; name: string; desc: string; icon:
 
 const SECRET: AchievementText = { en: 'Hidden achievement', zh: '隐藏成就', ja: '隠し実績' };
 
+/** Names in the player's language (the i18n layer's `localNames`); without one, the English names. */
+export interface LocalNames {
+  achievement(id: string, en: string): string;
+  monster(id: string, en: string): string;
+}
+const ENGLISH: LocalNames = { achievement: (_id, en) => en, monster: (_id, en) => en };
+
 /** Every achievement as the list shows it: a hidden one stays "???" until it is unlocked. */
-export function achievementView(s: Readonly<GameState>, lang: keyof AchievementText): AchievementView[] {
+export function achievementView(s: Readonly<GameState>, lang: keyof AchievementText, names: LocalNames = ENGLISH): AchievementView[] {
   return ACHIEVEMENTS.map((a) => {
     const at = s.achievements?.[a.id] ?? null;
     if (a.hidden && at === null) return { id: a.id, name: '???', desc: SECRET[lang], icon: 'unknown', at };
-    return { id: a.id, name: a.name, desc: a.desc[lang], icon: a.icon, at };
+    const desc = a.boss ? bossDesc(a.boss, lang, names.monster(a.boss, bossName(a.boss))) : a.desc[lang];
+    return { id: a.id, name: names.achievement(a.id, a.name), desc, icon: a.icon, at };
   });
 }

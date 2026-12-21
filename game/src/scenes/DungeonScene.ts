@@ -20,7 +20,8 @@ import { Mining } from '../game/mining';
 import { session, type MapMarker } from '../game/runtime';
 import type { GateRun } from '../game/session';
 import { TILE } from '../game/tuning';
-import { t as tr } from '../i18n';
+import { monsterName, t as tr } from '../i18n';
+import { DEPTH_BOSS_IDS } from '../core/bosses';
 import { buildDungeonMap, type DungeonMap } from '../world/dungeonMap';
 import { tileAt, type Point } from '../world/map';
 import { revealed, roomAt } from '../world/mapView';
@@ -33,7 +34,7 @@ import { monsterFrame } from '../entities/Monster';
 import { bindings, keyLabel } from '../game/bindings';
 import { lastInput } from '../game/inputMode';
 import { touch } from '../game/touch';
-import { SHADE_GLOW, ShadeSquad } from './shades';
+import { SHADE_GLOW } from './shades';
 
 /** A fallen elite's body, waiting a few seconds to be bound. */
 interface Body { x: number; y: number; monsterId: string; until: number; sprite: Phaser.GameObjects.Image; glow: Phaser.GameObjects.Image }
@@ -423,8 +424,6 @@ export class DungeonScene extends ArenaScene {
   private mineBar!: Phaser.GameObjects.Graphics;
   private leaving = false;
   private run: GateRun | null = null;
-  /** Active shades fighting beside the player. */
-  private squad: ShadeSquad | null = null;
   private bodies: Body[] = [];
   /** Test hook: decide the next bind rolls (null: roll normally). */
   forceBind: boolean | null = null;
@@ -523,7 +522,8 @@ export class DungeonScene extends ArenaScene {
         const depthBoss = def.boss && this.floor > 1;
         const elite = !def.boss && elites.has(spawnId);
         const hp = Math.round(def.hp*hpScale*(elite?ELITE.hp:1));
-        const enemy = {...def, name:depthBoss?BOSS_NAMES[this.floor-1]!:def.name, hp:def.boss?trialHp(hp,this.trial):hp, damage:Math.round(def.damage*dmgScale*(elite?ELITE.damage:1))};
+        // Shown names (boss bar, entrance, phase lines, death screen) are in the player's language.
+        const enemy = {...def, name:depthBoss?monsterName(DEPTH_BOSS_IDS[this.floor-1]!,BOSS_NAMES[this.floor-1]!):monsterName(def.id,def.name), hp:def.boss?trialHp(hp,this.trial):hp, damage:Math.round(def.damage*dmgScale*(elite?ELITE.damage:1))};
         const m = new Monster(this, enemy, { id: spawnId, ...spot }, (spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE, def.boss ? 2 : elite ? ELITE.size : 1,depthBoss?'warden'+this.floor:undefined);
         if (elite) m.makeElite(tr('shade.elite'));
         this.monsters.add(m);
@@ -535,18 +535,7 @@ export class DungeonScene extends ArenaScene {
       this.player.setPosition(this.boss.x,this.boss.y+48);
     }
     // Active shades rise beside the player on every floor.
-    this.squad = new ShadeSquad(this, {
-      player: () => this.player,
-      live: () => this.liveMonsters(),
-      hit: (m, amount, o) => this.hitMonster(m, amount, o, session().core.derivedStats()),
-      heal: (share) => {
-        const max = session().core.derivedStats().maxHp;
-        const heal = Math.min(max - this.player.hp, Math.ceil(max * share));
-        if (heal > 0) { this.player.hp += heal; this.fx.heal(this.player.x, this.player.y, heal); }
-      },
-      burst: (x, y, color) => this.fx.burst(x, y, color),
-    }, s.core.data.monsters);
-    this.squad.sync(s.core.activeShades());
+    this.raiseSquad();
     this.homePortal = { x: this.dmap.entrance.x, y: this.dmap.entrance.y - 3 };
     // The tower has no way back at the entrance: only the gold portal after a boss floor.
     if (!this.towerFloor) this.add.image((this.homePortal.x + 0.5) * TILE, (this.homePortal.y + 0.5) * TILE, 'portal_home').setDepth(2);
@@ -728,10 +717,9 @@ export class DungeonScene extends ArenaScene {
 
   // ---- elites and shades ----
 
-  protected updateAllies(delta:number, now:number):void {
+  protected updateAllies(delta:number, now:number, stats:DerivedStats):void {
     if (!this.squad) return;
-    this.squad.sync(session().core.activeShades());
-    this.squad.update(delta, now);
+    super.updateAllies(delta, now, stats);
     for (const body of [...this.bodies]) if (now >= body.until) this.dropBody(body, false);
   }
 

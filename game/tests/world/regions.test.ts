@@ -4,7 +4,7 @@ import { ASH_MAP } from '../../src/world/ashMap';
 import { isSolid, parseMap, reachable, tileAt } from '../../src/world/map';
 import { ASH_SHRINES, respawnTile } from '../../src/world/shrines';
 import {
-  REGION_IDS, allGateSpawnIds, deathChoices, exitAt, isRegion, region, regionMap, regionOfShrine, regionOfSpawn, roadOpen,
+  REGION_IDS, TOWN_RADIUS, allGateSpawnIds, deathChoices, exitAt, inTown, isRegion, region, regionMap, regionOfShrine, regionOfSpawn, roadOpen,
 } from '../../src/world/regions';
 
 const near = (r: boolean[][], x: number, y: number) =>
@@ -101,5 +101,31 @@ describe('regions', () => {
     expect(deathChoices('ash', [STARTING_SHRINE, 'ash:emberfall', 'ash:ridge'], from).map((s) => s.id))
       .toEqual(['ash:ridge', 'ash:emberfall', STARTING_SHRINE]);
     expect(deathChoices('home', [STARTING_SHRINE, 'ash:ridge'], { x: 8, y: 29 }).map((s) => s.id)).toEqual([STARTING_SHRINE]);
+  });
+});
+
+describe('towns, where shades stay calm', () => {
+  it('counts the house and Emberfall as town, out to 6 tiles', () => {
+    expect(TOWN_RADIUS).toBe(6);
+    const house = regionMap('home').playerSpawn;
+    expect(inTown('home', house.x, house.y)).toBe(true);
+    expect(inTown('home', house.x + 6, house.y)).toBe(true);
+    expect(inTown('home', house.x + 6.5, house.y)).toBe(false);
+    // Emberfall: between the Highlands job board and merchant stall.
+    const { board, merchant } = region('ash').signs;
+    const mid = { x: (board.x + merchant.x) / 2, y: (board.y + merchant.y) / 2 };
+    expect(inTown('ash', mid.x, mid.y)).toBe(true);
+    expect(inTown('ash', mid.x, mid.y - 6)).toBe(true);
+    expect(inTown('ash', mid.x, mid.y - 6.5)).toBe(false);
+  });
+
+  it('leaves the fields, the field monsters and the gates outside town', () => {
+    for (const id of REGION_IDS) {
+      const m = regionMap(id);
+      for (const sp of [...m.monsterSpawns, ...m.gateSpawns]) expect(inTown(id, sp.x, sp.y), `${id} ${sp.id}`).toBe(false);
+    }
+    // The home house is not a town in the Highlands, at the same tile.
+    const house = regionMap('home').playerSpawn;
+    expect(inTown('ash', house.x + 8, house.y - 10)).toBe(false);
   });
 });

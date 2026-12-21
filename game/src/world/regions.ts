@@ -126,3 +126,19 @@ export function deathChoices(id: RegionId, attuned: readonly string[], from: Poi
   if (id !== 'home') out.push(HOME_SHRINES[0]!);
   return out;
 }
+
+/** Shades stay calm (follow, never attack) this many tiles around a town centre. */
+export const TOWN_RADIUS = 6;
+
+/** A region's town centre, by tile: the house at home, Emberfall (between its board and stall) elsewhere. */
+export function townCentre(id: RegionId): Point {
+  if (id === 'home') return regionMap('home').playerSpawn;
+  const { board, merchant } = REGIONS[id].signs;
+  return { x: (board.x + merchant.x) / 2, y: (board.y + merchant.y) / 2 };
+}
+
+/** True when a tile position (fractions allowed) is within TOWN_RADIUS tiles of the region's town centre. */
+export function inTown(id: RegionId, x: number, y: number): boolean {
+  const c = townCentre(id);
+  return Math.hypot(x - c.x, y - c.y) <= TOWN_RADIUS;
+}

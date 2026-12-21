@@ -114,9 +114,10 @@ export class WorldScene extends ArenaScene {
     const x = (sp.x + 3.5) * TILE, y = (sp.y + 0.5) * TILE;
     this.towerDoor = { x, y };
     this.add.image(x, y, 'gate').setTint(0xffd257).setDepth(2);
-    this.towerLabel = this.add.text(x, y - 14, tr('tower.door'), {
+    // The name hangs below the door: above it, it would cover the Merchant stall one tile up.
+    this.towerLabel = this.add.text(x, y + 9, tr('tower.door'), {
       fontFamily:'monospace',fontSize:'8px',color:'#ffe394',backgroundColor:'#251c33',padding:{x:2,y:1},
-    }).setOrigin(0.5,1).setDepth(4);
+    }).setOrigin(0.5,0).setDepth(4);
   }
 
   /** A fresh climb from floor 1. */

@@ -538,7 +538,7 @@ export const ja: Record<MsgKey, string> = {
   'class.none': 'クラス：Cランクで解放',
   'class.status': 'クラス：{name}',
   'class.guard': 'ガード軽減 +{n}%',
-  'class.parry': 'パーフェクトパリィでHP {n}% 回復',
+  'class.parry': 'パリィ成功でHP {n}% 回復',
   'class.vit': '体力1につきHP +{n}',
   'class.ranged': '弓と短剣 +{n}%',
   'class.roll': '回避の再使用 -{n}%',

@@ -121,7 +121,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 58 achievements cover the first-steps quests, combat, every boss and the depths, the Weekly Climb, rank ups, class paths, shades, the Ashen Highlands, the Hunter's Codex, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
+- 60 achievements cover the first-steps quests, combat, every boss and the depths, the Weekly Climb, rank ups, class paths, shades, the Ashen Highlands, the Sunken Coast, the Hunter's Codex, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
@@ -187,6 +187,19 @@ A second overworld region east of home (world/ashMap.ts, world/regions.ts), the 
 - Daily gates roll per region. Highland gates open from rank C, are rank C up to the player's rank, and are never trials. Home gates are unchanged.
 - The HUD and the M map name the region; from rank C until the first visit the journal goal is "Take the road east to the Ashen Highlands".
 - Saved as world.region and world.visited (save v11; older saves start at home). Achievements: Wayfarer (reach the Highlands), Emberbound (attune all three Highland shrines).
+
+## The Sunken Coast
+
+A third overworld region past the Highlands (world/coastMap.ts, world/regions.ts), the same 48x32 size and legend.
+- The Highlands' east edge has a new gap (rows 16-18). Below rank A a barrier blocks it and the log reads "The road to the coast is sealed. Reach rank A." At rank A the player walks on to the coast's west gap, and the same gap leads back to the Highlands. Home and the Highlands keep their other roads; every signpost names where its road goes.
+- The coast: open sea along the north and east with tide pools on the beach (the water kind, tinted teal by a light wash with foam glints), a wrecked ship on the reef (a rock hull reached by a plank pier), a lighthouse on the headland, Hive Drones (A) and Void Acolytes (S) in the field, and three gate spawns.
+- Look and sound: a blue-grey colour grade and haze, low banks of sea mist and wind-blown spray (off with reduced motion, the haze stays), and its own original track, coast (music.ts): slow, minor, no drums.
+- Saltmere: a fishing village with a smithy and anvil, a quest board and a merchant, the same panels and prices as home. Shades stay calm there as in any town.
+- Fishing works in the sea and pools, with +20 fishing Luck on the coast, so rarer fish bite more often. The catch list itself is the same.
+- Shrines: Saltmere, Wreck Reef and Lighthouse. Dying on the coast offers the attuned ones there, and the Home shrine as the way back.
+- Coast gates open from rank A, are rank A up to the player's rank, and are never trials.
+- From rank A until the first visit (after the Highlands) the journal goal is "Take the road to the Sunken Coast", and its arrow follows the road that leads there.
+- Save v15 (the migration only bumps the version). Codex: the region and its three shrines. Achievements: Tidewalker (reach the coast), Lighthouse Keeper (attune all three coast shrines).
 
 ## Story intro and first steps
 

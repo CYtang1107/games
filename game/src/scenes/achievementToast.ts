@@ -3,7 +3,7 @@ import { achievementById } from '../core/achievements';
 import { sfx } from '../audio/player';
 import { ToastQueue, toastSlide } from '../game/toastQueue';
 import { VIEW_W } from '../game/tuning';
-import { measureString, px } from '../i18n';
+import { achievementName, measureString, px } from '../i18n';
 import { loc } from './awakeningPanel';
 
 const W = 150;
@@ -49,7 +49,7 @@ export class AchievementToast {
       if (def) {
         this.icon.setTexture(`icon_${def.icon}`);
         this.title.setText(loc('Achievement unlocked', '成就解锁', '実績解除'));
-        this.name.setText(def.name);
+        this.name.setText(achievementName(def.id, def.name));
         sfx('achievement');
       }
     }

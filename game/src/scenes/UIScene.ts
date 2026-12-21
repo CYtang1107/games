@@ -32,7 +32,7 @@ import { openSaveDialog } from '../game/saveDialog';
 import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
 import { readZoom, stepZoom, writeZoom } from '../game/zoom';
-import { getLang, LANG_NAMES, measureString, nextLang, textRes, px, setLang, shrineName, t, type MsgKey } from '../i18n';
+import { getLang, LANG_NAMES, measureString, monsterName, nextLang, textRes, px, setLang, shrineName, t, type MsgKey } from '../i18n';
 import { translateRefusal } from '../i18n/refusals';
 import { GearTab, type GearTabState, type PanelKit } from './gearTab';
 import { materialIcon, recipeIcon, type Icon } from './itemIcons';
@@ -1193,7 +1193,7 @@ export class UIScene extends Phaser.Scene {
     for (const id of met) {
       const e = record[id]!;
       this.panelLayer.add(this.icon(rx + 4, ry + 5, materialIcon(trophyId(id)), 0.6));
-      this.text(rx + 12, ry, t('sys.bossRow', { name: bossName(id), kills: e.kills, time: formatFightTime(e.bestMs) }), '#e8f5e0');
+      this.text(rx + 12, ry, t('sys.bossRow', { name: monsterName(id, bossName(id)), kills: e.kills, time: formatFightTime(e.bestMs) }), '#e8f5e0');
       ry += 11;
     }
   }

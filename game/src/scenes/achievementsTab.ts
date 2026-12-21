@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { achievementView, type AchievementView } from '../core/achievements';
 import { session } from '../game/runtime';
-import { getLang } from '../i18n';
+import { getLang, localNames } from '../i18n';
 import { loc } from './awakeningPanel';
 import type { PanelKit } from './gearTab';
 
@@ -24,7 +24,7 @@ function day(ms: number): string {
  */
 export function drawAchievementsTab(kit: PanelKit, state: { selected: string | null }): void {
   const { scene, layer } = kit;
-  const view = achievementView(session().core.state, getLang());
+  const view = achievementView(session().core.state, getLang(), localNames());
   const got = view.filter((v) => v.at !== null).length;
   kit.text(34, 42, loc(`Unlocked ${got} / ${view.length}`, `已解锁 ${got} / ${view.length}`, `解除済み ${got} / ${view.length}`), '#7de5da');
   const bar = 160;

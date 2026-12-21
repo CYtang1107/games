@@ -11,7 +11,7 @@ import { dayFraction, nightDarkness } from '../game/daylight';
 import { Mining, OreField } from '../game/mining';
 import { session, type MapMarker, type MapView } from '../game/runtime';
 import { MONSTER_RESPAWN_MS, TILE } from '../game/tuning';
-import { shrineName, t as tr } from '../i18n';
+import { monsterName, shrineName, t as tr } from '../i18n';
 import { HOME_MAP } from '../world/homeMap';
 import { respawnTile, type Shrine } from '../world/shrines';
 import { tileAt, type NamedPoint, type Point, type TileKind, type WorldMap } from '../world/map';
@@ -362,7 +362,8 @@ export class WorldScene extends ArenaScene {
   private spawnMonster(sp: NamedPoint, monsterId: string): void {
     const def = session().core.data.monsters.find((m) => m.id === monsterId);
     if (!def) return;
-    this.monsters.add(new Monster(this, def, sp, (sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE));
+    // A copy with the name in the player's language (the death screen and HUD show it).
+    this.monsters.add(new Monster(this, { ...def, name: monsterName(def.id, def.name) }, sp, (sp.x + 0.5) * TILE, (sp.y + 0.5) * TILE));
   }
 
   protected onMonsterDied(m: Monster): void {

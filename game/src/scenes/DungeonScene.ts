@@ -20,7 +20,8 @@ import { Mining } from '../game/mining';
 import { session, type MapMarker } from '../game/runtime';
 import type { GateRun } from '../game/session';
 import { TILE } from '../game/tuning';
-import { t as tr } from '../i18n';
+import { monsterName, t as tr } from '../i18n';
+import { DEPTH_BOSS_IDS } from '../core/bosses';
 import { buildDungeonMap, type DungeonMap } from '../world/dungeonMap';
 import { tileAt, type Point } from '../world/map';
 import { revealed, roomAt } from '../world/mapView';
@@ -523,7 +524,8 @@ export class DungeonScene extends ArenaScene {
         const depthBoss = def.boss && this.floor > 1;
         const elite = !def.boss && elites.has(spawnId);
         const hp = Math.round(def.hp*hpScale*(elite?ELITE.hp:1));
-        const enemy = {...def, name:depthBoss?BOSS_NAMES[this.floor-1]!:def.name, hp:def.boss?trialHp(hp,this.trial):hp, damage:Math.round(def.damage*dmgScale*(elite?ELITE.damage:1))};
+        // Shown names (boss bar, entrance, phase lines, death screen) are in the player's language.
+        const enemy = {...def, name:depthBoss?monsterName(DEPTH_BOSS_IDS[this.floor-1]!,BOSS_NAMES[this.floor-1]!):monsterName(def.id,def.name), hp:def.boss?trialHp(hp,this.trial):hp, damage:Math.round(def.damage*dmgScale*(elite?ELITE.damage:1))};
         const m = new Monster(this, enemy, { id: spawnId, ...spot }, (spot.x + 0.5) * TILE, (spot.y + 0.5) * TILE, def.boss ? 2 : elite ? ELITE.size : 1,depthBoss?'warden'+this.floor:undefined);
         if (elite) m.makeElite(tr('shade.elite'));
         this.monsters.add(m);

@@ -9,6 +9,7 @@ import { isRegion, regionMap, regionOfShrine, regionOfSpawn } from '../world/reg
 import { CALLING_RANK } from './classes';
 import { MAX_SHADE_LEVEL, ROSTER_CAP, trimActiveShades } from './companions';
 import { QUEST_COUNT, validTutorial } from './tutorial';
+import { MAX_FLOOR, WEEK_ID, validWeekly } from './weekly';
 import { CALLINGS, GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
 /** Anything with getItem/setItem — browser localStorage fits as-is. */
@@ -70,6 +71,8 @@ export const MIGRATIONS: Record<number, Migration> = {
     tutorial: { step: QUEST_COUNT, done: true },
     ...(s.world && typeof s.world === 'object' ? { world: { ...s.world, introSeen: true } } : {}),
   }),
+  // Version 13 added the Weekly Climb record; it is optional, so there is nothing to add.
+  12: (s) => s,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -159,7 +162,8 @@ function checkShapes(errors: string[], warnings: string[], s: GameState, data: G
     else checkMaterials(errors, 'tally', s.tally);
   }
   for (const g of s.world.gates) {
-    if (!(RANKS as readonly string[]).includes(g.rank) || !isNum(g.seed) || !isStr(g.spawnPointId) || typeof g.trial !== 'boolean') {
+    if (!(RANKS as readonly string[]).includes(g.rank) || !isNum(g.seed) || !isStr(g.spawnPointId) || typeof g.trial !== 'boolean'
+      || (g.weekly !== undefined && (!isStr(g.weekly) || !WEEK_ID.test(g.weekly) || g.tower !== true))) {
       errors.push(`Gate ${g.id} is invalid.`);
     } else if (RANKS.indexOf(g.rank) > RANKS.indexOf(BALANCE.maxRank)) {
       errors.push(`Gate ${g.id} is above the highest rank in this version.`);
@@ -289,6 +293,7 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
       s.jobs.counts.length!==JOBS.length || s.jobs.counts.some((v,i)=>!Number.isInteger(v)||v< -1||v>JOBS[i]!.target))) errors.push('Invalid job progress.');
     if (s.loot.prayed !== undefined && typeof s.loot.prayed !== 'boolean') errors.push('Invalid prayer flag.');
     if (!validTutorial(s.tutorial)) errors.push('Invalid tutorial progress.');
+    if (!validWeekly(s.weekly)) errors.push('Invalid Weekly Climb record.');
     if (s.world.introSeen !== undefined && typeof s.world.introSeen !== 'boolean') errors.push('Invalid intro flag.');
     checkNumbers(errors, 'world', s.world, ['day']);
     for (const [k, v] of [['nextId', s.nextId], ['rngState', s.rngState]] as const) {
@@ -324,7 +329,10 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
           errors.push('Invalid rune lock.');
         if(gate.eventUsed!==undefined && typeof gate.eventUsed!=='boolean') errors.push('Invalid encounter.');
         if(gate.path!==undefined && (!PATHS.includes(gate.path) || (gate.floor??1)<2))errors.push('Invalid gate path.');
-        if (gate.floor !== undefined && (!Number.isInteger(gate.floor) || gate.floor < 1 || gate.floor > FLOOR_COUNT)) errors.push('Invalid dungeon floor.');
+        // Tower gates climb past B5 (up to MAX_FLOOR); ordinary gates stop at B5.
+        const top = s.world.gates.some((g) => g.id === gate.gateId && g.tower) ? MAX_FLOOR : FLOOR_COUNT;
+        if (gate.floor !== undefined && (!Number.isInteger(gate.floor) || gate.floor < 1 || gate.floor > top)) errors.push('Invalid dungeon floor.');
+        if (gate.climbMs !== undefined && !(isCount(gate.climbMs) && Number.isFinite(gate.climbMs))) errors.push('Invalid climb time.');
         if (gate.opened !== undefined && (!Array.isArray(gate.opened) || gate.opened.some(k => k !== 'cache' && k !== 'vault'))) errors.push('Invalid chest data.');
         lootOk = checkEntries(errors, 'activeGate.loot.gear', gate.loot.gear) && checkEntries(errors, 'activeGate.loot.tomes', gate.loot.tomes);
       }

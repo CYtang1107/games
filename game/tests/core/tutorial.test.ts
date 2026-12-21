@@ -158,14 +158,14 @@ describe('first-steps quests', () => {
 
 describe('save version 12', () => {
   it('migrates a version 11 save as done and seen', () => {
-    expect(SAVE_VERSION).toBe(12);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(12);
     const v11 = JSON.parse(JSON.stringify(newGameState(10)));
     v11.version = 11;
     delete v11.tutorial;
     delete v11.world.introSeen;
     expect(MIGRATIONS[11]).toBeDefined();
     const s = migrate(v11);
-    expect(s.version).toBe(12);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.tutorial).toEqual({ step: 9, done: true });
     expect(s.world.introSeen).toBe(true);
     expect(activeQuest(s)).toBeNull();

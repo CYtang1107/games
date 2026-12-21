@@ -105,6 +105,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   ...([[10, 'Spire Climber', 'silver'], [25, 'Cloud Walker', 'mythril'], [50, 'Top of the World', 'tome_ascendant']] as const).map(([n, name, icon]) =>
     ach(`tower_${n}`, name, icon, `Reach floor ${n} of the Ascension Tower.`, `抵达登天之塔第 ${n} 层。`, `昇天の塔の${n}階に到達する。`,
       (s) => (s.towerBest ?? 0) >= n)),
+  ach('weekly_climber', 'Weekly Climber', 'tome_haste', 'Clear floor 10 in a Weekly Climb.', '在每周攀登中通过第 10 层。', 'ウィークリークライムで10階を突破する。',
+    (s) => (s.weekly?.best ?? 0) >= 10 || (s.weekly?.paid.includes(10) ?? false)),
   // Rank
   ...RANKS.slice(1).filter(reachable).map(rankEntry),
   // Class paths: rise to B rank on a path (see core/classes.ts).

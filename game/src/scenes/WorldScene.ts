@@ -11,11 +11,11 @@ import { dayFraction, nightDarkness } from '../game/daylight';
 import { Mining, OreField } from '../game/mining';
 import { session, type MapMarker, type MapView } from '../game/runtime';
 import { MONSTER_RESPAWN_MS, TILE } from '../game/tuning';
-import { monsterName, shrineName, t as tr } from '../i18n';
+import { monsterName, shrineName, t as tr, type MsgKey } from '../i18n';
 import { HOME_MAP } from '../world/homeMap';
 import { respawnTile, type Shrine } from '../world/shrines';
 import { tileAt, type NamedPoint, type Point, type TileKind, type WorldMap } from '../world/map';
-import { allGateSpawnIds, deathChoices, exitAt, inTown, region, regionMap, regionOfShrine, roadOpen, shrineById, type Region } from '../world/regions';
+import { allGateSpawnIds, deathChoices, exitAt, inTown, region, regionMap, regionOfShrine, roadOpen, shrineById, type Region, type RegionId } from '../world/regions';
 import { animateWater, ART_TEXTURE } from './artTiles';
 import { ArenaScene } from './ArenaScene';
 import { rankInk } from '../core/progression';
@@ -41,6 +41,8 @@ export class WorldScene extends ArenaScene {
   private travelling = false;
   private barrier?: Phaser.GameObjects.Graphics;
   private barrierZone?: Phaser.GameObjects.Zone;
+  /** The region the sealed road leads to (its rank and line). */
+  private barrierTo: RegionId = 'ash';
   private mining = new Mining();
   /** The last quarter of the mining bar that made a tick sound. */
   private mineQuarter = 0;
@@ -247,7 +249,7 @@ export class WorldScene extends ArenaScene {
     this.gateKey = '';
     this.setupArena(this.map, start);
     this.paintRegion();
-    outdoors(this,()=>session().core.state.world.day+dayFraction(session().nextDayInMs),here==='ash');
+    outdoors(this,()=>session().core.state.world.day+dayFraction(session().nextDayInMs),here);
     if (here === 'home') {
       this.decorateForge();
       dressMine(this);
@@ -288,7 +290,9 @@ export class WorldScene extends ArenaScene {
       this.cameras.main.fadeIn(400, 4, 3, 8);
       sfx('wake');
     } else if (data?.arrive) {
-      s.note(tr(here === 'ash' ? 'note.arriveAsh' : 'note.arriveHome'));
+      // Into the Highlands from home (west edge) or back up from the coast (east edge).
+      const fromCoast = here === 'ash' && data.arrive.x > this.map.width / 2;
+      s.note(tr(here === 'coast' ? 'note.arriveCoast' : fromCoast ? 'note.arriveAshBack' : here === 'ash' ? 'note.arriveAsh' : 'note.arriveHome'));
       this.cameras.main.fadeIn(250, 0, 0, 0);
     } else if(this.sys.game.device.input.touch)s.note(tr('note.welcomeTouch'));
     const active = s.core.state.world.activeGate;
@@ -536,12 +540,13 @@ export class WorldScene extends ArenaScene {
   }
 
   /**
-   * The ash palette: the shared tile art, tinted per tile kind. A water tint cannot turn blue into
-   * orange, so tinted water (lava) gets a molten wash drawn over it instead, with a slow glow.
+   * A region's palette: the shared tile art, tinted per tile kind. A tint cannot turn the blue water art
+   * orange or teal, so the water gets a wash drawn over it instead: molten and glowing in the Highlands,
+   * a light teal with foam glints on the coast.
    */
   private paintRegion(): void {
     const tint: Partial<Record<TileKind, number>> = { ...this.region.tint, water: undefined };
-    const lava = this.region.tint.water;
+    const wash = this.region.waterWash;
     this.artLayer.forEachTile((t) => {
       const c = tint[this.map.tiles[t.y]![t.x]!];
       if (c !== undefined) t.tint = c;
@@ -553,33 +558,41 @@ export class WorldScene extends ArenaScene {
       fx?.saturate(((grade.saturation - 1) * 3) / 2);
       fx?.brightness(grade.brightness, true);
     }
-    if (lava === undefined) return;
-    const wash = this.add.graphics().setDepth(0.2);
+    if (!wash) return;
+    const base = this.add.graphics().setDepth(0.2);
     const glow = this.add.graphics().setDepth(0.25).setBlendMode(Phaser.BlendModes.ADD);
     for (let y = 0; y < this.map.height; y++) for (let x = 0; x < this.map.width; x++) {
       if (this.map.tiles[y]![x] !== 'water') continue;
-      wash.fillStyle(0x9a2a10, 0.82).fillRect(x * TILE, y * TILE, TILE, TILE);
-      glow.fillStyle(lava, 0.55).fillRect(x * TILE + 2, y * TILE + ((x * 7 + y * 5) % 12), 6 + ((x + y) % 3) * 3, 2);
-      glow.fillStyle(0xffd27a, 0.35).fillRect(x * TILE + ((y * 3) % 10), y * TILE + 8, 3, 1);
+      base.fillStyle(wash.base, wash.alpha).fillRect(x * TILE, y * TILE, TILE, TILE);
+      // Lava glows everywhere; the sea shows a foam glint on about one tile in three.
+      if (!wash.lava && (x * 5 + y * 3) % 3 !== 0) continue;
+      glow.fillStyle(wash.glint, wash.lava ? 0.55 : 0.3).fillRect(x * TILE + 2, y * TILE + ((x * 7 + y * 5) % 12), 6 + ((x + y) % 3) * 3, wash.lava ? 2 : 1);
+      glow.fillStyle(wash.spark, wash.lava ? 0.35 : 0.25).fillRect(x * TILE + ((y * 3) % 10), y * TILE + 8, 3, 1);
     }
-    this.tweens.add({ targets: glow, alpha: 0.45, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    this.tweens.add({ targets: glow, alpha: 0.45, duration: wash.lava ? 1400 : 2200, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
   }
 
-  /** A signpost at each road out, and a faint barrier across the road east while it is sealed. */
+  /** The line shown when a road is sealed: the road east below C, the road to the coast below A. */
+  private sealedLine(): string {
+    return tr(this.barrierTo === 'coast' ? 'road.sealedCoast' : 'road.sealed');
+  }
+
+  /** A signpost at each road out, naming where it goes, and a faint barrier across a road while it is sealed. */
   private drawRoad(): void {
     for (const exit of this.region.exits) {
       const mid = exit.tiles[Math.floor(exit.tiles.length / 2)]!;
-      const toEast = exit.to !== 'home';
+      const toEast = mid.x > this.map.width / 2;
       // Below the road, not above it: up there the label sat under the minimap and clock at the map's edge.
       const sx = (mid.x + (toEast ? -1.5 : 2.5)) * TILE, sy = (mid.y + 2.5) * TILE;
       const g = this.add.graphics().setPosition(sx, sy).setDepth(3);
       g.fillStyle(0x3a2420).fillRect(-1, -6, 3, 16);
       g.fillStyle(0x9a6a44).fillRect(-9, -10, 18, 7);
       g.fillStyle(0xe0b070).fillRect(toEast ? 5 : -9, -9, 4, 5);
-      this.add.text(sx, sy - 11, tr(toEast ? 'road.signEast' : 'road.signWest'), {
+      this.add.text(sx, sy - 11, tr(`region.${exit.to}` as MsgKey), {
         fontFamily: 'monospace', fontSize: '8px', color: '#ffe394', backgroundColor: '#251c33', padding: { x: 2, y: 1 },
       }).setOrigin(0.5, 1).setDepth(4);
-      if (toEast && !roadOpen(session().core.state.player.rank)) {
+      if (!roadOpen(session().core.state.player.rank, exit.to)) {
+        this.barrierTo = exit.to;
         const top = Math.min(...exit.tiles.map((t) => t.y)), rows = exit.tiles.length;
         const b = this.add.graphics().setDepth(2.5).setBlendMode(Phaser.BlendModes.ADD);
         b.fillStyle(0xff9a50, 0.16).fillRect(mid.x * TILE, top * TILE, TILE, rows * TILE);
@@ -602,7 +615,7 @@ export class WorldScene extends ArenaScene {
   private walkRoad(now: number): boolean {
     if (this.travelling) return true;
     const s = session();
-    if (this.barrier && roadOpen(s.core.state.player.rank)) {
+    if (this.barrier && roadOpen(s.core.state.player.rank, this.barrierTo)) {
       this.tweens.killTweensOf(this.barrier);
       this.barrier.destroy();
       this.barrier = undefined;
@@ -615,18 +628,18 @@ export class WorldScene extends ArenaScene {
     if (this.barrierZone && (body.touching.right || body.touching.left) && Math.abs(this.barrierZone.x - this.player.x) < TILE * 1.5) {
       if (now - this.sealedAt > 2500) {
         this.sealedAt = now;
-        s.note(tr('road.sealed'));
+        s.note(this.sealedLine());
       }
     }
     const exit = exitAt(this.region.id, t.x, t.y);
     if (!exit) return false;
-    if (exit.to !== 'home' && !roadOpen(s.core.state.player.rank)) {
+    if (!roadOpen(s.core.state.player.rank, exit.to)) {
       const back = exit.tiles[0]!.x > this.map.width / 2 ? -1 : 1;
       this.player.setPosition((t.x + back + 0.5) * TILE, this.player.y);
       this.player.setVelocity(0, 0);
       if (now - this.sealedAt > 2500) {
         this.sealedAt = now;
-        s.note(tr('road.sealed'));
+        s.note(tr(exit.to === 'coast' ? 'road.sealedCoast' : 'road.sealed'));
       }
       return true;
     }
@@ -703,7 +716,8 @@ export class WorldScene extends ArenaScene {
   }
 
   protected mapTitle(): string {
-    return tr(this.region.id === 'ash' ? 'map.titleAsh' : 'map.titleHome', { day: session().core.state.world.day });
+    const key = this.region.id === 'ash' ? 'map.titleAsh' : this.region.id === 'coast' ? 'map.titleCoast' : 'map.titleHome';
+    return tr(key, { day: session().core.state.world.day });
   }
 
   mapView(): MapView {
@@ -714,7 +728,7 @@ export class WorldScene extends ArenaScene {
     const s = session();
     const out: MapMarker[] = [{ x: this.map.anvil.x, y: this.map.anvil.y, kind: 'anvil' }];
     if (this.region.id === 'home') out.push({ ...DRAW_TILE, kind: 'draw' });
-    for (const e of this.region.exits) out.push({ ...e.tiles[Math.floor(e.tiles.length / 2)]!, kind: 'road' });
+    for (const e of this.region.exits) out.push({ ...e.tiles[Math.floor(e.tiles.length / 2)]!, kind: 'road', to: e.to });
     for (const o of this.map.oreNodes) out.push({ x: o.x, y: o.y, kind: this.ores.available(o.id, s.time) ? 'ore' : 'spent' });
     for (const g of s.core.state.world.gates) {
       const sp = this.map.gateSpawns.find((p) => p.id === g.spawnPointId);
@@ -730,7 +744,7 @@ export class WorldScene extends ArenaScene {
   }
 
   protected darkColor(): number {
-    return this.region.id === 'ash' ? 0x1c0c0a : 0x0a1030;
+    return this.region.id === 'ash' ? 0x1c0c0a : this.region.id === 'coast' ? 0x061624 : 0x0a1030;
   }
 
   /** Open gates glow at night too. */

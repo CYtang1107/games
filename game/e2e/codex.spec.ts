@@ -59,7 +59,7 @@ test('the Hunter\'s Codex starts empty, reveals a monster after a kill, and its 
     ui.panelLayer.list.find((o: any) => o.name === 'codex:sec:shrines').emit('pointerdown');
   });
   const shrines = await openTab(page, 'codex');
-  expect(shrines.names.filter((n) => n.startsWith('codex:shrines:'))).toHaveLength(6);
+  expect(shrines.names.filter((n) => n.startsWith('codex:shrines:'))).toHaveLength(9);
   expect(shrines.texts).toContain('Home');
   await page.evaluate(() => {
     const ui = (globalThis as any).ascentGame.scene.getScene('ui');

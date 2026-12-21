@@ -84,7 +84,7 @@ const REGIONS: Record<RegionId, Region> = {
     signs: { board: { x: 5, y: 27 }, merchant: { x: 10, y: 27 } },
     // Pale sand for grass, sea-grey palms and rock, weathered planks.
     tint: { grass: 0xe0d6b4, tree: 0x8aa49c, bridge: 0xb8ab94, rock: 0x98a4ae },
-    grade: { saturation: 0.62, brightness: 0.92 },
+    grade: { saturation: 0.4, brightness: 0.9 },
     mapColors: { grass: 0xb4a77e, tree: 0x2c4844, water: 0x2a8a96, rock: 0x48525c },
     minGateRank: COAST_RANK, priceFactor: 1, fishing: true, fishLuck: 20,
     waterWash: { lava: false, base: 0x1f8a8c, alpha: 0.38, glint: 0xbff4ee, spark: 0xffffff },

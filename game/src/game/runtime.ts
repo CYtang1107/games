@@ -27,6 +27,8 @@ export interface MapMarker {
   x: number;
   y: number;
   kind: 'chest' | 'deeper' | 'gate' | 'trial' | 'anvil' | 'draw' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off' | 'road';
+  /** For a road: the region it leads to. */
+  to?: string;
 }
 
 /** What the map shows of the scene the player is in. All positions are in tiles. */

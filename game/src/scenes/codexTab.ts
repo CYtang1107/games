@@ -47,7 +47,7 @@ function icon(section: CodexSection, id: string): [string, number | undefined] {
     case 'monsters': case 'shades': return ['dungeon', monsterFrame(id)];
     case 'bosses': return [`icon_trophy_${id}`, undefined];
     case 'sets': return [`icon_${id}_armor`, undefined];
-    case 'regions': return [id === 'ash' ? 'icon_infernal_blacksmith_charm' : 'icon_tome_vigor', undefined];
+    case 'regions': return [id === 'ash' ? 'icon_infernal_blacksmith_charm' : id === 'coast' ? 'icon_frost_queen_charm' : 'icon_tome_vigor', undefined];
     case 'shrines': return ['icon_tome_ascendant', undefined];
   }
 }

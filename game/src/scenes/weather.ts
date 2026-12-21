@@ -4,7 +4,9 @@ import { reducedMotion } from './fx';
 
 // A single screen-space layer. Scene time owns the timer and all particles are procedural.
 // The Highlands (ash) skip the seasons: a warm haze, slow falling ash and a few rising embers.
-export function outdoors(scene:Phaser.Scene,clock:()=>number,ash=false){
+// The coast skips them too: a blue-grey haze, low banks of sea mist and wind-blown spray.
+export function outdoors(scene:Phaser.Scene,clock:()=>number,region='home'){
+  const ash=region==='ash',coast=region==='coast';
   const layer=scene.add.graphics().setScrollFactor(0).setDepth(21);
 
   scene.time.addEvent({delay:50,loop:true,callback:()=>{
@@ -29,6 +31,24 @@ export function outdoors(scene:Phaser.Scene,clock:()=>number,ash=false){
       for(let i=0;i<10;i++){
         const x=(i*211+t*5)%VIEW_W,y=VIEW_H-((i*97+t*(14+i*3))%(VIEW_H+10));
         layer.fillStyle(0xff8a3a,0.45+0.35*Math.sin(t*3+i)).fillRect(x,y,2,1);
+      }
+      return;
+    }
+    if(coast){
+      // The blue-grey grade of the coast (kept even with reduced motion).
+      layer.fillStyle(0x34506a,0.2).fillRect(0,0,VIEW_W,VIEW_H);
+      layer.fillStyle(0x9ab4c4,0.05).fillRect(0,0,VIEW_W,VIEW_H);
+      if(calm)return;
+      // Mist: wide pale banks drifting slowly in off the sea.
+      for(let i=0;i<9;i++){
+        const x=(i*149+t*(5+i%3*2))%(VIEW_W+300)-150;
+        layer.fillStyle(0xdce8ee,0.05+0.02*Math.sin(t*0.4+i)).fillEllipse(x,(i*71+8*Math.sin(t*0.2+i))%VIEW_H,280,30);
+      }
+      // Spray: fine white flecks blown sideways on the wind.
+      for(let i=0;i<40;i++){
+        const x=(i*113+t*(26+i%5*6))%(VIEW_W+8)-4;
+        const y=(i*67+t*(3+i%3)+6*Math.sin(t*1.3+i))%(VIEW_H+8)-4;
+        layer.fillStyle(0xf2fbff,0.35+0.25*Math.sin(t*2+i)).fillRect(x,y,i%4?1:2,1);
       }
       return;
     }

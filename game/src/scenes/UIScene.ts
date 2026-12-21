@@ -4,6 +4,7 @@ import { reducedMotion } from './fx';
 import { display, setDisplay } from '../game/prefs';
 import { objective,journal } from './journey';
 import { goal,bearing } from '../game/journey';
+import { nextRoad } from '../world/regions';
 import { drawRuneLock } from './runePanel';
 import { awakeningPanel,loc } from './awakeningPanel';
 import { GEMS } from './stone';
@@ -616,7 +617,11 @@ export class UIScene extends Phaser.Scene {
     }
     if(guide){
       const id=goal(session().core.state);
-      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):id==='east'||id==='west'?bearing(view,'road'):null;
+      // A road goal points at the road that leads toward it: east to the Highlands, west home, on to the coast.
+      const here=session().core.state.world.region??'home';
+      const dest=id==='east'?'ash':id==='west'?'home':id==='coast'?'coast':null;
+      const road=dest&&dest!==here?nextRoad(here,dest):null;
+      const target=id==='gate'||id==='trial'||id==='draw'?bearing(view,id):road?bearing(view,'road',road):null;
       const path=session().core.state.world.activeGate?.path;
       this.guide.setText((path?pathName(path)+' • ':'')+objective(id)+(target?'   '+target.tiles:'')+'    [Esc]');
       if(target)this.guideArrow.setVisible(true).setRotation(target.angle);

@@ -46,7 +46,8 @@ export class FishingScene extends Phaser.Scene {
       fontFamily:'Consolas, monospace',fontSize:size+'px',color:'#fff5de',resolution:2
     }).setOrigin(.5);
     this.add.rectangle(0,0,480,23,0x101e32,.9).setOrigin(0);
-    text(10,11,loc('RIVERBANK','河畔','川辺')+'   /   '+loc('Fishing','钓鱼','釣り')+' Lv '+core.state.player.masteries.fishing.level,9).setOrigin(0,.5);
+    const shore=core.state.world.region==='coast';
+    text(10,11,(shore?loc('SEASHORE','海岸','海辺'):loc('RIVERBANK','河畔','川辺'))+'   /   '+loc('Fishing','钓鱼','釣り')+' Lv '+core.state.player.masteries.fishing.level,9).setOrigin(0,.5);
     text(240,11,this.silver?loc('Silver rod','银钓竿','銀の竿'):loc('Bamboo rod','竹钓竿','竹の竿'),9).setColor('#8fe6d9');
     text(469,11,loc('Esc  Leave','Esc  离开','Esc  戻る'),10).setOrigin(1,.5).setColor('#ffdb98');
     this.add.rectangle(219,244,290,42,0x101e32,.93).setStrokeStyle(1,0x799fa5);

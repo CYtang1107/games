@@ -127,6 +127,14 @@ export class WorldScene extends ArenaScene {
     this.enterGate(r.value, true);
   }
 
+  /** This week's seeded climb from floor 1: the same floors and modifiers for every player. */
+  enterWeekly(): void {
+    const s = session();
+    const r = s.core.enterWeekly();
+    if (!r.ok) return void s.run(r);
+    this.enterGate(r.value, true);
+  }
+
   private drawLuckyStand(): void {
     const g = this.add.graphics().setPosition(DRAW_X,DRAW_Y).setDepth(3);
     const rect = (x: number,y: number,w: number,h: number,c: number) => g.fillStyle(c).fillRect(x,y,w,h);
@@ -452,7 +460,8 @@ export class WorldScene extends ArenaScene {
     if (this.towerLabel && this.towerLabel.text !== tr('tower.door')) this.towerLabel.setText(tr('tower.door'));
     if (this.towerLabel && Phaser.Math.Distance.Between(this.player.x, this.player.y, this.towerDoor.x, this.towerDoor.y) <= 20) {
       this.prompt = tr('prompt.tower', { n: s.core.state.towerBest ?? 0 });
-      if (input.interact) this.enterTower();
+      // The door asks which climb: Endless or this week's Weekly Climb (see UIScene and climbPanel.ts).
+      if (input.interact) this.game.events.emit('openTower');
       return;
     }
     const gate = this.nearbyGate();

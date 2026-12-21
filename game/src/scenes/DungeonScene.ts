@@ -107,6 +107,8 @@ export class DungeonScene extends ArenaScene {
   }
 
   update(time:number,delta:number):void {
+    // Weekly Climb time is play time: a paused scene runs no update, so pauses never count.
+    if(this.ready && !this.dead && this.towerFloor) session().core.tickClimb(delta);
     if(!this.ready || this.dead || !this.boss) return super.update(time,delta);
     if(!this.barrier && !this.uiOpen && this.insideArena(this.player)) this.seal();
     if(this.intro) {
@@ -789,10 +791,21 @@ export class DungeonScene extends ArenaScene {
       if (this.towerFloor) {
         const r = s.core.clearTowerFloor();
         if (r.ok) s.note(tr('tower.cleared', { n: r.value }));
+        this.noteMilestone();
         s.note(tr('tower.bank'));
       } else s.note(tr(this.floor===FLOOR_COUNT ? 'depth.end' : 'depth.down'));
       if (this.run) this.run.hp=this.player.hp;
       s.save();
+    }
+  }
+
+  /** A Weekly Climb milestone just paid (floor 10, 20 or 30, once a week). */
+  private noteMilestone(): void {
+    const s = session();
+    const paid = s.core.takeMilestone();
+    if (paid > 0) {
+      s.note(tr('weekly.milestone', { n: this.towerFloor, e: paid }));
+      sfx('skillNew');
     }
   }
 
@@ -846,6 +859,7 @@ export class DungeonScene extends ArenaScene {
       const r = s.core.clearTowerFloor();
       if (r.ok) {
         s.note(tr('tower.cleared', { n: r.value }));
+        this.noteMilestone();
         sfx('portal');
         this.openClearPortal();
         this.refreshChests();

@@ -2,6 +2,7 @@
  * The only file that touches `window.claude`, the host API a claude.ai artifact page gets.
  * Everywhere else, and on any other host, the game sees no account and plays offline.
  */
+import type { BoardHost } from './leaderboard';
 
 /** The player's private save document. */
 export interface CloudDoc {
@@ -80,6 +81,28 @@ export async function connectAccount(timeoutMs = 10_000): Promise<Account | null
       },
     };
     return { name: typeof me.name === 'string' ? me.name : '', doc };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The db and user namespaces for the Weekly Climb board (see leaderboard.ts), or null: offline,
+ * not on claude.ai, signed out, or not allowed. Never rejects.
+ */
+export async function connectBoard(timeoutMs = 10_000): Promise<BoardHost | null> {
+  try {
+    let c = host();
+    for (let waited = 0; !c && waited < 2000; waited += 100) {
+      await sleep(100);
+      c = host();
+    }
+    if (!c) return null;
+    const got = await Promise.race([Promise.all([c.use('user'), c.use('db')]), sleep(timeoutMs).then(() => null)]);
+    if (!got) return null;
+    const [user, db] = got as [BoardHost['user'] | null, BoardHost['db'] | null];
+    if (!user || !db || typeof db.doc !== 'function' || typeof db.collection !== 'function') return null;
+    return { user, db };
   } catch {
     return null;
   }

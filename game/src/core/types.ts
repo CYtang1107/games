@@ -109,6 +109,8 @@ export interface Gate {
   trial: boolean;
   /** The Ascension Tower: an endless climb (see core/tower.ts). */
   tower?: boolean;
+  /** A Weekly Climb (a tower gate seeded by the week): the ISO week id, e.g. `2026-W52` (see core/weekly.ts). */
+  weekly?: string;
 }
 
 export const FLOOR_COUNT = 5;
@@ -116,7 +118,7 @@ export const PATHS=['haven','storm','wager'] as const;
 export type GatePath=typeof PATHS[number];
 export const RECOVERY:Record<GatePath,number>={haven:.6,storm:.35,wager:0};
 /** `path` is the descent choice for gate floors 2+; tower runs never set it. */
-export interface ActiveGate { path?:GatePath; essence?: number; cleared?: boolean; slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
+export interface ActiveGate { /** Weekly Climb run time in ms of play (not paused time). */ climbMs?: number; path?:GatePath; essence?: number; cleared?: boolean; slider?: string; runes?: number; runeWide?: boolean; eventUsed?: boolean; floor?: number; opened?: ('cache' | 'vault')[]; gateId: string; loot: Inventory; bossKilled: boolean; pityAtEntry: number }
 
 /** A bound shade: an elite monster that fights for the player. Level 1-10. */
 export interface Companion { id: string; monsterId: string; level: number; xp: number }
@@ -128,6 +130,8 @@ export interface GameState {
   achievements?: Record<string, number>;
   /** Highest Ascension Tower floor reached. */
   towerBest?: number;
+  /** This week's Weekly Climb best and the milestones paid (save version 13, see core/weekly.ts). */
+  weekly?: { week: string; best: number; bestMs: number; paid: number[] };
   souls?: number[];
   equippedSoul?: number;
   /** Bound shades (see core/companions.ts). */

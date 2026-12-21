@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { sfx, setAudioSettings } from '../audio/player';
 import { readAudio, stepVolume, writeAudio, type AudioSettings } from '../audio/settings';
-import { display, setDisplay } from '../game/prefs';
+import { display, readBoardName, setDisplay, writeBoardName } from '../game/prefs';
 import { VIEW_H, VIEW_W } from '../game/tuning';
 import { getLang, LANG_NAMES, measureString, nextLang, px, setLang, t, type MsgKey } from '../i18n';
 import { reducedMotion } from './fx';
@@ -252,6 +252,12 @@ export class SettingsScene extends Phaser.Scene {
         this.draw();
       });
     }
+    // The name the Weekly Climb board shows (kept in the browser; off posts an anonymous tag).
+    const named = readBoardName(this.store);
+    this.button(VALUE_X, row(t('opt.boardName'), named ? undefined : t('opt.boardNameHint')), onOff(named), () => {
+      writeBoardName(this.store, !named);
+      this.draw();
+    }).setName('opt:boardName');
     this.text(VIEW_W / 2, 232, t('opt.navHint'), '#8fa3b8', 8).setOrigin(0.5, 0);
   }
 

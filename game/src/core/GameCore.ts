@@ -20,6 +20,10 @@ import { rollDailyGates } from './gates/spawner';
 import { equipmentPrice, PRAYER_COST, applyTomeToGear, canBuyTome, combineTomePair, salvageValue } from './items/anvil';
 import { makeGear, rollGear, rollGearAffixes } from './items/gear';
 import { towerDepth, towerEssence, towerVaultMinimum } from './tower';
+import { MAX_FLOOR, applyRun, milestonePay, milestonesDue, recordFor, weekId, weekSeed } from './weekly';
+
+/** How a Weekly Climb ended: the week, the highest floor cleared, the run time, and whether it is a new week best. */
+export interface ClimbResult { week: string; floor: number; ms: number; improved: boolean }
 import { callingBonus, callingCost, callingTier, RANGED_KINDS, recommendCalling, type CallingBonus } from './classes';
 import {
   ELITE, bindChance, gainShadeXp, releaseShade, rosterFull, setShadeActive, shadeKillXp, shadeSlots,
@@ -82,6 +86,8 @@ export class GameCore {
   readonly questProgress: QuestProgress = newProgress();
   /** Monster ids of elites killed in this gate and not yet bound (never saved: the body fades in seconds). */
   private elites: string[] = [];
+  private climbResult: ClimbResult | null = null;
+  private milestone = 0;
   /** How many achievements a loaded save already proved; they unlocked quietly. */
   readonly recognised: number;
 
@@ -749,17 +755,61 @@ export class GameCore {
   /** Opens a fresh Ascension Tower run at floor 1 and enters it. */
   enterTower(): Result<string> {
     if (this.s.world.activeGate) return fail('Already inside a gate.');
-    const gate: Gate = { id: newId(this.s, 'gate'), rank: this.s.player.rank, seed: this.rng.int(1, 2147483646), spawnPointId: 'tower', trial: false, tower: true };
+    return ok(this.openTower(this.rng.int(1, 2147483646)));
+  }
+
+  /**
+   * Opens this week's Weekly Climb: a tower run seeded by the ISO week, so every player gets the same
+   * floors and modifiers. A record from an earlier week is cleared here.
+   */
+  enterWeekly(nowMs: number = Date.now()): Result<string> {
+    if (this.s.world.activeGate) return fail('Already inside a gate.');
+    const week = weekId(nowMs);
+    this.s.weekly = recordFor(this.s.weekly, week);
+    const id = this.openTower(weekSeed(week), week);
+    this.s.world.activeGate!.climbMs = 0;
+    return ok(id);
+  }
+
+  private openTower(seed: number, week?: string): string {
+    const gate: Gate = { id: newId(this.s, 'gate'), rank: this.s.player.rank, seed, spawnPointId: 'tower', trial: false, tower: true, ...(week ? { weekly: week } : {}) };
     this.s.world.gates.push(gate);
     this.handle({ type: 'GateEntered', gateId: gate.id });
     this.s.towerBest = Math.max(this.s.towerBest ?? 0, 1);
-    return ok(gate.id);
+    return gate.id;
   }
 
   /** The tower gate the player is in, if any. */
   towerRun(): ActiveGate | null {
     const active = this.s.world.activeGate;
     return active && this.s.world.gates.some((g) => g.id === active.gateId && g.tower) ? active : null;
+  }
+
+  /** The Weekly Climb the player is in, with its week, if any. */
+  weeklyRun(): { week: string; run: ActiveGate } | null {
+    const run = this.towerRun();
+    const week = run && this.s.world.gates.find((g) => g.id === run.gateId)?.weekly;
+    return run && week ? { week, run } : null;
+  }
+
+  /** Play time passing in a Weekly Climb (the scene calls this only while the game runs, so pauses do not count). */
+  tickClimb(ms: number): void {
+    const w = this.weeklyRun();
+    if (w && Number.isFinite(ms) && ms > 0) w.run.climbMs = (w.run.climbMs ?? 0) + ms;
+  }
+
+  /** How the last Weekly Climb ended, once: the floor cleared, the time, and whether it beat the week's best. */
+  takeClimbResult(): ClimbResult | null {
+    const r = this.climbResult;
+    this.climbResult = null;
+    return r;
+  }
+
+  /** Milestone Essence paid by the last floor cleared, once (0 when none). */
+  takeMilestone(): number {
+    const n = this.milestone;
+    this.milestone = 0;
+    return n;
   }
 
   /** A tower floor is cleared: the vault opens and the run's Essence pool grows. */
@@ -770,6 +820,16 @@ export class GameCore {
     run.cleared = true;
     run.bossKilled = true;
     run.essence = (run.essence ?? 0) + gain;
+    const weekly = this.weeklyRun();
+    if (weekly) {
+      // Milestones go straight to Essence (a fall does not lose them), once a week.
+      const rec = (this.s.weekly = recordFor(this.s.weekly, weekly.week));
+      for (const m of milestonesDue(rec.paid, run.floor ?? 1)) {
+        rec.paid.push(m);
+        this.s.loot.essence += milestonePay(m);
+        this.milestone += milestonePay(m);
+      }
+    }
     this.sync();
     return ok(gain);
   }
@@ -1071,6 +1131,15 @@ export class GameCore {
 
   private closeGate(keepLoot: boolean): Notice[] {
     const active = this.s.world.activeGate!;
+    const week = this.s.world.gates.find((g) => g.id === active.gateId)?.weekly;
+    if (week) {
+      // The score is the highest floor cleared; a fall keeps it, only the run's loot is lost.
+      const floor = Math.min(MAX_FLOOR, active.cleared ? active.floor ?? 1 : (active.floor ?? 1) - 1);
+      const ms = Math.round(active.climbMs ?? 0);
+      const { record, improved } = applyRun(this.s.weekly, week, floor, ms);
+      this.s.weekly = record;
+      this.climbResult = { week, floor, ms, improved };
+    }
     this.s.world.activeGate = null;
     this.elites = [];
     this.s.world.gates = this.s.world.gates.filter((g) => g.id !== active.gateId);

@@ -58,6 +58,12 @@ import { SettingsScene } from './SettingsScene';
 import { questLine, questShort } from './quests';
 import { activeQuest, tutorialOff } from '../core/tutorial';
 import { actionForKey, bindings, bindingsVersion, keyLabel, keyNameFromCode, keysFor, moveLabel, type Action } from '../game/bindings';
+import { drawClimbBoard, drawTowerChoice, type ClimbBoardState, type TowerMode } from './climbPanel';
+import type { ClimbResult } from '../core/GameCore';
+import { weekId, weekNumber } from '../core/weekly';
+import { readBoardName } from '../game/prefs';
+import { connectBoard } from '../platform/claude';
+import { loadBoard, submitClimb, type BoardView } from '../platform/leaderboard';
 
 const FONT = { fontFamily: 'Consolas, monospace', fontSize: '9px', color: '#e8f5e0', resolution: 2 };
 /** Text style at a base size; Chinese and Japanese are drawn one pixel larger. */
@@ -94,13 +100,16 @@ function keyLines(): readonly [string, MsgKey][] {
   ];
 }
 
-type Panel ='class' | 'path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death';
+type Panel ='class' | 'path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death' | 'tower' | 'climb';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
 export type SystemTab = 'status' | 'gear' | 'souls' | 'shades' | 'fusion' | 'passive' | 'achievements';
 
 export class UIScene extends Phaser.Scene {
   /** The class path panel is changing an existing path (paid, can be cancelled), not the first choice. */
   private callingChange=false;
+  /** The weekly board while it is open (public for the e2e test), and a counter so a late answer for a closed board is dropped. */
+  climb: ClimbBoardState | null = null;
+  private climbToken = 0;
   private enterPath?: (path:GatePath)=>void;
   private pickPath(path:GatePath){
     if(this.panel!=='path'||!this.enterPath)return;
@@ -304,6 +313,10 @@ export class UIScene extends Phaser.Scene {
     const openTown = (which:'merchant'|'board') => this.toggle(which);
     this.game.events.on('openTown',openTown);
     this.events.once('shutdown',()=>this.game.events.off('openTown',openTown));
+    // The tower door: Endless or the Weekly Climb.
+    const openTower = () => { if (this.panel === 'none') this.toggle('tower'); };
+    this.game.events.on('openTower', openTower);
+    this.events.once('shutdown', () => this.game.events.off('openTower', openTower));
     const openRunes=()=>{if(this.panel==='none')this.toggle('runes');};
     this.game.events.on('openRunes',openRunes);
     this.events.once('shutdown',()=>this.game.events.off('openRunes',openRunes));
@@ -336,6 +349,10 @@ export class UIScene extends Phaser.Scene {
       if (name === 'UP' || a === 'up') this.moveDeathPick(-1);
       else if (name === 'DOWN' || a === 'down') this.moveDeathPick(1);
       else if (name === 'ENTER' || a === 'attack' || a === 'interact') this.chooseShrine(this.deathPick);
+      return;
+    }
+    if (this.panel === 'tower' && (a === 'skill1' || a === 'skill2')) {
+      this.pickTower(a === 'skill1' ? 'endless' : 'weekly');
       return;
     }
     if (this.panel === 'choice' || this.panel === 'path' || this.panel === 'class') {
@@ -408,6 +425,11 @@ export class UIScene extends Phaser.Scene {
     if (this.panel === 'none' && !play.introducingBoss && !play.dead && !s.core.state.player.pendingSkills && s.core.needsCalling()) {
       this.openCalling(false);
     }
+    // Back home after a Weekly Climb (and past the death screen): the board, with the run's result.
+    if (this.panel === 'none' && !s.core.state.world.activeGate && !play.dead && !play.introducingBoss) {
+      const climb = s.core.takeClimbResult();
+      if (climb) this.openClimbBoard(climb);
+    }
     if (this.market.reveal && this.time.now-this.market.reveal.start >= REVEAL_MS) {
       this.market.reveal = undefined;
       if (this.panel === 'draw') this.panelDirty = true;
@@ -441,7 +463,7 @@ export class UIScene extends Phaser.Scene {
     this.logText.setWordWrapWidth(open ? VIEW_W - 16 : 300, true).setMaxLines(open ? 1 : 0);
     this.logText.setText(shown.slice(-3).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel!=='path' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='shades'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='path' && this.panel!=='tower' && this.panel!=='climb' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='shades'||this.systemTab==='fusion')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -788,11 +810,53 @@ export class UIScene extends Phaser.Scene {
       this.text(28,43,loc('Guaranteed within','保底剩余','確定まで')+'    '+rarityWord('epic')+'+  '+(10-(loot.epicMisses??0))+' / 10    '+rarityWord('legendary')+'  '+(50-(loot.legendMisses??0))+' / 50','#ffda8b');
       drawMarket(this.panelKit(),'prayer',this.market);
     } else if (this.panel==='merchant' || this.panel==='board') drawTown(this.panelKit(),this.panel,this.smith);
+    else if (this.panel === 'tower') drawTowerChoice(this.panelKit(), (m) => this.pickTower(m), () => this.openClimbBoard(null));
+    else if (this.panel === 'climb' && this.climb) drawClimbBoard(this.panelKit(), this.climb);
     else this.drawAnvil();
     const close = this.button(VIEW_W - 60, 26, t('ui.close'), () => this.toggle(this.panel));
     // The longer Chinese and Japanese label slides left so it stays on the screen.
     if (close.x + close.width > VIEW_W - 28) close.setX(VIEW_W - 28 - close.width);
     this.panelLayer.add(close);
+  }
+
+  /** The tower door's choice: close the panel and start that climb. */
+  private pickTower(mode: TowerMode): void {
+    if (this.panel !== 'tower') return;
+    this.toggle('tower');
+    const world = this.scene.get('world') as unknown as { enterTower(): void; enterWeekly(): void };
+    if (mode === 'weekly') {
+      const week = weekId(Date.now());
+      session().note(t('weekly.start', { n: weekNumber(week) }));
+      world.enterWeekly();
+    } else world.enterTower();
+  }
+
+  /**
+   * Open the weekly board: from the tower door (no result) or after a Weekly Climb (posting it first
+   * when it is a new week best). Reads once; "Loading…" falls back to the offline line after 10 s.
+   * Public for the e2e test.
+   */
+  openClimbBoard(result: ClimbResult | null): void {
+    if (this.panel === 'tower') this.toggle('tower');
+    if (this.panel !== 'none') return;
+    const week = result?.week ?? weekId(Date.now());
+    const token = ++this.climbToken;
+    this.climb = { week, status: 'loading', view: null, result, posted: null };
+    this.toggle('climb');
+    const update = (patch: Partial<ClimbBoardState>) => {
+      if (token !== this.climbToken || !this.climb) return;
+      Object.assign(this.climb, patch);
+      if (this.panel === 'climb') this.drawPanel();
+    };
+    const showName = readBoardName(session().saveStore);
+    const work = (async (): Promise<BoardView> => {
+      const host = await connectBoard();
+      if (result?.improved) update({ posted: await submitClimb(host, result, showName) });
+      return loadBoard(host, week);
+    })();
+    const limit = new Promise<BoardView>((r) => setTimeout(() => r({ status: 'offline' }), 10_000));
+    void Promise.race([work, limit]).catch((): BoardView => ({ status: 'offline' }))
+      .then((view) => update({ status: view.status, view }));
   }
 
   /** Open the class path panel: the first choice (from the update loop) or a paid change (from Status). Public for the e2e test. */

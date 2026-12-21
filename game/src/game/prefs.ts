@@ -36,6 +36,23 @@ export function writeDisplay(store: Pick<Store, 'setItem'>, p: DisplayPrefs): vo
 /** The player's choice, else what the system asks for. */
 export const motionReduced = (p: DisplayPrefs, systemSays: boolean): boolean => p.reduceMotion ?? systemSays;
 
+/** Show my name on boards (the Weekly Climb board): on unless the player turned it off. */
+export const BOARD_NAME_KEY = 'ascent.boardName';
+export function readBoardName(store: Pick<Store, 'getItem'>): boolean {
+  try {
+    return store.getItem(BOARD_NAME_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+export function writeBoardName(store: Pick<Store, 'setItem'>, on: boolean): void {
+  try {
+    store.setItem(BOARD_NAME_KEY, on ? '1' : '0');
+  } catch {
+    // Storage full or blocked: the choice lasts until the page closes.
+  }
+}
+
 let live: DisplayPrefs = { ...DEFAULT_DISPLAY };
 /** The choices in force now. */
 export const display = (): Readonly<DisplayPrefs> => live;

@@ -121,7 +121,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 56 achievements cover the first-steps quests, combat, every boss and the depths, rank ups, class paths, shades, the Ashen Highlands, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
+- 57 achievements cover the first-steps quests, combat, every boss and the depths, the Weekly Climb, rank ups, class paths, shades, the Ashen Highlands, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
@@ -136,6 +136,16 @@ The gold door beside the house opens an endless climb. Each floor is a generated
 - From floor 2 each floor rolls one modifier, from floor 10 two: Swift, Haste, Brittle, Fog, Leech, Elite, Drought. They show in the System log and on the HUD line.
 - The best floor is saved as towerBest (save v8) and shown in Status > Bosses. Achievements for floors 10, 25 and 50.
 - The top bar shows the tower floor (F12). The vault's lowest rarity rises with the floor: Uncommon from F5, Rare from F10, Epic from F25.
+
+## Weekly Climb
+
+The tower door asks which climb: Endless (above) or the Weekly Climb, the same tower for every player that week (core/weekly.ts).
+- The week is the ISO week in UTC (2026-W52) and resets on Monday 00:00 UTC; the card shows "Week 52 - resets in 3d 4h". The week id hashes to the gate seed, so each floor's layout and modifiers are the same for everyone. Monster and loot rolls still use the game's own luck.
+- The run ends when you fall or leave. The score is the highest floor cleared; ties go to the faster run (play time, pauses do not count). Unlimited tries: only the week's best counts.
+- Essence as in Endless, plus milestones: clearing floor 10, 20 and 30 pays 200, 400 and 800 Essence once a week, straight to your Essence (a fall does not lose it). Achievement: Weekly Climber (floor 10).
+- The best is saved as weekly { week, best, bestMs, paid } (save v13); a new week clears it on the next run.
+- Weekly board (from the door, and after every Weekly Climb): this week's top 10 and your own line, read once from the artifact's db (src/platform/leaderboard.ts, one document per player at climb/<userId>). A new week best is posted on the way home, only when it beats the stored one. Signed out or offline it shows your local best and "Sign in to post your climb."
+- Settings > Show my name on boards: on posts the first word of your profile name (12 characters at most); off posts "Climber" and four letters from a hash of your id.
 
 ## Class paths
 

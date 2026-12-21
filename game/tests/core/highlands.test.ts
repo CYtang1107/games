@@ -104,7 +104,7 @@ describe('daily gates per region', () => {
       c.state.player.rank = 'A';
       c.advanceDay(allGateSpawnIds());
       const ash = c.state.world.gates.filter((g) => g.spawnPointId.startsWith('ash:'));
-      const home = c.state.world.gates.filter((g) => !g.spawnPointId.startsWith('ash:'));
+      const home = c.state.world.gates.filter((g) => !g.spawnPointId.includes(':'));
       expect(ash.length).toBeGreaterThan(0);
       expect(home.length).toBeGreaterThan(0);
       for (const g of ash) {
@@ -123,7 +123,7 @@ describe('daily gates per region', () => {
     const b = GameCore.newGame(42);
     a.advanceDay(HOME);
     b.advanceDay(allGateSpawnIds());
-    expect(b.state.world.gates.filter((g) => !g.spawnPointId.startsWith('ash:'))).toEqual(a.state.world.gates);
+    expect(b.state.world.gates.filter((g) => !g.spawnPointId.includes(':'))).toEqual(a.state.world.gates);
   });
 });
 

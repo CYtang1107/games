@@ -30,16 +30,16 @@ describe('the codex sections', () => {
     expect(sectionIds('shades')).toEqual(sectionIds('monsters'));
     expect(sectionIds('sets')).toEqual(BOSS_SETS.map((b) => b.id));
     expect(sectionIds('bosses')).toContain('golden_dragon');
-    expect(sectionIds('regions')).toEqual(['home', 'ash']);
-    expect(sectionIds('shrines')).toHaveLength(6);
+    expect(sectionIds('regions')).toEqual(['home', 'ash', 'coast']);
+    expect(sectionIds('shrines')).toHaveLength(9);
   });
 
   it('a new game has found only home and the house shrine', () => {
     const core = GameCore.newGame(1);
     const p = codexProgress(core.state);
     expect(p.sections.monsters).toEqual({ found: 0, total: 8 });
-    expect(p.sections.regions).toEqual({ found: 1, total: 2 });
-    expect(p.sections.shrines).toEqual({ found: 1, total: 6 });
+    expect(p.sections.regions).toEqual({ found: 1, total: 3 });
+    expect(p.sections.shrines).toEqual({ found: 1, total: 9 });
     expect(p.found).toBe(2);
     expect(p.total).toBe(Object.values(p.sections).reduce((n, x) => n + x.total, 0));
     const wolf = codexEntries(core.state).monsters.find((e) => e.id === 'wolf')!;
@@ -104,8 +104,8 @@ describe('codex milestones', () => {
 });
 
 describe('the codex in the save', () => {
-  it('is version 14, and a version 13 save is back-filled', () => {
-    expect(SAVE_VERSION).toBe(14);
+  it('arrived in version 14: a version 13 save is back-filled', () => {
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(14);
     const old = GameCore.newGame(5).snapshot() as any;
     delete old.codex;
     old.version = 13;
@@ -114,7 +114,7 @@ describe('the codex in the save', () => {
     old.inventory.gear.push({ id: 'g99', baseId: `${setBase}_helm`, name: 'x', slot: 'helm', rarity: 'rare', affixes: [] });
     old.bossRecord = { slime_king: { kills: 2, bestMs: null } };
     const s = migrate(old, MIGRATIONS);
-    expect(s.version).toBe(14);
+    expect(s.version).toBe(SAVE_VERSION);
     expect(s.codex.bound).toEqual(['boar']);
     expect(s.codex.sets).toEqual([setBase]);
     expect(s.codex.paid).toEqual([]);

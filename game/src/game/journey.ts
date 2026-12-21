@@ -16,6 +16,7 @@ export function goal(state:Readonly<GameState>){
   if(!state.equipped.armor && state.inventory.gear.some(g=>g.slot==='armor'))return 'armor';
   if(!state.tally?.kills)return 'combat';
   if(roadOpen(state.player.rank) && !state.world.visited?.includes('ash'))return 'east';
+  if(roadOpen(state.player.rank,'coast') && !state.world.visited?.includes('coast'))return 'coast';
   if(state.world.gates.some(g=>g.trial))return home?'trial':'west';
   return state.world.gates.length?'gate':'rest';
 }

@@ -50,7 +50,7 @@ describe('the Ashen Highlands map', () => {
 
 describe('regions', () => {
   it('knows home and the Highlands', () => {
-    expect(REGION_IDS).toEqual(['home', 'ash']);
+    expect(REGION_IDS).toEqual(['home', 'ash', 'coast']);
     expect(isRegion('ash')).toBe(true);
     expect(isRegion('moon')).toBe(false);
     expect(isRegion(undefined)).toBe(false);
@@ -67,7 +67,7 @@ describe('regions', () => {
   it('prefixes Highland gate spawns, so each gate knows its region', () => {
     expect(regionMap('home').gateSpawns.map((g) => g.id)).toEqual(['gate_spawn1', 'gate_spawn2', 'gate_spawn3']);
     expect(regionMap('ash').gateSpawns.map((g) => g.id)).toEqual(['ash:gate_spawn1', 'ash:gate_spawn2', 'ash:gate_spawn3']);
-    expect(allGateSpawnIds()).toHaveLength(6);
+    expect(allGateSpawnIds()).toHaveLength(9);
     expect(regionOfSpawn('ash:gate_spawn2')).toBe('ash');
     expect(regionOfSpawn('gate_spawn2')).toBe('home');
     expect(regionOfSpawn('tower')).toBe('home');

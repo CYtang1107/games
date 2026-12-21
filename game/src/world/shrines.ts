@@ -23,6 +23,13 @@ export const ASH_SHRINES: readonly Shrine[] = [
   { id: 'ash:caldera', name: 'Caldera', x: 38, y: 26 },
 ];
 
+/** The Sunken Coast's shrines: in Saltmere, inside the wreck on the reef, and under the lighthouse. */
+export const COAST_SHRINES: readonly Shrine[] = [
+  { id: 'coast:saltmere', name: 'Saltmere', x: 13, y: 23 },
+  { id: 'coast:reef', name: 'Wreck Reef', x: 24, y: 3 },
+  { id: 'coast:lighthouse', name: 'Lighthouse', x: 40, y: 4 },
+];
+
 /** Where the player stands after respawning: the tile just below the shrine. */
 export function respawnTile(s: Shrine): Point {
   return { x: s.x, y: s.y + 1 };

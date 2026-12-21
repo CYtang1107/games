@@ -20,6 +20,7 @@ export const REFUSALS: readonly (readonly [RegExp, MsgKey])[] = [
   [/^All shade slots are in use\.$/, 'shade.slotsFull'],
   [/^Class paths open at rank C\.$/, 'class.locked'],
   [/^The road east is sealed\. Reach rank C\.$/, 'road.sealed'],
+  [/^The road to the coast is sealed\. Reach rank A\.$/, 'road.sealedCoast'],
   [/^Travel outside a gate\.$/, 'road.inGate'],
   [/^Unknown region\.$/, 'road.unknown'],
   [/^You already walk that path\.$/, 'class.same'],

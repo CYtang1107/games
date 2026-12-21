@@ -17,13 +17,14 @@ export interface TrackInputs {
   title?: boolean;
 }
 
-/** The track for where the player is: title, the tower, a gate, the Highlands, or home by day or night. */
+/** The track for where the player is: title, the tower, a gate, the Highlands, the coast, or home by day or night. */
 export function pickTrack(o: TrackInputs): TrackId | null {
   if (o.dead) return null;
   if (o.title) return 'title';
   if (o.inGate && o.tower) return o.bossFloor || o.bossNear ? 'boss' : 'tower';
   if (o.inGate) return o.bossNear ? 'boss' : 'gate';
   if (o.region === 'ash') return 'ash';
+  if (o.region === 'coast') return 'coast';
   return o.night ? 'night' : 'day';
 }
 

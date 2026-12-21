@@ -3,7 +3,7 @@ import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
 import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
 import { relics } from './relics';
 import { JOBS, OFFERS, MAX_PLUS, upgradeCost, salvageGear, bonus, regionPrice } from './adventure';
-import { region, regionOfSpawn, roadOpen, type RegionId } from '../world/regions';
+import { isRegion, region, regionOfSpawn, roadOpen, type RegionId } from '../world/regions';
 import { DATA, type GameData } from '../data';
 import { setBonuses, setCounts } from '../data/bossSets';
 import { bossIdFor, bossLoot, recordKill, trophyId } from './bosses';
@@ -237,7 +237,7 @@ export class GameCore {
     // Each other region rolls at its own spawns, from its lowest gate rank up to the player's.
     for (const id of new Set(unused.map(regionOfSpawn))) {
       const min = region(id).minGateRank;
-      if (id === 'home' || !min || !roadOpen(this.s.player.rank)) continue;
+      if (id === 'home' || !min || !roadOpen(this.s.player.rank, id)) continue;
       const spots = unused.filter((sp) => regionOfSpawn(sp) === id);
       fresh.push(...rollDailyGates(this.s.player.rank, spots, this.rng, () => newId(this.s, 'gate'), min));
     }
@@ -265,7 +265,7 @@ export class GameCore {
     const b = this.gearBonuses();
     const mastery = activity ? p.masteries[activity].level : 0;
     let luck = p.stats.per + b.allStats + BALANCE.luckPerLukPoint * this.luk() + mastery + b.luck;
-    if (activity === 'fishing') luck += b.fishingLuck;
+    if (activity === 'fishing') luck += b.fishingLuck + region(this.s.world.region ?? 'home').fishLuck;
     if (activity === 'mining') luck += b.miningLuck;
     if (activity==='mining' || activity==='fishing') luck+=bonus(this.equippedItem('tool'));
     return luck;
@@ -589,12 +589,12 @@ export class GameCore {
     return ok(undefined);
   }
 
-  /** Walk to another region. The road east opens at rank C; the way home is always open. */
+  /** Walk to another region. The road east opens at rank C, the road to the coast at A; the way back is always open. */
   travel(to: RegionId): Result {
     const w = this.s.world;
-    if (to !== 'home' && to !== 'ash') return fail('Unknown region.');
+    if (!isRegion(to)) return fail('Unknown region.');
     if (w.activeGate) return fail('Travel outside a gate.');
-    if (to !== 'home' && !roadOpen(this.s.player.rank)) return fail('The road east is sealed. Reach rank C.');
+    if (!roadOpen(this.s.player.rank, to)) return fail(to === 'coast' ? 'The road to the coast is sealed. Reach rank A.' : 'The road east is sealed. Reach rank C.');
     w.region = to;
     if (!w.visited.includes(to)) w.visited.push(to);
     this.checkAchievements();

@@ -1,6 +1,7 @@
 /**
  * The Ashen Highlands, east of home past the road (rank C). Same legend as homeMap.ts.
- * The river here is lava: the water kind, tinted orange by the scene, still solid. Emberfall sits by the west road.
+ * The river here is lava: the water kind, tinted orange by the scene, still solid. Emberfall sits by the west road;
+ * the road on the east edge (rows 16-18) leads on to the Sunken Coast (rank A).
  */
 export const ASH_MAP: readonly string[] = [
   'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
@@ -19,9 +20,9 @@ export const ASH_MAP: readonly string[] = [
   'T...........T.........~~.T.....................T',
   'T.....................~~............###........T',
   '...................T..~~.......................T',
-  '..P...................~~....m..................T',
-  '......................~~.................G.....T',
-  'T..HHHHHHHHH..HHHHHH..~~...........m...........T',
+  '..P...................~~....m...................',
+  '......................~~.................G......',
+  'T..HHHHHHHHH..HHHHHH..~~...........m............',
   'T..H_______H..HHHHHH..~~..##...................T',
   'T..H_A_____H..HHHHHH..~~...#..................TT',
   'T..H_______H..........==....................m..T',

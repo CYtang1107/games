@@ -590,6 +590,14 @@ export const en = {
   'road.signWest': 'Home',
   'note.arriveAsh': 'Emberfall keeps the road. Few hunters climb this far.',
   'note.arriveHome': 'You walk back down the road to home.',
+  'shrine.coast:saltmere': 'Saltmere',
+  'shrine.coast:reef': 'Wreck Reef',
+  'shrine.coast:lighthouse': 'Lighthouse',
+  'region.coast': 'Sunken Coast',
+  'map.titleCoast': 'Sunken Coast, day {day}',
+  'road.sealedCoast': 'The road to the coast is sealed. Reach rank A.',
+  'note.arriveCoast': 'Saltmere keeps the old light. The tide brings worse than fish.',
+  'note.arriveAshBack': 'You climb back up the road into the Highlands.',
 
   // Story intro (a new game) and the first-steps quests
   'intro.1': 'Ten winters ago, the first Gate opened above the valley.',
@@ -681,6 +689,8 @@ export const en = {
   'ach.kinship': 'Kinship',
   'ach.wayfarer': 'Wayfarer',
   'ach.emberbound': 'Emberbound',
+  'ach.tidewalker': 'Tidewalker',
+  'ach.lighthouse_keeper': 'Lighthouse Keeper',
   'ach.first_skill': 'Awakened',
   'ach.signature': 'Signature Move',
   'ach.fusion': 'Fusion',
@@ -760,6 +770,10 @@ export const en = {
   'lore.shrines.ash:emberfall': 'Embers drift up here instead of down.',
   'lore.shrines.ash:ridge': 'Black rock, a long view, and no shelter.',
   'lore.shrines.ash:caldera': 'The ground is warm; the mountain is only resting.',
+  'lore.regions.coast': 'A grey shore where the sea keeps what it takes.',
+  'lore.shrines.coast:saltmere': 'Nets dry on it, and nobody minds.',
+  'lore.shrines.coast:reef': 'The wreck still creaks when the tide turns.',
+  'lore.shrines.coast:lighthouse': 'The lamp went out years ago. The stone still glows.',
 } as const;
 
 export type MsgKey = keyof typeof en;

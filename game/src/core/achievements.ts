@@ -6,7 +6,7 @@ import { SKILL_WEAPON } from '../data/skillParts';
 import { FUSIONS } from './awakening';
 import { DEPTH_BOSS_IDS, bossName } from './bosses';
 import { GEAR_SLOTS, RANKS, rankIndex, type GameState, type Rank } from './types';
-import { ASH_SHRINES } from '../world/shrines';
+import { ASH_SHRINES, COAST_SHRINES } from '../world/shrines';
 import { codexComplete } from './codex';
 
 export interface AchievementText { en: string; zh: string; ja: string }
@@ -135,6 +135,10 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     (s) => s.world.visited?.includes('ash') ?? false),
   ach('emberbound', 'Emberbound', 'infernal_blacksmith_charm', 'Attune all three Highland shrines.', '与高地的三座神龛全部共鸣。', '高地の祠3つすべてと共鳴する。',
     (s) => ASH_SHRINES.every((sh) => s.world.shrines.includes(sh.id))),
+  ach('tidewalker', 'Tidewalker', 'frost_queen_charm', 'Reach the Sunken Coast.', '抵达沉没海岸。', '沈んだ海岸にたどり着く。',
+    (s) => s.world.visited?.includes('coast') ?? false),
+  ach('lighthouse_keeper', 'Lighthouse Keeper', 'golden_dragon_helm', 'Attune all three coast shrines.', '与海岸的三座神龛全部共鸣。', '海岸の祠3つすべてと共鳴する。',
+    (s) => COAST_SHRINES.every((sh) => s.world.shrines.includes(sh.id))),
   // The Hunter's Codex (see core/codex.ts)
   ach('archivist', 'Archivist', 'tome_prospector', "Find every entry in the Hunter's Codex.", '找到猎人图鉴中的所有条目。', '狩人の図鑑の全項目を発見する。', codexComplete),
   // Skills

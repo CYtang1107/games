@@ -1,7 +1,7 @@
 import { addVoice, midiHz, peak, type Voice, type Wave } from './synth';
 
 /** Original music: each track is composed from a chord progression by a seeded generator. */
-export type TrackId = 'day' | 'night' | 'gate' | 'boss';
+export type TrackId = 'day' | 'night' | 'gate' | 'boss' | 'ash' | 'tower' | 'title';
 
 interface Part { wave: Wave; vol: number; duty?: number }
 export interface SongSpec {
@@ -46,6 +46,30 @@ export const SONGS: Record<TrackId, SongSpec> = {
     bass: { wave: 'saw', vol: 0.14, pattern: 'pulse' },
     arp: { wave: 'square', vol: 0.045, duty: 0.25, rate: 16 },
     drums: { vol: 0.22, pattern: 'drive' },
+  },
+  // The Ashen Highlands, day and night: dusty and wide. A low triangle lead over a walking bass, a sparse arp.
+  ash: {
+    bpm: 90, root: 43, scale: 'minor', chords: [0, 3, 4, 0, 5, 3, 6, 4], seed: 71,
+    lead: { wave: 'triangle', vol: 0.22, density: 0.4 },
+    bass: { wave: 'triangle', vol: 0.28, pattern: 'walk' },
+    arp: { wave: 'triangle', vol: 0.05, rate: 8 },
+    drums: { vol: 0.1, pattern: 'calm' },
+  },
+  // The Ascension Tower and Weekly Climb floors (boss floors play boss): tense and climbing.
+  tower: {
+    bpm: 120, root: 41, scale: 'minor', chords: [0, 0, 5, 6, 0, 0, 3, 4], seed: 89,
+    lead: { wave: 'square', vol: 0.12, duty: 0.25, density: 0.6 },
+    bass: { wave: 'saw', vol: 0.12, pattern: 'pulse' },
+    arp: { wave: 'square', vol: 0.045, duty: 0.25, rate: 16 },
+    drums: { vol: 0.2, pattern: 'drive' },
+  },
+  // The title screen: calm and hopeful, a soft triangle lead and no drums.
+  title: {
+    bpm: 76, root: 50, scale: 'major', chords: [0, 5, 3, 4, 0, 3, 4, 0], seed: 101,
+    lead: { wave: 'triangle', vol: 0.2, density: 0.4 },
+    bass: { wave: 'triangle', vol: 0.24, pattern: 'root' },
+    arp: { wave: 'triangle', vol: 0.06, rate: 8 },
+    drums: null,
   },
 };
 

@@ -130,7 +130,7 @@ function startTrack(id: TrackId | null): void {
 
 /** After the first click, render every track in the background (the wanted one first), so later changes are instant. */
 function prefetchSongs(): void {
-  const order = [...new Set<TrackId>([...(wanted ? [wanted] : []), 'day', 'night', 'gate', 'boss'])];
+  const order = [...new Set<TrackId>([...(wanted ? [wanted] : []), 'day', 'night', 'gate', 'boss', 'ash', 'tower', 'title'])];
   order.reduce<Promise<unknown>>((chain, id) => chain.then(() => songBuffer(id)), Promise.resolve());
 }
 

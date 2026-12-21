@@ -9,7 +9,7 @@ import { awakeningPanel,loc } from './awakeningPanel';
 import { GEMS } from './stone';
 import { castPlan } from '../game/skillCast';
 import { drawTown, type SmithState } from './town';
-import { floorLabel, towerDepth } from '../core/tower';
+import { floorLabel, isBossFloor, towerDepth } from '../core/tower';
 import { CALLINGS, CALLING_COLORS, type Calling } from '../core/classes';
 import { RANK_COLORS } from '../core/progression';
 import { callingName, drawCallingIcon, drawCallingPanel } from './classPanel';
@@ -522,7 +522,10 @@ export class UIScene extends Phaser.Scene {
     const depth = st.world.activeGate ? (inTower ? towerDepth(st.world.activeGate.floor ?? 1) : st.world.activeGate.floor ?? 1) : 1;
     this.clock.setText(st.world.activeGate ? t(floorKeys[depth-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
       .setVisible(!play.introducingBoss && this.panel === 'none');
-    setMusic(pickTrack({ inGate: !!st.world.activeGate, bossNear: !!hud.boss, night: isNight(f), dead: this.panel === 'death' || play.dead === true }));
+    setMusic(pickTrack({
+      inGate: !!st.world.activeGate, bossNear: !!hud.boss, night: isNight(f), dead: this.panel === 'death' || play.dead === true,
+      region: st.world.region, tower: inTower, bossFloor: inTower && isBossFloor(st.world.activeGate?.floor ?? 1),
+    }));
     this.promptText.setText(open || play.introducingBoss ? '' : hud.prompt);
     if (this.panelDirty && open) this.drawPanel();
     this.panelDirty = false;

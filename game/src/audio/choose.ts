@@ -2,9 +2,28 @@ import type { Notice } from '../core/notices';
 import type { TrackId } from './music';
 import type { SfxId } from './sounds';
 
-export function pickTrack(o: { inGate: boolean; bossNear: boolean; night: boolean; dead: boolean }): TrackId | null {
+export interface TrackInputs {
+  inGate: boolean;
+  bossNear: boolean;
+  night: boolean;
+  dead: boolean;
+  /** The overworld region the player is in (home when absent). */
+  region?: string;
+  /** Inside the Ascension Tower (Endless or a Weekly Climb). */
+  tower?: boolean;
+  /** On one of the tower's boss floors. */
+  bossFloor?: boolean;
+  /** On the title screen. */
+  title?: boolean;
+}
+
+/** The track for where the player is: title, the tower, a gate, the Highlands, or home by day or night. */
+export function pickTrack(o: TrackInputs): TrackId | null {
   if (o.dead) return null;
+  if (o.title) return 'title';
+  if (o.inGate && o.tower) return o.bossFloor || o.bossNear ? 'boss' : 'tower';
   if (o.inGate) return o.bossNear ? 'boss' : 'gate';
+  if (o.region === 'ash') return 'ash';
   return o.night ? 'night' : 'day';
 }
 

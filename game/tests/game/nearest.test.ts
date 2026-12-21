@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inReach, nearestSpot } from '../../src/game/nearest';
+import { inReach, nearestSpot, tagSide } from '../../src/game/nearest';
 
 describe('nearestSpot', () => {
   it('returns nothing when no spot is in range', () => {
@@ -30,5 +30,21 @@ describe('inReach', () => {
     expect(inReach(0, 0, 48, 0, 48)).toBe(true);
     expect(inReach(0, 0, 30, 40, 48)).toBe(false);
     expect(inReach(10, 10, 10, 58.5, 48)).toBe(false);
+  });
+});
+
+describe('tagSide', () => {
+  it('puts the name above when nothing stands over the thing', () => {
+    expect(tagSide(184, 472, [], 32)).toBe('above');
+    expect(tagSide(184, 472, [{ x: 88, y: 456 }], 32)).toBe('above');
+  });
+  it('puts it to the right when a sign stands just above, as the Merchant does over the tower door', () => {
+    expect(tagSide(184, 472, [{ x: 88, y: 456 }, { x: 184, y: 456 }], 32)).toBe('right');
+    expect(tagSide(184, 472, [{ x: 200, y: 444 }], 32)).toBe('right');
+  });
+  it('ignores a sign below or well clear of it', () => {
+    expect(tagSide(184, 472, [{ x: 184, y: 488 }], 32)).toBe('above');
+    expect(tagSide(184, 472, [{ x: 184, y: 424 }], 32)).toBe('above');
+    expect(tagSide(184, 472, [{ x: 220, y: 456 }], 32)).toBe('above');
   });
 });

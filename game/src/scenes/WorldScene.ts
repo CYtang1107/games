@@ -6,7 +6,7 @@ import { Monster } from '../entities/Monster';
 import { DUMMY_SWING_MS, DUMMY_WINDUP_MS, TrainingDummy } from '../entities/TrainingDummy';
 import { activeQuest } from '../core/tutorial';
 import { blockOutcome } from '../game/guard';
-import { inReach, nearestSpot, type Spot } from '../game/nearest';
+import { inReach, nearestSpot, tagSide, type Spot } from '../game/nearest';
 import { dayFraction, nightDarkness } from '../game/daylight';
 import { Mining, OreField } from '../game/mining';
 import { session, type MapMarker, type MapView } from '../game/runtime';
@@ -114,10 +114,13 @@ export class WorldScene extends ArenaScene {
     const x = (sp.x + 3.5) * TILE, y = (sp.y + 0.5) * TILE;
     this.towerDoor = { x, y };
     this.add.image(x, y, 'gate').setTint(0xffd257).setDepth(2);
-    // The name hangs below the door: above it, it would cover the Merchant stall one tile up.
-    this.towerLabel = this.add.text(x, y + 9, tr('tower.door'), {
+    // The name goes above the door, or beside it when a sign stands over it (the Merchant stall, one tile up).
+    // Below the door it sat just over the skill hotbar at the default camera.
+    const signs = Object.values(this.region.signs).map((s) => ({ x: (s.x + 0.5) * TILE, y: (s.y + 0.5) * TILE }));
+    const above = tagSide(x, y, signs, 2 * TILE) === 'above';
+    this.towerLabel = this.add.text(above ? x : x + 10, above ? y - 10 : y + 2, tr('tower.door'), {
       fontFamily:'monospace',fontSize:'8px',color:'#ffe394',backgroundColor:'#251c33',padding:{x:2,y:1},
-    }).setOrigin(0.5,0).setDepth(4);
+    }).setOrigin(above ? 0.5 : 0, above ? 1 : 0.5).setDepth(4).setVisible(false);
   }
 
   /** A fresh climb from floor 1. */
@@ -441,6 +444,8 @@ export class WorldScene extends ArenaScene {
     this.healAtSpawn(delta);
     this.trackWalk();
     this.updateDummy(now);
+    // Like the dummy's, the tower's name shows only within 3 tiles of its door.
+    this.towerLabel?.setVisible(inReach(this.player.x, this.player.y, this.towerDoor.x, this.towerDoor.y, 3 * TILE));
     this.mineBar.clear();
     if (this.mining.progress === 0) this.mineQuarter = 0;
     this.refreshOres(now);

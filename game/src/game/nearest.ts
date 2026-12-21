@@ -24,3 +24,8 @@ export function nearestSpot<T>(px: number, py: number, spots: readonly Spot<T>[]
 
 /** True when (x, y) is within `range` of the player at (px, py). Labels such as the training dummy's show only then. */
 export const inReach = (px: number, py: number, x: number, y: number, range: number): boolean => Math.hypot(x - px, y - py) <= range;
+
+/** Where a name tag sits by a thing at (x, y): above it, unless a sign stands within `clear` over it (then to its right). */
+export function tagSide(x: number, y: number, signs: readonly { x: number; y: number }[], clear: number): 'above' | 'right' {
+  return signs.some((s) => Math.abs(s.x - x) < clear && s.y < y && y - s.y <= clear) ? 'right' : 'above';
+}

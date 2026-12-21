@@ -7,6 +7,7 @@ import { FUSIONS } from './awakening';
 import { DEPTH_BOSS_IDS, bossName } from './bosses';
 import { GEAR_SLOTS, RANKS, rankIndex, type GameState, type Rank } from './types';
 import { ASH_SHRINES } from '../world/shrines';
+import { codexComplete } from './codex';
 
 export interface AchievementText { en: string; zh: string; ja: string }
 
@@ -134,6 +135,8 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     (s) => s.world.visited?.includes('ash') ?? false),
   ach('emberbound', 'Emberbound', 'infernal_blacksmith_charm', 'Attune all three Highland shrines.', '与高地的三座神龛全部共鸣。', '高地の祠3つすべてと共鳴する。',
     (s) => ASH_SHRINES.every((sh) => s.world.shrines.includes(sh.id))),
+  // The Hunter's Codex (see core/codex.ts)
+  ach('archivist', 'Archivist', 'tome_prospector', "Find every entry in the Hunter's Codex.", '找到猎人图鉴中的所有条目。', '狩人の図鑑の全項目を発見する。', codexComplete),
   // Skills
   ach('first_skill', 'Awakened', 'tome_tempest', 'Gain your first skill.', '获得第一个技能。', '初めてスキルを得る。', (s) => s.skills.length >= 1),
   ach('signature', 'Signature Move', 'iron_dagger', 'Learn a weapon signature skill.', '习得一个武器招牌技能。', '武器のシグネチャースキルを習得する。',

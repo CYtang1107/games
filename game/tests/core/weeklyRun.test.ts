@@ -207,10 +207,10 @@ describe('a Weekly Climb run', () => {
 });
 
 describe('the save', () => {
-  it('is version 13, and version 12 needs nothing added', () => {
-    expect(SAVE_VERSION).toBe(13);
+  it('is version 13 or later, and version 12 needs nothing added', () => {
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(13);
     const old = { version: 12, towerBest: 3 };
-    expect(migrate(old as any)).toMatchObject({ version: 13, towerBest: 3 });
+    expect(migrate(old as any, undefined, 13)).toMatchObject({ version: 13, towerBest: 3 });
   });
 
   it('keeps a weekly run through save validation, tower floors past 5 included', () => {

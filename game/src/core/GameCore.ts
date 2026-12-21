@@ -41,6 +41,7 @@ import { Rng } from './rng';
 import { generateSkill, recipeName, skillName } from './skills/generator';
 import { tallyKey } from './tally';
 import { unlockAchievements } from './achievements';
+import { codexMilestonesDue, codexPay, newCodex, noteBound, noteKill, noteSets } from './codex';
 import { advanceTutorial, endTutorial, newProgress, type QuestProgress, type QuestSignal } from './tutorial';
 import { namingProblem, type Naming } from './skills/naming';
 import { levelForUses } from './skills/stats';
@@ -174,7 +175,25 @@ export class GameCore {
     return this.unlocked.splice(0);
   }
 
+  /**
+   * Codex milestones newly reached, paid straight into Essence (once each), as System log notices.
+   * Also notes set pieces now held, so a set counts as found once any piece was owned.
+   */
+  takeCodexMilestones(): Notice[] {
+    const codex = (this.s.codex ??= newCodex());
+    noteSets(codex, this.s.inventory.gear);
+    const out: Notice[] = [];
+    for (const pct of codexMilestonesDue(this.s)) {
+      codex.paid.push(pct);
+      this.s.loot.essence += codexPay(pct);
+      out.push({ type: 'codexMilestone', pct, essence: codexPay(pct) });
+    }
+    if (out.length) this.checkAchievements();
+    return out;
+  }
+
   private checkAchievements(): void {
+    if (this.s.codex) noteSets(this.s.codex, this.s.inventory.gear);
     this.unlocked.push(...unlockAchievements(this.s, this.facts, this.clock()));
     this.facts.clear();
   }
@@ -354,6 +373,7 @@ export class GameCore {
     if (!(force ?? roll)) return ok(null, [{ type: 'shadeLost', name }]);
     const c: Companion = { id: newId(this.s, 'c'), monsterId, level: 1, xp: 0 };
     (this.s.companions ??= []).push(c);
+    noteBound(this.s.codex ??= newCodex(), monsterId);
     this.s.activeShades ??= [];
     this.checkAchievements();
     return ok({ ...c }, [{ type: 'shadeBound', companion: { ...c }, name }]);
@@ -1045,6 +1065,7 @@ export class GameCore {
     const elite = e.elite === true && !m.boss;
     const xp = elite ? m.xp * ELITE.xp : m.xp;
     const notices = grantXp(this.s.player, 'combat', xp);
+    noteKill(this.s.codex ??= newCodex(), m.id);
     const active = this.s.world.activeGate;
     if (elite && active) {
       this.elites.push(m.id);

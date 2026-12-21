@@ -132,6 +132,8 @@ export interface GameState {
   towerBest?: number;
   /** This week's Weekly Climb best and the milestones paid (save version 13, see core/weekly.ts). */
   weekly?: { week: string; best: number; bestMs: number; paid: number[] };
+  /** The Hunter's Codex (save version 14, see core/codex.ts): kills per monster, shades bound, sets owned, milestones paid. */
+  codex?: { kills: Record<string, number>; bound: string[]; sets: string[]; paid: number[] };
   souls?: number[];
   equippedSoul?: number;
   /** Bound shades (see core/companions.ts). */

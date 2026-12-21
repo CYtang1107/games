@@ -39,6 +39,7 @@ export function noticeSound(n: Notice): SfxId | null {
     case 'tomeGained': return n.tome.tier >= 2 ? 'lootRare' : 'loot';
     case 'gateOpened': return 'gateOpen';
     case 'questDone': return 'attune';
+    case 'codexMilestone': return 'lootRare';
     default: return null;
   }
 }

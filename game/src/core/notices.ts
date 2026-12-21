@@ -23,6 +23,7 @@ export type Notice =
   | { type: 'shadeLevelUp'; companion: Companion; name: string }
   /** A first-steps quest step was finished (see core/tutorial.ts); `reward` Essence was paid. */
   | { type: 'questDone'; quest: string; reward: number }
+  | { type: 'codexMilestone'; pct: number; essence: number }
   | { type: 'warning'; message: string };
 
 export type Result<T = undefined> =

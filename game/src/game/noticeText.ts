@@ -99,6 +99,7 @@ export function noticeText(n: Notice): string | null {
     case 'gateLootLost': return t('n.lootLost');
     case 'shadeBound': return t('n.shadeBound', { name: monsterName(n.companion.monsterId, n.name) });
     case 'shadeLost': return t('n.shadeLost');
+    case 'codexMilestone': return t('n.codexMilestone', { pct: n.pct, e: n.essence });
     case 'shadeLevelUp': return t('n.shadeLevel', { name: monsterName(n.companion.monsterId, n.name), level: n.companion.level });
     case 'questDone': {
       const name = hasKey(`qn.${n.quest}`) ? t(`qn.${n.quest}` as MsgKey) : n.quest;

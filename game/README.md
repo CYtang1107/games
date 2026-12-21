@@ -121,12 +121,19 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 57 achievements cover the first-steps quests, combat, every boss and the depths, the Weekly Climb, rank ups, class paths, shades, the Ashen Highlands, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
+- 58 achievements cover the first-steps quests, combat, every boss and the depths, the Weekly Climb, rank ups, class paths, shades, the Ashen Highlands, the Hunter's Codex, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
 - Unlocks are kept in the save (version 7, `achievements`: id to unlock time) and sync to the cloud with it. An older save unlocks what it already proves quietly on load and shows one line, "N achievements recognised".
 
+## Hunter's Codex
+
+- System panel > Codex: what you have found, in six sections: Monsters (killed once; the card shows the kill count), Bosses (from the boss record), Shades (ever bound), Sets (any piece ever owned), Regions (visited) and Shrines (attuned). A found entry shows its icon, name and a short lore line; one not found yet is a dark silhouette and "???".
+- Section headers and cards work with the mouse, the keys and a pad (the panel focus). The header line shows found/total, a bar with the milestone marks, and the next reward.
+- Every 25% of all entries pays Essence once: 300, 600, 1000 and 1500, with a System log line. 100% unlocks Archivist.
+- The rules live in `src/core/codex.ts`. Saved as `codex` (save v14: kills per monster, shades bound, sets owned, milestones paid); an older save is back-filled from its shades and gear, and unknown ids are dropped on load.
+- Monster and achievement names show in Chinese and Japanese too (`mon.*` and `ach.*` keys in the i18n tables); ids and English text are unchanged.
 ## Ascension Tower
 
 The gold door beside the house opens an endless climb. Each floor is a generated dungeon at your rank; monster HP and damage grow with the floor (core/tower.ts).

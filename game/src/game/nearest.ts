@@ -21,3 +21,6 @@ export function nearestSpot<T>(px: number, py: number, spots: readonly Spot<T>[]
   }
   return best;
 }
+
+/** True when (x, y) is within `range` of the player at (px, py). Labels such as the training dummy's show only then. */
+export const inReach = (px: number, py: number, x: number, y: number, range: number): boolean => Math.hypot(x - px, y - py) <= range;

@@ -6,7 +6,7 @@ import { Monster } from '../entities/Monster';
 import { DUMMY_SWING_MS, DUMMY_WINDUP_MS, TrainingDummy } from '../entities/TrainingDummy';
 import { activeQuest } from '../core/tutorial';
 import { blockOutcome } from '../game/guard';
-import { nearestSpot, type Spot } from '../game/nearest';
+import { inReach, nearestSpot, type Spot } from '../game/nearest';
 import { dayFraction, nightDarkness } from '../game/daylight';
 import { Mining, OreField } from '../game/mining';
 import { session, type MapMarker, type MapView } from '../game/runtime';
@@ -335,7 +335,9 @@ export class WorldScene extends ArenaScene {
     if (!d?.active) return;
     if (d.label.text !== tr('v.dummy')) d.label.setText(tr('v.dummy'));
     const q = activeQuest(session().core.state);
-    const near = Phaser.Math.Distance.Between(this.player.x, this.player.y, d.x, d.y) <= DUMMY_RANGE;
+    const near = inReach(this.player.x, this.player.y, d.x, d.y, DUMMY_RANGE);
+    // The name shows only close by: from the house it sat under the minimap and clock at the screen's right edge.
+    d.label.setVisible(near);
     if ((q !== 'guard' && q !== 'parry') || !near || this.uiOpen || this.dead) {
       d.windupAt = null;
       d.nextSwingAt = Math.max(d.nextSwingAt, now + 600);

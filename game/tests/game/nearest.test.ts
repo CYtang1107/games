@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nearestSpot } from '../../src/game/nearest';
+import { inReach, nearestSpot } from '../../src/game/nearest';
 
 describe('nearestSpot', () => {
   it('returns nothing when no spot is in range', () => {
@@ -21,5 +21,14 @@ describe('nearestSpot', () => {
   });
   it('keeps the earlier spot on a tie', () => {
     expect(nearestSpot(0, 0, [{ x: 5, y: 0, range: 20, item: 'a' }, { x: -5, y: 0, range: 20, item: 'b' }])).toBe('a');
+  });
+});
+
+describe('inReach', () => {
+  it('is true out to the range and false past it', () => {
+    expect(inReach(0, 0, 0, 0, 48)).toBe(true);
+    expect(inReach(0, 0, 48, 0, 48)).toBe(true);
+    expect(inReach(0, 0, 30, 40, 48)).toBe(false);
+    expect(inReach(10, 10, 10, 58.5, 48)).toBe(false);
   });
 });

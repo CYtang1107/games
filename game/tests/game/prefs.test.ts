@@ -34,3 +34,19 @@ describe('display prefs', () => {
     expect(readDisplay(st).shake).toBe(false);
   });
 });
+
+describe('board name pref', () => {
+  it('defaults to showing the name and round-trips', async () => {
+    const { BOARD_NAME_KEY, readBoardName, writeBoardName } = await import('../../src/game/prefs');
+    const st = memoryStore();
+    expect(readBoardName(st)).toBe(true);
+    writeBoardName(st, false);
+    expect(st.getItem(BOARD_NAME_KEY)).toBe('0');
+    expect(readBoardName(st)).toBe(false);
+    writeBoardName(st, true);
+    expect(readBoardName(st)).toBe(true);
+    const broken = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+    expect(readBoardName(broken)).toBe(true);
+    expect(() => writeBoardName(broken, false)).not.toThrow();
+  });
+});

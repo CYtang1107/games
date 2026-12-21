@@ -30,6 +30,7 @@ import { Fx } from './fx';
 import { Lighting, type Light } from './lighting';
 import { WeaponAttacks } from './weaponAttacks';
 import { WeaponSkills } from './weaponSkills';
+import { ShadeSquad } from './shades';
 
 interface Aura { until: number; nextTick: number; plan: CastPlan; skillId: string; counted: boolean }
 interface Trap { x: number; y: number; until: number; plan: CastPlan; sprite: Phaser.GameObjects.Image; skillId: string; counted: boolean; color: number }
@@ -310,6 +311,7 @@ export abstract class ArenaScene extends Phaser.Scene {
   /** HP reached 0: everything stops, the player topples and the view fades; then the scene decides what follows. */
   private fallDown(): void {
     this.dead = true;
+    this.squad?.clear();
     sfx('death');
     this.weapons.cancel();
     this.prompt = '';
@@ -325,6 +327,7 @@ export abstract class ArenaScene extends Phaser.Scene {
   protected showDeath(cause: string | null, lootLost: boolean): void {
     if (!this.dead) {
       this.dead = true;
+      this.squad?.clear();
       for (const m of this.liveMonsters()) m.setVelocity(0, 0);
       this.player.setVelocity(0, 0);
       this.physics.world.pause();
@@ -345,6 +348,8 @@ export abstract class ArenaScene extends Phaser.Scene {
     const s = session();
     this.player.setPosition((t.x + 0.5) * TILE, (t.y + 0.5) * TILE);
     this.player.rise(s.time, s.core.derivedStats().maxHp);
+    // The shades rise again beside the player at the shrine.
+    this.squad?.clear();
     this.lastHitBy = null;
     this.hurtAt = Number.NEGATIVE_INFINITY;
     this.dead = false;
@@ -489,8 +494,37 @@ export abstract class ArenaScene extends Phaser.Scene {
   }
 
   protected movementFactor():number {return 1;}
-  /** Companions that fight beside the player (gates and the tower only). */
-  protected updateAllies(_delta:number,_now:number,_stats:DerivedStats):void {}
+
+  /** The active shades fighting beside the player (gates, the tower and the overworld), or null before create. */
+  squad: ShadeSquad | null = null;
+
+  /** Raise the active shades beside the player. Call from create(), after setupArena. */
+  protected raiseSquad(): void {
+    const s = session();
+    this.squad = new ShadeSquad(this, {
+      player: () => this.player,
+      live: () => this.liveMonsters(),
+      hit: (m, amount, o) => this.hitMonster(m, amount, o, session().core.derivedStats()),
+      heal: (share) => {
+        const max = session().core.derivedStats().maxHp;
+        const heal = Math.min(max - this.player.hp, Math.ceil(max * share));
+        if (heal > 0) { this.player.hp += heal; this.fx.heal(this.player.x, this.player.y, heal); }
+      },
+      burst: (x, y, color) => this.fx.burst(x, y, color),
+      calm: (x, y) => this.shadesCalm(x, y),
+    }, s.core.data.monsters);
+    this.squad.sync(s.core.activeShades());
+  }
+
+  /** Where shades only follow and never attack, in world pixels. Nowhere by default. */
+  protected shadesCalm(_x: number, _y: number): boolean { return false; }
+
+  /** Shades follow the active roster (Set active / Rest), then move and fight. */
+  protected updateAllies(delta:number,now:number,_stats:DerivedStats):void {
+    if (!this.squad) return;
+    this.squad.sync(session().core.activeShades());
+    this.squad.update(delta, now);
+  }
   /** Ascension Tower floor modifiers; none elsewhere. */
   protected towerFx():ModEffects {return modEffects([]);}
   /** The tower floor and its modifiers for the HUD, or null. */

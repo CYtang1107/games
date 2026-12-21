@@ -15,7 +15,7 @@ import { monsterName, shrineName, t as tr } from '../i18n';
 import { HOME_MAP } from '../world/homeMap';
 import { respawnTile, type Shrine } from '../world/shrines';
 import { tileAt, type NamedPoint, type Point, type TileKind, type WorldMap } from '../world/map';
-import { allGateSpawnIds, deathChoices, exitAt, region, regionMap, regionOfShrine, roadOpen, shrineById, type Region } from '../world/regions';
+import { allGateSpawnIds, deathChoices, exitAt, inTown, region, regionMap, regionOfShrine, roadOpen, shrineById, type Region } from '../world/regions';
 import { animateWater, ART_TEXTURE } from './artTiles';
 import { ArenaScene } from './ArenaScene';
 import { rankInk } from '../core/progression';
@@ -257,6 +257,8 @@ export class WorldScene extends ArenaScene {
     let phase = 0;
     this.time.addEvent({ delay: 450, loop: true, callback: () => animateWater(this, (phase = (phase + 1) % 3)) });
     this.map.monsterSpawns.forEach((sp, i) => this.spawnMonster(sp, this.region.monsters[i % this.region.monsters.length]!));
+    // Active shades walk the fields too (in town they only follow).
+    this.raiseSquad();
     this.mineBar = this.add.graphics().setDepth(7);
     this.shrineSprites = new Map();
     this.shrineKey = '';
@@ -291,6 +293,11 @@ export class WorldScene extends ArenaScene {
       s.note(tr('note.backInGate'));
       this.time.delayedCall(1, () => this.enterGate(active.gateId, true));
     }
+  }
+
+  /** In town (the house, Emberfall) shades follow and idle; they never attack. */
+  protected shadesCalm(x: number, y: number): boolean {
+    return inTown(this.region.id, x / TILE - 0.5, y / TILE - 0.5);
   }
 
   private placeDummy(): void {
@@ -385,6 +392,8 @@ export class WorldScene extends ArenaScene {
   /** Back from a gate: rest to full HP. After falling in it, the death screen opens here. */
   private onReturn(_sys: unknown, data?: { outcome?: GateOutcome; cause?: string | null }): void {
     this.player.setVelocity(0, 0);
+    // The gate had its own shades: these rise again beside the player, not at the gate mouth.
+    this.squad?.clear();
     if (data?.outcome === 'GateFailed') this.showDeath(data.cause ?? null, true);
     else this.player.hp = session().core.derivedStats().maxHp;
   }

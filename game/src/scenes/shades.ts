@@ -6,6 +6,7 @@ import { monsterFrame, type Monster } from '../entities/Monster';
 import { distToSegment } from '../game/skillCast';
 import { MONSTER_SPEED } from '../game/tuning';
 import type { HitOptions } from './ArenaScene';
+import { reducedMotion } from './fx';
 
 /** Shades are dark purple, a little see-through. */
 export const SHADE_TINT = 0x8458dc;
@@ -35,11 +36,13 @@ export interface SquadHooks {
   /** Leech: heal the player by this share of max HP. */
   heal(share: number): void;
   burst(x: number, y: number, color: number): void;
+  /** True where shades only follow and never attack (overworld towns). Absent: never calm. */
+  calm?(x: number, y: number): boolean;
 }
 
 /**
- * The active shades in a gate or the tower: they follow the player, go for monsters near the player,
- * and hit with their kind's perk. Monsters never target them and they take no damage.
+ * The active shades in a gate, the tower or the overworld: they follow the player, go for monsters near
+ * the player, and hit with their kind's perk. Monsters never target them and they take no damage.
  */
 export class ShadeSquad {
   private shades: Shade[] = [];
@@ -81,9 +84,22 @@ export class ShadeSquad {
     });
   }
 
+  /** Remove every shade at once (the player fell, or came back from a gate); the next sync raises them again. */
+  clear(): void {
+    for (const s of this.shades) {
+      s.sprite.destroy();
+      s.glow.destroy();
+    }
+    this.shades = [];
+    this.burns = [];
+  }
+
   update(dt: number, now: number): void {
     const player = this.hooks.player();
-    const live = this.hooks.live();
+    const calm = this.hooks.calm;
+    // In town the shades only follow: no monster is a target.
+    const live = calm?.(player.x, player.y) ? [] : this.hooks.live().filter((m) => !calm?.(m.x, m.y));
+    const still = reducedMotion();
     for (const s of this.shades) {
       const sp = s.sprite;
       if (Phaser.Math.Distance.Between(sp.x, sp.y, player.x, player.y) > LEASH) {
@@ -108,10 +124,10 @@ export class ShadeSquad {
         if (Phaser.Math.Distance.Between(sp.x, sp.y, player.x, player.y) > SHADE_FOLLOW - 12
           || Phaser.Math.Distance.Between(sp.x, sp.y, home.x, home.y) > 6) this.moveTo(sp, home.x, home.y, step * 0.8);
       }
-      // A faint trail and a slow bob.
-      sp.setAlpha(0.72 + 0.08 * Math.sin(now / 260 + s.slot));
+      // A faint trail and a slow bob (neither with reduce motion on).
+      sp.setAlpha(still ? 0.76 : 0.72 + 0.08 * Math.sin(now / 260 + s.slot));
       s.glow.setPosition(sp.x, sp.y + 4);
-      if (now >= s.trailAt) {
+      if (!still && now >= s.trailAt) {
         s.trailAt = now + 110;
         const ghost = this.scene.add.image(sp.x, sp.y, sp.texture.key, sp.frame.name)
           .setTint(SHADE_TINT).setAlpha(0.22).setDepth(3.9).setFlipX(sp.flipX);
@@ -164,7 +180,7 @@ export class ShadeSquad {
     if (kind.perk === 'pierce') {
       const len = Math.max(1, Phaser.Math.Distance.Between(sp.x, sp.y, target.x, target.y));
       const ex = sp.x + (target.x - sp.x) / len * PERKS.pierce.length, ey = sp.y + (target.y - sp.y) / len * PERKS.pierce.length;
-      targets = [target, ...this.hooks.live().filter((m) => m !== target
+      targets = [target, ...this.hooks.live().filter((m) => m !== target && !this.hooks.calm?.(m.x, m.y)
         && distToSegment(m.x, m.y, sp.x, sp.y, ex, ey) <= PERKS.pierce.width + 6 * m.size)];
       slash.lineStyle(3, SHADE_GLOW, 0.5).lineBetween(sp.x, sp.y, ex, ey);
     }

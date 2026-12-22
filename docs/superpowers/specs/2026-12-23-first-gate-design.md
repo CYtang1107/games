@@ -28,7 +28,7 @@ The first hunter to enter the first Gate never came back. For ten winters they h
 
 ## The fight (`src/scenes/FinaleScene.ts`, extends ArenaScene)
 One hand-made arena, about 22 x 16 tiles: dark stone, a tall Gate at the north wall, ten banked lanterns (one per winter). Active shades come along. The boss bar and entrance work like other bosses.
-- HP 60,000, damage 95. (9,000 at first; a rank S hunter with fused gear and skills took it down in under half a minute. Set so the fight lasts about 2 to 4 minutes.) It uses the same rule as every boss: a warning freezes its targets, so stepping out always works. A perfect parry of the melee swing staggers.
+- HP 60,000, damage 140, just above the Golden Dragon's 133 in a rank S gate. (HP was 9,000 at first; a rank S hunter with fused gear and skills took it down in under half a minute. Set so the fight lasts about 2 to 4 minutes.) It uses the same rule as every boss: a warning freezes its targets, so stepping out always works. A perfect parry of the melee swing staggers.
 - **Phase 1 (100-60%), the Climber:** fights like a player. A charge through the player that chains into a second one, then a crescent of circles in front.
 - **Phase 2 (60-25%), the Guardians' echoes:** borrows a guardian's move each volley, in turn: Slime King's jump, Bell Colossus's rings, Lantern Wraith's spokes, the dragon's fan. A faint image of that guardian shows while the warning runs.
 - **Phase 3 (25-0%), the open Gate:** the Gate opens. Every third volley is a wave of dark over the arena with 2-3 safe circles (`safeSpots`), followed by a 1.6 s opening when the boss is stunned. Between waves, the phase 1 moves run faster.

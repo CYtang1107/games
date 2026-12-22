@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startGame } from './start';
+import { click, settle, startGame, tap } from './start';
 
 const url = '/src/game/runtime.ts';
 const shots: string | undefined = (globalThis as any).process?.env?.SHADE_SHOTS;
@@ -21,7 +21,7 @@ async function clickNamed(page: Page, name: string): Promise<void> {
   }, name);
   const box = (await page.locator('canvas').boundingBox())!;
   const k = box.width / 480;
-  await page.mouse.click(box.x + at.x * k, box.y + at.y * k);
+  await click(page, box.x + at.x * k, box.y + at.y * k);
 }
 
 test('bind a fallen elite, set the shade active in the Shades tab, and it rises beside the player on the next floor', async ({ page }) => {
@@ -59,7 +59,7 @@ test('bind a fallen elite, set the shade active in the Shades tab, and it rises 
     d.player.setPosition(d.bodies[0].x, d.bodies[0].y + 2);
   });
   await expect.poll(() => page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('dungeon').hud().prompt)).toBe('Bind [E]');
-  await page.keyboard.press('e', { delay: 120 });
+  await tap(page, 'e', 120);
   await expect.poll(() => page.evaluate(async (url) => (await import(url)).session().core.state.companions, url))
     .toEqual([expect.objectContaining({ monsterId: 'wolf', level: 1, xp: 0 })]);
   const shadeId: string = await page.evaluate(async (url) => (await import(url)).session().core.state.companions[0].id, url);
@@ -80,7 +80,7 @@ test('bind a fallen elite, set the shade active in the Shades tab, and it rises 
   // Release asks first; Keep leaves the shade alone.
   await clickNamed(page, `shade:release:${shadeId}`);
   await expect.poll(() => texts(page)).toContain('[Release?]');
-  await page.waitForTimeout(150);
+  await settle(page, 150);
   if (shots) await page.screenshot({ path: shots + '/shades-tab-confirm.png' });
   await page.evaluate(() => {
     const ui = (globalThis as any).ascentGame.scene.getScene('ui');
@@ -88,7 +88,7 @@ test('bind a fallen elite, set the shade active in the Shades tab, and it rises 
   });
   await expect.poll(() => texts(page)).toContain('[Rest]');
   expect(await page.evaluate(async (url) => (await import(url)).session().core.state.companions.length, url)).toBe(1);
-  await page.waitForTimeout(150);
+  await settle(page, 150);
   if (shots) await page.screenshot({ path: shots + '/shades-tab.png' });
   // With the new tab the row still clears [ Close ] in every language.
   const crowded = await page.evaluate(async () => {
@@ -118,13 +118,13 @@ test('bind a fallen elite, set the shade active in the Shades tab, and it rises 
     const d = (globalThis as any).ascentGame.scene.getScene('dungeon');
     d.player.setPosition(d.nextPortal.x * 16 + 8, d.nextPortal.y * 16 + 8);
   });
-  await page.waitForTimeout(150);
-  await page.keyboard.press('e', { delay: 120 });
+  await settle(page, 150);
+  await tap(page, 'e', 120);
   await page.waitForFunction(() => {
     const d = (globalThis as any).ascentGame?.scene.getScene('dungeon');
     return d?.ready && d.towerFloor === 2;
   });
-  await page.waitForTimeout(300);
+  await settle(page, 300);
   const beside = await page.evaluate(() => {
     const d = (globalThis as any).ascentGame.scene.getScene('dungeon');
     return d.squad.positions.map((p: any) => ({ id: p.id, near: Math.hypot(p.x - d.player.x, p.y - d.player.y) <= 45 }));
@@ -164,7 +164,7 @@ test('an active shade fights a monster beside the player in a gate and earns XP 
   });
   // The shade walks over and strikes; the player never attacks.
   await page.waitForFunction((hp) => (globalThis as any).__target.hp < hp, hp, { timeout: 10_000 });
-  await page.waitForTimeout(220);
+  await settle(page, 220);
   if (shots) await page.screenshot({ path: shots + '/shade-fighting.png' });
   // Let the shade land the killing blow: it earns a quarter of the kill XP.
   await page.evaluate(() => { const m = (globalThis as any).__target; if (m.active) m.hp = 1; });

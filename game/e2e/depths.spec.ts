@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { startGame } from './start';
+import { click, settle, startGame, tap } from './start';
 
 test('five floors, locked vaults, persistent treasure and final exit', async ({page}) => {
+  test.setTimeout(180_000); // the longest test: five floors, five bosses and two reloads
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   const url='/src/game/runtime.ts';
@@ -20,9 +21,9 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
       d.player.setPosition(p.x*16+8,p.y*16+8);
       d.player.grantInvuln(0,999999);
     },key);
-    await page.waitForTimeout(150);
-    await page.keyboard.press('e',{delay:120});
-    await page.waitForTimeout(170);
+    await settle(page, 150);
+    await tap(page, 'e', 120);
+    await settle(page, 170);
   };
   const active=()=>page.evaluate(async url=>(await import(url)).session().core.state.world.activeGate,url);
   // Gear dropped by boss adds (10% a kill), counted so the vault checks stay exact.
@@ -38,9 +39,13 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
     })).toBe(true);
     await interact('cache');
     await interact('vault');
-    await page.waitForFunction(()=> (globalThis as any).ascentGame.scene.getScene('dungeon').introducingBoss);
+    // Sealed in: the boss's entrance is playing, or already over on a slow machine.
+    await page.waitForFunction(()=>{
+      const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
+      return d.introducingBoss || d.barrier;
+    });
     if(i===1){
-      await page.waitForTimeout(450);
+      await settle(page, 450);
       await page.screenshot({path:test.info().outputPath('entrance.png')});
       await page.reload();
   await startGame(page);
@@ -89,7 +94,7 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
         const ui=game.scene.getScene('ui');
         return game.scene.isPaused('dungeon') && ui.panel==='choice' && ui.time.now>=ui.choiceReady;
       });
-      await page.mouse.click(188,398);
+      await click(page, 188,398);
       await expect.poll(pending).toBe(n-1);
     }
     await interact('vault');
@@ -110,12 +115,12 @@ test('five floors, locked vaults, persistent treasure and final exit', async ({p
       const atChoice=()=>page.waitForFunction(()=>(globalThis as any).ascentGame.scene.getScene('ui').panel==='path');
       await atChoice();
       if(i===1){
-        await page.keyboard.press('Escape',{delay:100});
+        await tap(page, 'Escape', 100);
         expect((await active()).floor??1).toBe(1);
         await interact('nextPortal');
         await atChoice();
       }
-      await page.keyboard.press(String(Math.min(i,3)),{delay:100});
+      await tap(page, String(Math.min(i,3)), 100);
       await expect.poll(async()=> (await active()).path).toBe(['haven','storm','wager','wager'][i-1]);
     }
   }

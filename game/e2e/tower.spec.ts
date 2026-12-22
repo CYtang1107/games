@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { startGame } from './start';
+import { click, settle, startGame, tap } from './start';
 
 test('enter the tower, clear floor 1, climb to floor 2 with a modifier line', async ({page}) => {
   const errors:string[]=[];
@@ -32,7 +32,7 @@ test('enter the tower, clear floor 1, climb to floor 2 with a modifier line', as
       const ui=game.scene.getScene('ui');
       return game.scene.isPaused('dungeon') && ui.panel==='choice' && ui.time.now>=ui.choiceReady;
     });
-    await page.mouse.click(188,398);
+    await click(page, 188,398);
     await expect.poll(pending).toBe(n-1);
   }
   await page.waitForFunction(()=>!!(globalThis as any).ascentGame.scene.getScene('dungeon').nextPortal);
@@ -41,16 +41,16 @@ test('enter the tower, clear floor 1, climb to floor 2 with a modifier line', as
     const d=(globalThis as any).ascentGame.scene.getScene('dungeon');
     d.player.setPosition(d.nextPortal.x*16+8,d.nextPortal.y*16+8);
   });
-  await page.waitForTimeout(150);
+  await settle(page, 150);
   if(shots)await page.screenshot({path:shots+'/tower-portal.png'});
-  await page.keyboard.press('e',{delay:120});
+  await tap(page, 'e', 120);
   await page.waitForFunction(()=>{
     const d=(globalThis as any).ascentGame?.scene.getScene('dungeon');
     return d?.ready && d.towerFloor===2;
   });
   expect(await page.evaluate(()=>(globalThis as any).ascentGame.scene.getScene('dungeon').hud().tower)).toMatch(/^F2  \S/);
   expect(await page.evaluate(async url=>(await import(url)).session().core.state.towerBest,url)).toBe(2);
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   if(shots)await page.screenshot({path:shots+'/tower-floor2.png'});
   expect(errors).toEqual([]);
 });

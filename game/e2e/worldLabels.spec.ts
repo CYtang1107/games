@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startGame } from './start';
+import { settle, startGame } from './start';
 
 const shots: string | undefined = (globalThis as any).process?.env?.LABEL_SHOTS;
 
@@ -43,7 +43,7 @@ test('the Ascension Tower names itself only close by, beside its door and clear 
   await expect.poll(async () => (await tags(page))[0]!.visible).toBe(true);
   for (const zoom of [1.5, 1, 2]) {
     await page.evaluate((z) => (globalThis as any).ascentGame.scene.getScene('world').applyZoom(z), zoom);
-    await page.waitForTimeout(700);
+    await settle(page, 700);
     const all = await tags(page);
     const [tower, , , merchant] = all;
     expect(tower!.text).toBe('Ascension Tower');

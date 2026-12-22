@@ -109,12 +109,13 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 ## Controller and settings
 
 - **Game pad** (Xbox or PlayStation layout, "standard" mapping; PlayStation buttons sit in the same places: Cross = A, Circle = B, Square = X, Triangle = Y, L1/L2 = LB/LT, R1/R2 = RB/RT). Phaser's gamepad plugin reads the first connected pad.
-  - Left stick or d-pad: move. A (hold): attack and the weapon hold attacks. B: roll. LB or LT (hold): guard. X (hold): interact.
+  - Left stick (any angle) or d-pad: move. A (hold): attack and the weapon hold attacks. B: roll. LB or LT (hold): guard. X (hold): interact.
   - Skill slots 1-4: Y, RB, RT, R3 (click the right stick). L3 (click the left stick): soul skill. Every slot is one press away, with no modifier to hold.
   - Right stick: aim. The hero faces where it points, and the bow shoots straight that way instead of auto-aiming.
-  - Start: System panel. Back / Select: map.
+  - Start: System panel (LB and RB change tabs, there and at the anvil). Back / Select: map.
+  - Taking a hit and heavy blows vibrate the pad (Settings: Shake, vibration). Unplugging it pauses the game. A button still held when a panel closes does nothing until it is pressed again.
   - In panels (System tabs, Gear, Merchant, Quest board, Lucky Draw, anvil, choice cards, Settings) the d-pad or stick moves a gold focus between the buttons, A presses the focused one, B goes back. On the death screen up/down pick a shrine and A wakes there. On the title the d-pad moves the selection and A chooses. Fishing: A casts and reels, B leaves.
-  - The keys help (under the minimap) shows pad buttons after the pad was used, and keyboard keys again after a key or mouse press. A System line, and a line on the title, say when a controller is detected.
+  - Prompts, the hotbar and the keys help (under the minimap) show pad buttons after the pad was used, and keyboard keys again after a key or mouse press. A System line, and a line on the title, say when a controller is detected.
 - **Settings** (title menu, or [ Settings ] on the System panel's Status tab): fullscreen (also F11 or Alt+Enter), music and effects volume, sound on/off (N still mutes), screen shake, reduced motion (starts from the system setting), language, and Change keys.
 - **Change keys**: every action (move, attack, guard, roll, interact, skills 1-4, soul skill, System, map) has a main and a second key. Choose a slot and press a key; Esc cancels, Backspace clears a second key. A key another action already uses is refused (the line says which action has it); Esc, Enter, Backspace, Delete, F11, N, H and +/- are kept for menus and hotkeys. Reset to defaults restores the table. The mouse buttons stay as they are; pad buttons are not rebindable.
 - All of this is kept in the browser (`ascent.keys`, `ascent.display`, with `ascent.audio` and `ascent.lang`), never in the save, and changes nothing in play. A stored fullscreen choice is applied on the first click or key press (browsers need one).

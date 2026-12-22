@@ -1,3 +1,4 @@
+import { promptKey } from './quests';
 import { eligible, FUSIONS, SOUL_NAMES } from '../core/awakening';
 import { getLang } from '../i18n';
 import { session } from '../game/runtime';
@@ -17,7 +18,7 @@ export function awakeningPanel(k:PanelKit, fusion:boolean):void {
   ];
   const names=fusion?FUSIONS.map(r=>r.name):SOUL_NAMES;
   k.text(32,44,fusion?loc('Know both skills to fuse. You keep the originals.','学会两种技能即可融合，保留原技能。','両方のスキルを覚えると合成可能。元のスキルも残ります。'):
-    loc('Defeat each boss to unlock its soul. Press R to cast.','击败首领解锁灵魂，按 R 释放。','ボスを倒して魂を解放。Rで発動。'),'#ffdb97');
+    loc(`Defeat each boss to unlock its soul. Press ${promptKey('soul')} to cast.`,`击败首领解锁灵魂，按 ${promptKey('soul')} 释放。`,`ボスを倒して魂を解放。${promptKey('soul')}で発動。`),'#ffdb97');
   names.forEach((name,i)=>{
     const n=i+1,c=GEMS[i]!,col='#'+c.toString(16);
     const recipe=FUSIONS[i]!;

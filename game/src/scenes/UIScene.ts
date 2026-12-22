@@ -52,7 +52,8 @@ import { drawAchievementsTab } from './achievementsTab';
 import { drawShadesTab, type ShadesTabState } from './shadesTab';
 import { drawCodexTab, type CodexTabState } from './codexTab';
 import { BOSS_IDS, bossName, formatFightTime, trophyId } from '../core/bosses';
-import { NavRepeat, navDir, PadEdges, type PadButton } from '../game/padMap';
+import { NavRepeat, navDir, PadEdges, type PadButton, stickDir } from '../game/padMap';
+import { nextTab } from '../game/tabs';
 import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
 import { PanelFocus } from './panelFocus';
 import { readPad } from './pad';
@@ -104,6 +105,11 @@ function keyLines(): readonly [string, MsgKey][] {
 
 type Panel ='class' | 'path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death' | 'tower' | 'climb';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
+/** Tabs in the order they are drawn, for LB and RB. */
+const SYSTEM_TABS: readonly SystemTab[] = ['status', 'gear', 'souls', 'shades', 'fusion', 'passive', 'achievements', 'codex'];
+const ANVIL_TABS: readonly AnvilTab[] = ['craft', 'tomes', 'equipment', 'shop', 'upgrade', 'sets'];
+/** Panels that open with a control focused for the pad. Not the ones where a stray A would spend or decide something. */
+const FOCUS_ON_OPEN: ReadonlySet<string> = new Set(['system', 'anvil', 'merchant', 'board', 'map', 'pause', 'climb']);
 export type SystemTab = 'status' | 'gear' | 'souls' | 'shades' | 'fusion' | 'passive' | 'achievements' | 'codex';
 
 export class UIScene extends Phaser.Scene {
@@ -184,6 +190,8 @@ export class UIScene extends Phaser.Scene {
   private mapGrid: unknown = null;
   private bigMap: { x: number; y: number; scale: number } | null = null;
   private readonly padEdges = new PadEdges();
+  /** A pad was connected on the last frame. */
+  private padHere = false;
   private readonly navRepeat = new NavRepeat();
   /** Pad focus over the open panel's buttons. */
   private focus!: PanelFocus;
@@ -555,8 +563,16 @@ export class UIScene extends Phaser.Scene {
     if (this.panel !== this.focusPanel) {
       this.focusPanel = this.panel;
       this.focus.reset();
+      if (lastInput() === 'pad' && FOCUS_ON_OPEN.has(this.panel)) this.focus.start();
     }
     const settings = this.settingsOpen();
+    if (pad) this.padHere = true;
+    else if (this.padHere) {
+      // Unplugged or out of battery: pause rather than leave the player standing in a fight.
+      this.padHere = false;
+      if (lastInput() === 'pad' && !settings && this.panel === 'none') this.toggle('pause');
+      if (this.panel === 'pause') session().note(t('note.padOff'));
+    }
     this.focus.update(lastInput() === 'pad' && this.panel !== 'none' && this.panel !== 'death' && !settings);
     const dir = this.navRepeat.step(pad && !settings ? navDir(pad) : null, this.time.now);
     if (!pad || settings) return;
@@ -570,6 +586,13 @@ export class UIScene extends Phaser.Scene {
     else if (just.has('Back')) this.toggle('map');
     else if (this.panel === 'none') return;
     else if (just.has('B')) this.toggle(this.panel);
+    else if ((just.has('LB') || just.has('RB')) && (this.panel === 'system' || this.panel === 'anvil')) {
+      const step = just.has('RB') ? 1 : -1;
+      if (this.panel === 'system') this.showSystemTab(nextTab(SYSTEM_TABS, this.systemTab, step));
+      else this.openAnvilTab(nextTab(ANVIL_TABS, this.anvilTab, step));
+      this.focus.reset();
+      this.focus.start();
+    }
     else if (just.has('A')) this.focus.confirm();
     else if (dir) this.focus.move(dir);
   }
@@ -737,7 +760,7 @@ export class UIScene extends Phaser.Scene {
     k.text(29,25,loc('PAUSED   /   JOURNEY','暂停   /   冒险记录','一時停止   /   冒険記録'),'#8ae7d9',10);
     k.text(34,50,questShort(st,s.core.questProgress)??objective(goal(st)),'#ffda87',9);
     k.layer.add(this.add.rectangle(208,141,1,186,0x375169));
-    k.button(34,69,loc('[ Resume • Esc ]','[ 继续 • Esc ]','[ 再開 • Esc ]'),()=>this.toggle('pause'));
+    k.button(34,69,`[ ${loc('Resume','继续','再開')} • ${lastInput()==='pad'?'B':'Esc'} ]`,()=>this.toggle('pause'));
     // Keys, display and the rest live in the Settings menu.
     k.button(128,69,t('opt.open'),()=>this.openSettings());
     k.button(34,87,loc('[ Save ]','[ 保存 ]','[ セーブ ]'),()=>{
@@ -1057,7 +1080,7 @@ export class UIScene extends Phaser.Scene {
         .on('pointerdown', () => this.chooseShrine(i));
       this.panelLayer.add(row);
     });
-    const hint = t(touch.active ? 'death.hintTouch' : 'death.hintKeys');
+    const hint = t(lastInput() === 'pad' ? 'death.hintPad' : touch.active ? 'death.hintTouch' : 'death.hintKeys');
     this.panelLayer.add(this.add.text(VIEW_W / 2, VIEW_H - 28, hint, { ...font(), color: '#a3b7cb' }).setOrigin(0.5));
   }
 
@@ -1302,19 +1325,21 @@ export class UIScene extends Phaser.Scene {
     });
   }
 
+  private openAnvilTab(id: AnvilTab): void {
+    this.market.index = 0;
+    this.smith.confirm=undefined;
+    this.anvilTab = id;
+    this.selectedTome = null;
+    this.drawPanel();
+  }
+
   private drawAnvil(): void {
     const st = session().core.state;
     this.text(28, 28, t('anvil.header', { level: st.player.masteries.smithing.level, essence: st.loot.essence }), '#7de5da');
     const tabs: [AnvilTab, string][] = [['craft', t('anvil.tabCraft')], ['tomes', t('anvil.tabTomes')], ['equipment', t('shop.equipment')], ['shop', t('shop.tomes')], ['upgrade',t('v.upgrade')], ['sets', t('anvil.tabSets')]];
     let tx = 28;
     for (const [id, label] of tabs) {
-      const tab = this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => {
-        this.market.index = 0;
-        this.smith.confirm=undefined;
-        this.anvilTab = id;
-        this.selectedTome = null;
-        this.drawPanel();
-      });
+      const tab = this.button(tx, 42, id === this.anvilTab ? `<${label}>` : `[${label}]`, () => this.openAnvilTab(id));
       this.panelLayer.add(tab);
       tx += tab.width + 11; // by measured width: Chinese and Japanese characters are wider than Latin ones
     }
@@ -1525,8 +1550,9 @@ export class UIScene extends Phaser.Scene {
       const v = new Phaser.Math.Vector2(ptr.x - baseX, ptr.y - baseY);
       if (v.length() > 30) v.setLength(30);
       knob.setPosition(baseX + v.x, baseY + v.y);
-      touch.moveX = Math.abs(v.x) > 8 ? Math.sign(v.x) : 0;
-      touch.moveY = Math.abs(v.y) > 8 ? Math.sign(v.y) : 0;
+      const dir = stickDir(v.x / 23, v.y / 23); // 8 px from the middle is the dead zone
+      touch.moveX = dir.x;
+      touch.moveY = dir.y;
     };
     base.setInteractive().on('pointerdown', (ptr: Phaser.Input.Pointer) => { stickId = ptr.id; moveStick(ptr); });
     this.input.on('pointermove', (ptr: Phaser.Input.Pointer) => { if (ptr.id === stickId) moveStick(ptr); });

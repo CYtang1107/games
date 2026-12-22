@@ -33,6 +33,9 @@ export class Controls {
   private readonly mouse: Phaser.Input.Pointer | undefined;
   private readonly padEdges = new PadEdges();
   private readonly taps: KeyTaps;
+  /** Pad buttons that went down in a menu: they do nothing here until they come up. */
+  private menuHeld = new Set<PadButton>();
+  private wasMenu = false;
 
   constructor(private readonly scene: Phaser.Scene) {
     // A left click on the world attacks. Clicks on HUD controls never get here (the UI scene takes them),
@@ -65,13 +68,19 @@ export class Controls {
     });
   }
 
-  read(): InputSnapshot {
+  /** `menu`: a panel is open (or has just closed), so pad buttons held now belong to it. */
+  read(menu = false): InputSnapshot {
     const isDown = (a: Action) => this.bound(a).some((key) => key.isDown);
     const just = (a: Action) => this.bound(a).some((key) => this.taps.take(key));
     let moveX = (isDown('right') ? 1 : 0) - (isDown('left') ? 1 : 0);
     let moveY = (isDown('down') ? 1 : 0) - (isDown('up') ? 1 : 0);
     const pad = readPad(this.scene);
-    const padHeld = pad?.held ?? new Set<PadButton>();
+    const rawHeld = pad?.held ?? new Set<PadButton>();
+    // One read after the panel closed still counts: the press that closed it can arrive a frame late.
+    const inMenu = menu || this.wasMenu;
+    this.menuHeld = new Set([...rawHeld].filter((b) => inMenu || this.menuHeld.has(b)));
+    this.wasMenu = menu;
+    const padHeld = new Set([...rawHeld].filter((b) => !this.menuHeld.has(b)));
     const padJust = this.padEdges.update(padHeld);
     if (moveX === 0 && moveY === 0 && pad) {
       moveX = pad.moveX;

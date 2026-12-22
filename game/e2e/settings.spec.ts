@@ -66,7 +66,7 @@ test('a game pad moves the hero, opens the System panel and presses panel button
   await padPress(page, 9);
   await expect.poll(() => ui(page, 'u.panel')).toBe('system');
   expect(await ui(page, 'u.systemTab')).toBe('status');
-  await padPress(page, 15);
+  // The open tab is focused at once.
   expect(await ui(page, 'u.padFocusText()')).toContain('Status');
   await padPress(page, 15);
   expect(await ui(page, 'u.padFocusText()')).toContain('Gear');
@@ -76,12 +76,99 @@ test('a game pad moves the hero, opens the System panel and presses panel button
   await page.screenshot({ path: test.info().outputPath('pad-focus.png') });
   await padPress(page, 1);
   await expect.poll(() => ui(page, 'u.panel')).toBe('none');
+  // RB and LB step through the tabs, round the ends too.
+  await padPress(page, 9);
+  await padPress(page, 5);
+  expect(await ui(page, 'u.systemTab')).toBe('souls');
+  for (const want of ['gear', 'status', 'codex']) {
+    await padPress(page, 4);
+    expect(await ui(page, 'u.systemTab')).toBe(want);
+  }
+  expect(await ui(page, 'u.padFocusText()')).toContain('Codex');
+  await padPress(page, 1);
   // Back opens the map.
   await padPress(page, 8);
   await expect.poll(() => ui(page, 'u.panel')).toBe('map');
   await padPress(page, 8);
   await expect.poll(() => ui(page, 'u.panel')).toBe('none');
   expect(errors).toEqual([]);
+});
+
+test('prompts and hotbar show pad buttons, a hit vibrates, and unplugging the pad pauses', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await stubPad(page);
+  await page.goto('/');
+  await startGame(page);
+  await page.evaluate(() => {
+    const w = (globalThis as any).ascentGame.scene.getScene('world');
+    w.player.grantInvuln(0, 999_999);
+    w.player.setPosition(w.map.anvil.x * 16 + 8, w.map.anvil.y * 16 + 24);
+    w.player.facing.set(0, -1);
+  });
+  await expect.poll(() => ui(page, 'u.promptText.text')).toBe('E: Use the anvil');
+  // The stick moves at its own angle, not in eight directions.
+  await page.evaluate(() => { (window as any).__pad.axes = [0.9, 0.4, 0, 0]; });
+  await settle(page, 60);
+  const v = await page.evaluate(() => { const b = (globalThis as any).ascentGame.scene.getScene('world').player.body; return b.velocity.y / b.velocity.x; });
+  expect(v).toBeCloseTo(0.4 / 0.9, 1);
+  // Let go first: the pad reaches the game a frame late, and would turn the hero again.
+  await page.evaluate(() => { (window as any).__pad.axes = [0, 0, 0, 0]; });
+  await settle(page, 60);
+  await page.evaluate(() => {
+    const w = (globalThis as any).ascentGame.scene.getScene('world');
+    w.player.setPosition(w.map.anvil.x * 16 + 8, w.map.anvil.y * 16 + 24);
+    w.player.facing.set(0, -1);
+  });
+  await expect.poll(() => ui(page, 'u.promptText.text')).toBe('X: Use the anvil');
+  expect(await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('world').hud().hotkeys.map((h: any) => h.label.split(' ')[0]))).toEqual(['Y', 'RB', 'RT', 'R3']);
+  await page.screenshot({ path: test.info().outputPath('pad-prompt.png') });
+
+  // Fishing names the pad's buttons too, and B leaves without a roll.
+  await page.evaluate(() => { (globalThis as any).ascentGame.scene.getScene('world').scene.launch('fishing'); });
+  const fishing = (expr: string) => page.evaluate(`(() => { const f = globalThis.ascentGame.scene.getScene('fishing'); return ${expr}; })()`);
+  await expect.poll(() => fishing('f.detail?.text')).toBe('Hold A to cast');
+  expect(await fishing('f.exit.text')).toBe('B  Leave');
+  await padPress(page, 1);
+  await expect.poll(() => fishing('f.scene.isActive()')).toBe(false);
+
+  // A blow vibrates the pad.
+  await page.evaluate(() => {
+    const pad = (window as any).__pad;
+    pad.buzz = 0;
+    pad.vibrationActuator = { playEffect: () => { pad.buzz++; return Promise.resolve(); } };
+    (globalThis as any).ascentGame.scene.getScene('world').fx.shake(true);
+  });
+  expect(await page.evaluate(() => (window as any).__pad.buzz)).toBe(1);
+
+  // Unplugged while running: the game pauses, and the hero does not run on.
+  await page.evaluate(() => { const p = (window as any).__pad; p.axes = [1, 0, 0, 0]; });
+  await settle(page, 60);
+  await page.evaluate(() => { (window as any).__pad.connected = false; });
+  await expect.poll(() => ui(page, 'u.panel')).toBe('pause');
+  await tap(page, 'Escape');
+  await settle(page, 100);
+  expect(await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('world').player.body.velocity.length())).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('a pad button still held when a panel closes does nothing until it is pressed again', async ({ page }) => {
+  await stubPad(page);
+  await page.goto('/');
+  await startGame(page);
+  await padPress(page, 9);
+  await page.evaluate(() => { const u = (globalThis as any).ascentGame.scene.getScene('ui'); u.focus.focus(u.focus.items().find((o: any) => o.text === '[ Close ]')); });
+  const swings = () => page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('world').player.attackReadyAt);
+  const before = await swings();
+  const hold = (on: boolean) => page.evaluate((on) => { const b = (window as any).__pad.buttons[0]; b.pressed = on; b.value = on ? 1 : 0; }, on);
+  await hold(true);
+  await expect.poll(() => ui(page, 'u.panel')).toBe('none');
+  await settle(page, 400);
+  expect(await swings()).toBe(before);
+  await hold(false);
+  await settle(page, 60);
+  await hold(true);
+  await expect.poll(swings).toBeGreaterThan(before);
 });
 
 test('Settings opens from the System panel and fullscreen toggles (or at least is stored)', async ({ page }) => {

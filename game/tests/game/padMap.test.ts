@@ -1,14 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { DEAD_ZONE, NavRepeat, navDir, PAD_SKILLS, padFrame, PadEdges } from '../../src/game/padMap';
+import { DEAD_ZONE, NavRepeat, navDir, PAD_SKILLS, padFrame, PadEdges, stickDir } from '../../src/game/padMap';
 
 /** Standard-mapping button values with the named buttons held down. */
 const buttons = (...held: number[]) => Array.from({ length: 17 }, (_, i) => (held.includes(i) ? 1 : 0));
 
 describe('padFrame', () => {
   it('reads the left stick past the dead zone as a direction, and nothing inside it', () => {
-    expect(padFrame(buttons(), [DEAD_ZONE - 0.05, -0.2, 0, 0])).toMatchObject({ moveX: 0, moveY: 0 });
-    expect(padFrame(buttons(), [0.9, -0.6, 0, 0])).toMatchObject({ moveX: 1, moveY: -1 });
+    expect(padFrame(buttons(), [DEAD_ZONE - 0.05, -0.1, 0, 0])).toMatchObject({ moveX: 0, moveY: 0 });
+    const f = padFrame(buttons(), [0.9, -0.6, 0, 0]);
+    expect(f.moveX).toBeCloseTo(0.832, 3); // the stick's own angle, full speed
+    expect(f.moveY).toBeCloseTo(-0.555, 3);
     expect(padFrame(buttons(), [-0.8, 0.1, 0, 0])).toMatchObject({ moveX: -1, moveY: 0 });
+  });
+
+  it('goes straight when the stick is nearly straight, and works when pushed diagonally by a little', () => {
+    expect(stickDir(0.15, -0.95)).toEqual({ x: 0, y: -1 });
+    expect(stickDir(0.3, 0.3).x).toBeCloseTo(Math.SQRT1_2); // each axis alone is inside the dead zone
   });
 
   it('lets the d-pad move too', () => {

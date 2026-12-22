@@ -25,6 +25,7 @@ import { isSolid, SOLID_KINDS, TILE_KINDS, tileAt, type Grid, type Point, type T
 import { respawnChoices, respawnTile, type Shrine } from '../world/shrines';
 import { artFor, DUNGEON, torchSpots } from '../world/tileArt';
 import { ART_INDEX, ART_TEXTURE } from './artTiles';
+import { interactKey, slotKey } from './quests';
 import { Controls, type InputSnapshot } from './controls';
 import { Fx } from './fx';
 import { Lighting, type Light } from './lighting';
@@ -219,7 +220,7 @@ export abstract class ArenaScene extends Phaser.Scene {
     this.player.hp = Math.min(this.player.hp, stats.maxHp);
     const calling = s.core.state.player.calling;
     this.player.showCalling(calling ? CALLING_COLORS[calling] : null);
-    const input = this.controls.read();
+    const input = this.controls.read(this.uiOpen || this.skipInput);
     if (this.skipInput) {
       // Keys pressed to pick a shrine were also seen here; drop them so they do not attack or cast.
       this.skipInput = false;
@@ -372,16 +373,16 @@ export abstract class ArenaScene extends Phaser.Scene {
     const held = s.core.equippedWeaponKind();
     const hotkeys = s.core.state.hotkeys.map((id, slot) => {
       const skill = id ? s.core.state.skills.find((k) => k.id === id) : undefined;
-      if (!skill) return { slot, label: `${slot + 1}`, ready: 1, empty: true };
+      if (!skill) return { slot, label: slotKey(slot), ready: 1, empty: true };
       const recipe=FUSIONS.find(r=>skill.source==='unique' && skill.name===r.name);
       const cd = Math.max(castPlan(skill, 0, held).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0)*this.towerFx().cooldown*s.core.callingBonus().skillCooldown;
-      return { slot, label: `${slot + 1} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false, match: castPlan(skill, 0, held).affinity };
+      return { slot, label: `${slotKey(slot)} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false, match: castPlan(skill, 0, held).affinity };
     });
     const boss = this.bossForHud();
     return {
       hp: this.player.hp,
       maxHp: s.core.derivedStats().maxHp,
-      prompt: this.prompt,
+      prompt: this.prompt.replace('{key}', interactKey()),
       hotkeys,
       boss: boss && boss.active ? { name: boss.def.name, hp: Math.max(0, boss.hp), maxHp: boss.def.hp } : null,
       arrows: s.core.equippedWeaponKind() === 'bow' ? (s.core.state.inventory.materials.arrow ?? 0) : null,

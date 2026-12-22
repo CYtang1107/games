@@ -141,6 +141,8 @@ export interface GameState {
   /** Ids of the shades that fight beside the player. */
   activeShades?: string[];
   jobs?: { day:number; counts:number[] };
+  /** Rifts closed on `day`, by region (core/rifts.ts). */
+  rift?: { day: number; done: string[] };
   /** Play counts for the AI skill summary, keyed by tallyKey(). Counts only, nothing personal. */
   tally?: Record<string, number>;
   /** First-steps quests (save version 12, see core/tutorial.ts): the active step, and whether the chain is over. */

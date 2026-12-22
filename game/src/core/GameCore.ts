@@ -1,3 +1,4 @@
+import { RIFT_LEVEL, RIFT_REWARD } from './rifts';
 import { initialSlide, isSlider, slide } from './gates/slider';
 import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
 import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
@@ -42,7 +43,7 @@ import { generateSkill, recipeName, skillName } from './skills/generator';
 import { tallyKey } from './tally';
 import { unlockAchievements } from './achievements';
 import { codexMilestonesDue, codexPay, newCodex, noteBound, noteKill, noteSets } from './codex';
-import { advanceTutorial, endTutorial, newProgress, type QuestProgress, type QuestSignal } from './tutorial';
+import { activeQuest, advanceTutorial, endTutorial, newProgress, type QuestProgress, type QuestSignal } from './tutorial';
 import { namingProblem, type Naming } from './skills/naming';
 import { levelForUses } from './skills/stats';
 import { trackUnique } from './skills/unique';
@@ -493,6 +494,23 @@ export class GameCore {
     if (count<0 || count>=JOBS[i]!.target) return;
     if (this.s.jobs?.day !== this.s.world.day) this.s.jobs={day:this.s.world.day,counts:JOBS.map(()=>0)};
     this.s.jobs.counts[i]=count+1;
+  }
+
+  /** Is there a rift to close here today? From level 3 on, and not while the first quests are teaching. */
+  riftOpen(region: RegionId = this.s.world.region): boolean {
+    if (this.s.player.level < RIFT_LEVEL || activeQuest(this.s) !== null) return false;
+    return this.s.rift?.day !== this.s.world.day || !this.s.rift.done.includes(region);
+  }
+
+  /** The rift in the player's region was beaten: Essence and a tome, once a day per region. */
+  closeRift(): Result<{ essence: number }> {
+    const region = this.s.world.region;
+    if (this.s.world.activeGate || !this.riftOpen(region)) return fail('No rift to close.');
+    const { essence, tier } = RIFT_REWARD[region];
+    const day = this.s.world.day;
+    this.s.rift = { day, done: [...(this.s.rift?.day === day ? this.s.rift.done : []), region] };
+    this.s.loot.essence += essence;
+    return ok({ essence }, [this.gainTome(this.luck('combat'), tier)]);
   }
 
   claimJob(i:number):boolean {

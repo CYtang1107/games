@@ -11,6 +11,7 @@ export const REFUSALS: readonly (readonly [RegExp, MsgKey])[] = [
   [/^Encounter unavailable\.$/, 'refuse.event'],
   [/^Already at full health\.$/, 'refuse.fullHp'],
   [/^Not enough health\.$/, 'refuse.lowHp'],
+  [/^No rift to close\.$/, 'refuse.noRift'],
   [/^Chest unavailable\.$/, 'depth.empty'],
   [/^No descent available\.$/, 'depth.stop'],
   [/^No tower floor to clear\.$/, 'tower.noClear'],

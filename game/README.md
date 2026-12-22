@@ -26,6 +26,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - On a touch screen: stick bottom left; ATK, ROLL, E and SYS buttons on the right; tap a hotkey box to cast.
 - Fish at the river, mine in the cave to the north-east, fight in the forest, smith and work tomes at the anvil in the house.
 - Gates (purple portals) open each in-game day (20 minutes of play). Inside: beat the boss and step into its light to clear the gate, or take the blue portal home with your loot. Falling in a gate loses that gate's loot.
+- **Rifts.** From level 3 (after the first quests) a rift opens in every region each in-game day, marked on the map. Break its seal with **E** and beat three waves; the last is led by an elite. Closing it gives Essence (6 at home, 12 in the Highlands, 20 on the coast) and a tome. Falling, walking far off or entering a gate seals it again and the waves start over.
 - Reaching a rank's level opens a trial gate (gold); clearing it ranks you up. Ranks run E, D (level 10), C (21), B (34), A (50) and S (70); each step takes clearly more play than the last. Gate labels wear their rank's colour.
 - The game saves every minute, when you enter or leave a gate, and when the page is hidden or closed.
 

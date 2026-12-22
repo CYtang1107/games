@@ -25,10 +25,11 @@ export interface FinaleRecord {
 
 /**
  * The final boss. Kept out of MONSTERS on purpose: anything in that list can appear in gates and gets a
- * trophy, a set, a boss record and a Codex entry.
+ * trophy, a set, a boss record and a Codex entry. The HP is set by the clock: a rank S hunter who forged and
+ * fused needs two to four minutes, warnings, walking and mistakes included.
  */
 export const FINALE_BOSS: Readonly<MonsterDef> = {
-  id: 'first_climber', name: 'The First Climber', rank: 'S', hp: 9000, damage: 95, xp: 0, boss: true,
+  id: 'first_climber', name: 'The First Climber', rank: 'S', hp: 60000, damage: 95, xp: 0, boss: true,
 };
 
 export const FINALE_REWARD = {

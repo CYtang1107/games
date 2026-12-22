@@ -124,7 +124,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 60 achievements cover the first-steps quests, combat, every boss and the depths, the Weekly Climb, rank ups, class paths, shades, the Ashen Highlands, the Sunken Coast, the Hunter's Codex, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
+- 62 achievements cover the first-steps quests, combat, every boss and the depths, the Weekly Climb, rank ups, class paths, shades, the Ashen Highlands, the Sunken Coast, the Hunter's Codex, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, the First Gate, and five secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
@@ -203,6 +203,16 @@ A third overworld region past the Highlands (world/coastMap.ts, world/regions.ts
 - Coast gates open from rank A, are rank A up to the player's rank, and are never trials.
 - From rank A until the first visit (after the Highlands) the journal goal is "Take the road to the Sunken Coast", and its arrow follows the road that leads there.
 - Save v15 (the migration only bumps the version). Codex: the region and its three shrines. Achievements: Tidewalker (reach the coast), Lighthouse Keeper (attune all three coast shrines).
+
+## The First Gate
+
+The final boss and the ending. A ring of old stone stands in the north field at home from day one.
+
+- **Three marks** open it: rank S, the Eclipse Monarch beaten, all five guardian souls. Interact with the ring to read what is missing (`src/core/finale.ts`, `src/scenes/sealedGate.ts`).
+- **The First Climber** fights in three phases: charges and a crescent; the guardians' own moves; then the open Gate, whose waves of dark spare only the lit circles and leave the Climber stunned (`src/game/finalePatterns.ts`, `src/scenes/FinaleScene.ts`). Falling sends you home with nothing lost.
+- **Two endings.** Take the watch or break the Gate (`src/scenes/EndingScene.ts`). The win is saved before the pictures play. Come back for the other one.
+- **Rewards.** First win: 500 Essence, 5 mythril, a tier III tome and the Climber's Oath, a Legendary charm found nowhere else. A rematch pays 60 Essence and 1 mythril, once a game day.
+- The boss is not in `MONSTERS` or `BOSS_IDS`, and the fight is not an `activeGate`. `e2e/finale.spec.ts` plays it through.
 
 ## Story intro and first steps
 

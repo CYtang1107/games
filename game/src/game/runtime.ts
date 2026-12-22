@@ -64,6 +64,8 @@ export interface PlayScene {
   readonly introducingBoss?: boolean;
   /** A place with its own name and music that is neither a region nor a gate. */
   readonly place?: 'finale';
+  /** A spoken line stands where the System log is drawn. */
+  readonly speaking?: boolean;
   pauseForChoice(paused: boolean): void;
   hud(): HudState;
   mapView(): MapView;

@@ -186,6 +186,7 @@ export class FinaleScene extends ArenaScene {
       this.updateLighting();
       return;
     }
+    this.caption?.setVisible(!this.uiOpen);
     super.update(time, delta);
   }
 
@@ -373,10 +374,21 @@ export class FinaleScene extends ArenaScene {
   private showLine(): void {
     this.dropCaption();
     const ui = this.scene.get('ui');
-    this.caption = ui.add.text(240, 190, t(LINES[this.line]!), {
+    this.caption = ui.add.text(240, 204, t(LINES[this.line]!), {
       fontFamily: 'Consolas, monospace', fontSize: px(11), color: '#fff4d6', backgroundColor: 'rgba(8,6,20,0.82)', padding: { x: 8, y: 5 },
       align: 'center', wordWrap: { width: 380, useAdvancedWrap: true }, testString: measureString(), resolution: textRes(),
     }).setOrigin(0.5).setDepth(900);
+  }
+
+  /** A pause stops this scene, but not the HUD the caption stands on: hide it under the panel. */
+  pauseForChoice(paused: boolean): void {
+    this.caption?.setVisible(!paused);
+    super.pauseForChoice(paused);
+  }
+
+  /** While a caption is up the HUD's log makes room for it. */
+  get speaking(): boolean {
+    return !!this.caption;
   }
 
   private dropCaption(): void {

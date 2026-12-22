@@ -104,10 +104,10 @@ test('three phases, the kneeling, the choice and the ending lead home with the r
   await begin(page, ALL);
   await enter(page);
   expect(await read(page, 'finale', 'w.hud().boss.name')).toBe('The First Climber');
-  expect(await read(page, 'finale', 'w.hud().boss.maxHp')).toBe(9000);
-  await wound(page, 5000);
+  expect(await read(page, 'finale', 'w.hud().boss.maxHp')).toBe(60000);
+  await wound(page, 33000);
   await expect.poll(() => read(page, 'finale', 'w.stage.phase')).toBe(2);
-  await wound(page, 2000);
+  await wound(page, 13000);
   await expect.poll(() => read(page, 'finale', 'w.stage.phase')).toBe(3);
   await expect.poll(() => read(page, 'finale', 'w.gate.open')).toBe(1);
   // Between two charges the dark falls, then the Climber stands open.
@@ -146,4 +146,66 @@ test('three phases, the kneeling, the choice and the ending lead home with the r
   await startGame(page);
   expect((await state(page)).finale).toMatchObject({ wins: 1, endings: ['watch'] });
   expect(errors).toEqual([]);
+});
+
+test('panels and a new day do not disturb the fight, and a game pad can break the Gate', async ({ page }) => {
+  // A fake standard-mapping pad, as in settings.spec.ts.
+  await page.addInitScript(() => {
+    const pad = {
+      id: 'Test pad (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard',
+      get timestamp() { return performance.now(); },
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
+      axes: [0, 0, 0, 0],
+    };
+    (window as any).__pad = pad;
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad, null, null, null], configurable: true });
+  });
+  const press = async (i: number) => {
+    await page.evaluate((i) => new Promise<void>((done) => {
+      const b = (window as any).__pad.buttons[i];
+      b.pressed = true;
+      b.value = 1;
+      const { events } = (globalThis as any).ascentGame;
+      events.once('poststep', () => events.once('poststep', () => { b.pressed = false; b.value = 0; done(); }));
+    }), i);
+    await settle(page, 100);
+  };
+  await begin(page, ALL);
+  await enter(page);
+  await wound(page, 50000);
+  // The map and the pause panel hold the fight still.
+  for (const key of ['m', 'Escape']) {
+    await tap(page, key);
+    const at = () => read(page, 'finale', '[w.boss.x, w.boss.y, w.volleyMs, w.rest].join()');
+    const before = await at();
+    await settle(page, 600);
+    expect(await at()).toBe(before);
+    await tap(page, 'Escape');
+    await expect.poll(() => read(page, 'ui', 'w.panel')).toBe('none');
+  }
+  await page.evaluate(async () => (await import('/src/game/runtime.ts' as string)).session().newDay());
+  await settle(page, 300);
+  expect(await active(page, 'finale')).toBe(true);
+  await wound(page, 0);
+  await expect.poll(() => read(page, 'ui', 'w.panel'), { timeout: 30_000 }).toBe('finale');
+  // The d-pad reaches the second card, A takes it.
+  const focused = () => read(page, 'ui', "w.focus.focused()?.name ?? ''");
+  for (const dir of [13, 15, 15]) if ((await focused()) !== 'finale:break') await press(dir);
+  expect(await focused()).toBe('finale:break');
+  await press(0);
+  await expect.poll(() => active(page, 'ending')).toBe(true);
+  expect((await state(page)).finale).toMatchObject({ wins: 1, endings: ['break'] });
+  await press(9);
+  expect(await read(page, 'ending', 'w.panelIndex')).toBe(3);
+  await press(0);
+  await press(0);
+  await expect.poll(() => active(page, 'world')).toBe(true);
+  // The new day's gates stand in the home region (the other regions have their own).
+  await expect.poll(() => page.evaluate(async () => {
+    const s = (await import('/src/game/runtime.ts' as string)).session();
+    const w = (globalThis as any).ascentGame.scene.getScene('world');
+    const here = new Set(w.map.gateSpawns.map((p: { id: string }) => p.id));
+    const due = s.core.state.world.gates.filter((g: { spawnPointId: string }) => here.has(g.spawnPointId)).map((g: { id: string }) => g.id);
+    return due.length > 0 && due.sort().join() === [...w.gateSprites.keys()].sort().join();
+  })).toBe(true);
 });

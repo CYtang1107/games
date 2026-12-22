@@ -85,6 +85,15 @@ describe('closing a rift', () => {
     expect(core.riftOpen()).toBe(true);
   });
 
+  it('gives mythril past home: 1 in the Highlands, 2 on the coast', () => {
+    for (const [id, n] of [['home', undefined], ['ash', 1], ['coast', 2]] as const) {
+      const core = ready();
+      core.state.world.region = id;
+      expect(core.closeRift().ok).toBe(true);
+      expect(core.state.inventory.materials.mythril).toBe(n);
+    }
+  });
+
   it('is kept in the save, and a broken record is refused', () => {
     const core = ready();
     core.closeRift();

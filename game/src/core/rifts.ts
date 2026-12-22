@@ -10,8 +10,8 @@ export const RIFT_LEVEL = 3;
 export const RIFT_WAVES = 3;
 /** Walking this far (tiles) from an open rift lets it close over: the waves start again next time. */
 export const RIFT_LEAVE = 14;
-export const RIFT_REWARD: Record<RegionId, { essence: number; tier: 1 | 2 }> = {
-  home: { essence: 6, tier: 1 }, ash: { essence: 12, tier: 1 }, coast: { essence: 20, tier: 2 },
+export const RIFT_REWARD: Record<RegionId, { essence: number; tier: 1 | 2; mythril: number }> = {
+  home: { essence: 6, tier: 1, mythril: 0 }, ash: { essence: 12, tier: 1, mythril: 1 }, coast: { essence: 20, tier: 2, mythril: 2 },
 };
 
 export interface RiftFoe { monsterId: string; elite: boolean }

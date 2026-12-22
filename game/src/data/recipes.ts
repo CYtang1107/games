@@ -26,4 +26,11 @@ export const RECIPES: RecipeDef[] = [
   { id: 'iron_hammer', gearBaseId: 'iron_hammer', materials: { iron: 8, copper: 2 }, masteryRequired: 5, xp: 30 },
   { id: 'iron_bow', gearBaseId: 'iron_bow', materials: { iron: 4, copper: 2 }, masteryRequired: 5, xp: 24 },
   { id: 'arrows', materials: { copper: 1 }, output: { material: 'arrow', qty: 20 }, masteryRequired: 1, xp: 2 },
+  { id: 'mythril_sword', gearBaseId: 'mythril_sword', materials: { mythril: 3, silver: 4 }, masteryRequired: 12, xp: 80 },
+  { id: 'mythril_dagger', gearBaseId: 'mythril_dagger', materials: { mythril: 2, silver: 4 }, masteryRequired: 12, xp: 70 },
+  { id: 'mythril_axe', gearBaseId: 'mythril_axe', materials: { mythril: 3, silver: 5 }, masteryRequired: 12, xp: 85 },
+  { id: 'mythril_spear', gearBaseId: 'mythril_spear', materials: { mythril: 3, silver: 5 }, masteryRequired: 12, xp: 85 },
+  { id: 'mythril_hammer', gearBaseId: 'mythril_hammer', materials: { mythril: 4, silver: 4 }, masteryRequired: 12, xp: 90 },
+  { id: 'mythril_bow', gearBaseId: 'mythril_bow', materials: { mythril: 2, silver: 5 }, masteryRequired: 12, xp: 75 },
+  { id: 'mythril_armor', gearBaseId: 'mythril_armor', materials: { mythril: 4, silver: 6 }, masteryRequired: 12, xp: 95 },
 ];

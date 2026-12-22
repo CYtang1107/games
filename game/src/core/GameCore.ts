@@ -1,3 +1,4 @@
+import { isStock } from '../data/gear';
 import { RIFT_LEVEL, RIFT_REWARD } from './rifts';
 import { initialSlide, isSlider, slide } from './gates/slider';
 import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
@@ -502,15 +503,17 @@ export class GameCore {
     return this.s.rift?.day !== this.s.world.day || !this.s.rift.done.includes(region);
   }
 
-  /** The rift in the player's region was beaten: Essence and a tome, once a day per region. */
+  /** The rift in the player's region was beaten: Essence, a tome and (past home) mythril, once a day per region. */
   closeRift(): Result<{ essence: number }> {
     const region = this.s.world.region;
     if (this.s.world.activeGate || !this.riftOpen(region)) return fail('No rift to close.');
-    const { essence, tier } = RIFT_REWARD[region];
+    const { essence, tier, mythril } = RIFT_REWARD[region];
     const day = this.s.world.day;
     this.s.rift = { day, done: [...(this.s.rift?.day === day ? this.s.rift.done : []), region] };
     this.s.loot.essence += essence;
-    return ok({ essence }, [this.gainTome(this.luck('combat'), tier)]);
+    const notices = [this.gainTome(this.luck('combat'), tier)];
+    if (mythril > 0) notices.push(this.gainMaterial('mythril', mythril));
+    return ok({ essence }, notices);
   }
 
   claimJob(i:number):boolean {
@@ -907,7 +910,7 @@ export class GameCore {
     const luck = this.luck('combat') + 5 * floor;
     const notices: Notice[] = [];
     if (kind === 'vault') {
-      const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool' && !b.set));
+      const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool' && isStock(b)));
       const rolled = rollRarity(this.rng, luck, this.legendaryBonus());
       const minimum = this.towerRun() ? towerVaultMinimum(floor) : active.path==='wager' ? (floor===FLOOR_COUNT?'legendary':'epic')
         : floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
@@ -924,7 +927,7 @@ export class GameCore {
 
   buyEquipment(baseId: string): Result<Gear> {
     const base = this.data.gearBases.find((b) => b.id === baseId);
-    if (!base || base.set) return fail('That gear is not in your inventory.');
+    if (!base || !isStock(base)) return fail('That gear is not in your inventory.');
     const cost = equipmentPrice(base.tier);
     if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
     this.s.loot.essence -= cost;
@@ -950,7 +953,7 @@ export class GameCore {
   pray(): Result<Gear> {
     const cost = this.s.loot.prayed ? PRAYER_COST : 0;
     if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
-    const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool' && !b.set));
+    const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool' && isStock(b)));
     const loot=this.s.loot;
     const roll=rollFromWeights(this.rng, this.drawOdds());
     const rarity=(loot.legendMisses??0)>=49?'legendary':

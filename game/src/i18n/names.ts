@@ -34,7 +34,7 @@ const SETS: Record<string, Pair> = {
   'Royal Gel': ['皇家凝胶', '王家のジェル'], 'Warden Stone': ['守卫岩', '守護石'], Lantern: ['灯笼', 'ランタン'], Bellforged: ['钟铸', '鐘鋳'], Hiveguard: ['蜂卫', 'ハイヴ'],
   Eclipse: ['日蚀', '日蝕'], Frostbound: ['霜缚', '霜縛'], Forgefire: ['锻火', '鍛冶火'], Reaper: ['死神', '死神'], Dragonscale: ['龙鳞', '竜鱗'],
 };
-const METALS: Record<string, Pair> = { Copper: ['铜', '銅'], Iron: ['铁', '鉄'] };
+const METALS: Record<string, Pair> = { Copper: ['铜', '銅'], Iron: ['铁', '鉄'], Mythril: ['秘银', 'ミスリル'] };
 const PIECES: Record<string, Pair> = {
   Sword: ['剑', '剣'], Dagger: ['匕首', '短剣'], Axe: ['斧', '斧'], Spear: ['长矛', '槍'], Hammer: ['战锤', '槌'], Bow: ['弓', '弓'],
   Armor: ['护甲', '鎧'], Pickaxe: ['镐', 'ツルハシ'], Helm: ['头盔', '兜'], Mail: ['铠甲', '鎧'], Charm: ['护符', 'お守り'],

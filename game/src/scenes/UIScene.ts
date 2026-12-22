@@ -1359,10 +1359,25 @@ export class UIScene extends Phaser.Scene {
     const { player } = s.core.state;
     const smithing = player.masteries.smithing.level;
     const selected = recipes[this.recipeIndex] ?? recipes[0]!;
-    const rows = Math.ceil(recipes.length / 2);
-    recipes.forEach((r, i) => {
-      const x = 28 + Math.floor(i / rows) * 112;
-      const y = 58 + (i % rows) * 17;
+    // One page per metal: everything together does not fit.
+    const metalOf = (r: RecipeDef): 1 | 2 | 3 => gearBases.find(b => b.id === r.gearBaseId)?.tier ?? 1;
+    const page = metalOf(selected);
+    let mx = 28;
+    for (const metal of [1, 2, 3] as const) {
+      const label = t(`anvil.metal${metal}`);
+      const b = this.button(mx, 59, metal === page ? `<${label}>` : `[${label}]`, () => {
+        this.recipeIndex = recipes.findIndex(r => metalOf(r) === metal);
+        this.drawPanel();
+      });
+      this.panelLayer.add(b);
+      mx += b.width + 9;
+    }
+    const shown = recipes.filter(r => metalOf(r) === page);
+    const rows = Math.ceil(shown.length / 2);
+    shown.forEach((r, n) => {
+      const i = recipes.indexOf(r);
+      const x = 28 + Math.floor(n / rows) * 112;
+      const y = 77 + (n % rows) * 19;
       const active = selected === r;
       const locked = smithing < r.masteryRequired;
       const base = gearBases.find(b => b.id === r.gearBaseId);

@@ -115,8 +115,8 @@ export function makeTextures(scene: Phaser.Scene): void {
     });
   }
   makeIcons(scene);
-  for (const metal of ['iron','copper']) {
-    const palette={...HERO_COLORS, P:metal==='iron'?0x92b8dd:0xe07834, Q:metal==='iron'?0xe9fcff:0xffdc84, S:metal==='iron'?0x465382:0x93412c};
+  for (const [metal,P,Q,S] of [['iron',0x92b8dd,0xe9fcff,0x465382],['copper',0xe07834,0xffdc84,0x93412c],['mythril',0x3fc8c8,0xd8fff6,0x1c6478]] as const) {
+    const palette={...HERO_COLORS, P, Q, S};
     for (const [frame,rows] of [['hero',HERO_ROWS],['hero_windup',WINDUP_ROWS],['hero_strike',STRIKE_ROWS]] as const) {
       const plates=rows.map((row,y)=>{
         if(y<10||y>13)return row;

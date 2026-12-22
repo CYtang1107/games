@@ -1,6 +1,7 @@
 import type { AffixDef } from '../../data/affixes';
 import { BALANCE } from '../../data/balance';
 import type { GearBase } from '../../data/gear';
+import { isStock } from '../../data/gear';
 import { rollRarity } from '../loot/rarity';
 import type { Rng } from '../rng';
 import { rarityIndex, type AffixRoll, type Gear, type GearSlot, type Rarity } from '../types';
@@ -45,7 +46,7 @@ export function rollGear(
   rng: Rng,
   legendaryBonus = 0,
 ): Gear {
-  const base = rng.pick(bases.filter((b) => b.tier <= maxTier && b.slot !== 'tool' && !b.set));
+  const base = rng.pick(bases.filter((b) => b.tier <= maxTier && b.slot !== 'tool' && isStock(b)));
   const rarity = rollRarity(rng, luck, legendaryBonus);
   return makeGear(id, base, rarity, rollGearAffixes(base, rarity, affixes, rng));
 }

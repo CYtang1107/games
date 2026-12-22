@@ -30,14 +30,14 @@ describe('phase 1: the Climber', () => {
     const v = finaleVolley(1, 0, boss, target, arena, 1);
     expect(volleyHits(v, target)).toBe(true);
     expect(Math.hypot(v.move!.x - boss.x, v.move!.y - boss.y)).toBeGreaterThan(Math.hypot(target.x - boss.x, target.y - boss.y));
+    // Every pair of places, checked with one expect at the end: an expect per circle takes seconds.
+    const outside = (z: { x: number; y: number }) => !(z.x > arena.west && z.x < arena.east && z.y > arena.north && z.y < arena.south);
+    const bad: string[] = [];
     for (const from of spots) for (const to of spots) {
       const { move, zones } = finaleVolley(1, 0, from, to, arena, 1);
-      expect(zones.length).toBeGreaterThan(0);
-      for (const z of [move!, ...zones]) {
-        expect(z.x).toBeGreaterThan(arena.west); expect(z.x).toBeLessThan(arena.east);
-        expect(z.y).toBeGreaterThan(arena.north); expect(z.y).toBeLessThan(arena.south);
-      }
+      if (!zones.length || [move!, ...zones].some(outside)) bad.push(`${from.x},${from.y} to ${to.x},${to.y}`);
     }
+    expect(bad).toEqual([]);
   });
 
   it('the crescent opens toward the player and leaves the back safe', () => {

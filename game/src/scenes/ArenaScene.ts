@@ -47,7 +47,7 @@ const dist = (a: Point, b: Point) => Phaser.Math.Distance.Between(a.x, a.y, b.x,
 
 /**
  * The shared play scene: tilemap, player, monsters, melee, dodge rolls, gear effects and skills.
- * WorldScene (home) and DungeonScene (inside a gate) extend it.
+ * WorldScene (home), DungeonScene (inside a gate) and FinaleScene (the First Gate) extend it.
  */
 export abstract class ArenaScene extends Phaser.Scene {
   grid!: Grid;
@@ -442,7 +442,9 @@ export abstract class ArenaScene extends Phaser.Scene {
     m.hit(s.time, from.x, from.y, 2.5 + (o.knockback ?? 0),
       (x, y) => !isSolid(this.grid, Math.floor(x / TILE), Math.floor(y / TILE)));
     if (o.slow) m.slow(s.time + o.slow.ms, o.slow.factor);
-    if (m.hp <= 0) {
+    // The First Climber kneels instead of dying: the scene ends that fight itself.
+    const spared = m.hp <= 0 && this.spares(m);
+    if (m.hp <= 0 && !spared) {
       const lowHp = this.player.hp / stats.maxHp < LOW_HP;
       s.kill(m.def.id, m.firstHitUnaware === true, lowHp, m.def.boss ? s.time - m.firstDamageAt : undefined,
         m.def.boss ? this.hurtAt < m.firstDamageAt! : undefined, { elite: m.elite, shadeId: o.shade?.id });
@@ -455,12 +457,15 @@ export abstract class ArenaScene extends Phaser.Scene {
     if (o.crit) this.fx.hitStop(70);
     else if (m.def.boss) this.fx.hitStop(40);
     sfx(o.crit ? 'crit' : 'hit');
-    if (m.hp <= 0) {
+    if (m.hp <= 0 && !spared) {
       sfx(m.def.boss ? 'bossDie' : 'monsterDie');
       this.fx.puff(m.x, m.y);
       this.onMonsterDied(m);
     }
   }
+
+  /** A monster at zero HP that is not to die: no kill is reported and nothing drops. */
+  protected spares(_m: Monster): boolean { return false; }
 
   /**
    * The training dummy takes a hit: flash, wobble and a damage number, and it counts for the strike quest.

@@ -8,6 +8,8 @@ import { UIScene } from './scenes/UIScene';
 import { WorldScene } from './scenes/WorldScene';
 import { SettingsScene } from './scenes/SettingsScene';
 import { IntroScene } from './scenes/IntroScene';
+import { FinaleScene } from './scenes/FinaleScene';
+import { EndingScene } from './scenes/EndingScene';
 import { installFullscreen } from './scenes/fullscreen';
 import { loadDisplay } from './game/prefs';
 import { loadBindings } from './game/bindings';
@@ -28,7 +30,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, fullscreenTarget: 'game' },
   physics: { default: 'arcade', arcade: { debug: false } },
   input: { activePointers: 3, gamepad: true },
-  scene: [BootScene, TitleScene, WorldScene, DungeonScene, UIScene, FishingScene, SettingsScene, IntroScene],
+  scene: [BootScene, TitleScene, WorldScene, DungeonScene, FinaleScene, UIScene, FishingScene, SettingsScene, IntroScene, EndingScene],
 });
 installFullscreen(game, prefsStore);
 

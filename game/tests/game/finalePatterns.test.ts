@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { climberPhase, DARK_REACH, DARK_WARN_MS, darkSpots, ECHOES, finaleVolley, isDarkTurn, volleyHits, type Arena } from '../../src/game/finalePatterns';
+import { climberPhase, DARK_NEAR, DARK_WARN_MS, darkSpots, ECHOES, finaleVolley, isDarkTurn, volleyHits, type Arena } from '../../src/game/finalePatterns';
 import { rankPattern } from '../../src/game/bossPatterns';
 import { insideZone, pattern } from '../../src/game/patterns';
 import { PLAYER_SPEED } from '../../src/game/tuning';
@@ -83,8 +83,9 @@ describe('phase 3: the open Gate', () => {
     expect(finaleVolley(3, 0, boss, target, arena, 1).warnMs).toBeLessThan(finaleVolley(1, 0, boss, target, arena, 1).warnMs);
   });
 
-  it('has 2 or 3 safe circles inside the arena, one always within walking reach, and hurts everywhere else', () => {
-    expect((PLAYER_SPEED * DARK_WARN_MS) / 1000).toBeGreaterThan(DARK_REACH);
+  it('has 2 or 3 safe circles inside the arena, one always on screen and within walking reach, and hurts everywhere else', () => {
+    // Half a second to look, then a walk (no roll needed) to the far corner of the box.
+    expect((PLAYER_SPEED * (DARK_WARN_MS - 500)) / 1000).toBeGreaterThan(Math.hypot(DARK_NEAR.x, DARK_NEAR.y));
     for (let seed = 0; seed < 8; seed++) for (const p of spots) for (const wave of [0, 1]) {
       const safe = darkSpots(arena, p, wave, seed);
       expect([2, 3]).toContain(safe.length);
@@ -92,7 +93,7 @@ describe('phase 3: the open Gate', () => {
         expect(z.x - z.radius).toBeGreaterThanOrEqual(arena.west); expect(z.x + z.radius).toBeLessThanOrEqual(arena.east);
         expect(z.y - z.radius).toBeGreaterThanOrEqual(arena.north); expect(z.y + z.radius).toBeLessThanOrEqual(arena.south);
       }
-      expect(Math.min(...safe.map((z) => Math.hypot(z.x - p.x, z.y - p.y)))).toBeLessThanOrEqual(DARK_REACH);
+      expect(safe.some((z) => Math.abs(z.x - p.x) <= DARK_NEAR.x && Math.abs(z.y - p.y) <= DARK_NEAR.y)).toBe(true);
     }
     const v = finaleVolley(3, 2, boss, target, arena, 1);
     for (const p of spots) expect(volleyHits(v, p)).toBe(!v.safe.some((z) => insideZone(p, z)));
@@ -105,7 +106,7 @@ describe('the arena', () => {
     expect((arena.east - arena.west) / 16).toBe(22);
     expect((arena.south - arena.north) / 16).toBe(16);
     expect(m.lanterns).toHaveLength(10);
-    for (const p of [m.entrance, m.boss, ...m.lanterns]) expect(m.tiles[p.y]![p.x]).toBe('cave');
-    expect(m.tiles[m.gate.y]![m.gate.x]).toBe('rock');
+    for (const p of [m.entrance, m.boss, ...m.lanterns]) expect(m.tiles[p.y]![Math.floor(p.x)]).toBe('cave');
+    expect(m.tiles[m.gate.y]![Math.floor(m.gate.x)]).toBe('rock');
   });
 });

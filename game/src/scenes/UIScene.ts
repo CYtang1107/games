@@ -62,6 +62,8 @@ import { SettingsScene } from './SettingsScene';
 import { questLine, questShort, promptKey } from './quests';
 import { activeQuest, tutorialOff } from '../core/tutorial';
 import { actionForKey, bindings, bindingsVersion, keyLabel, keyNameFromCode, keysFor, moveLabel, type Action } from '../game/bindings';
+import { drawFinaleChoice } from './finalePanel';
+import { ENDINGS, type Ending } from '../core/finale';
 import { drawClimbBoard, drawTowerChoice, type ClimbBoardState, type TowerMode } from './climbPanel';
 import type { ClimbResult } from '../core/GameCore';
 import { weekId, weekNumber } from '../core/weekly';
@@ -104,7 +106,7 @@ function keyLines(): readonly [string, MsgKey][] {
   ];
 }
 
-type Panel ='class' | 'path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death' | 'tower' | 'climb';
+type Panel ='class' | 'path' | 'pause' | 'runes' | 'choice' | 'none' | 'system' | 'anvil' | 'merchant' | 'board' | 'draw' | 'map' | 'death' | 'tower' | 'climb' | 'finale';
 type AnvilTab = 'craft' | 'sets' | 'tomes' | 'upgrade' | Exclude<MarketTab,'prayer'>;
 /** Tabs in the order they are drawn, for LB and RB. */
 const SYSTEM_TABS: readonly SystemTab[] = ['status', 'gear', 'souls', 'shades', 'fusion', 'passive', 'achievements', 'codex'];
@@ -328,6 +330,10 @@ export class UIScene extends Phaser.Scene {
     // The tower door: Endless or the Weekly Climb.
     const openTower = () => { if (this.panel === 'none') this.toggle('tower'); };
     this.game.events.on('openTower', openTower);
+    // The First Climber kneels and waits for the player's answer.
+    const finaleChoice = () => { if (this.panel === 'none') this.toggle('finale'); };
+    this.game.events.on('finaleChoice', finaleChoice);
+    this.events.once('shutdown', () => this.game.events.off('finaleChoice', finaleChoice));
     this.events.once('shutdown', () => this.game.events.off('openTower', openTower));
     const openRunes=()=>{if(this.panel==='none')this.toggle('runes');};
     this.game.events.on('openRunes',openRunes);
@@ -361,6 +367,10 @@ export class UIScene extends Phaser.Scene {
       if (name === 'UP' || a === 'up') this.moveDeathPick(-1);
       else if (name === 'DOWN' || a === 'down') this.moveDeathPick(1);
       else if (name === 'ENTER' || a === 'attack' || a === 'interact') this.chooseShrine(this.deathPick);
+      return;
+    }
+    if (this.panel === 'finale' && (a === 'skill1' || a === 'skill2')) {
+      this.pickEnding(ENDINGS[a === 'skill1' ? 0 : 1]);
       return;
     }
     if (this.panel === 'tower' && (a === 'skill1' || a === 'skill2')) {
@@ -475,7 +485,7 @@ export class UIScene extends Phaser.Scene {
     this.logText.setWordWrapWidth(open ? VIEW_W - 16 : 300, true).setMaxLines(open ? 1 : 0);
     this.logText.setText(shown.slice(-3).map((l) => l.text).join('\n'));
     // Nothing happens while the map is open, and the log would cover its legend.
-    this.logText.setVisible(this.panel!=='path' && this.panel!=='tower' && this.panel!=='climb' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='shades'||this.systemTab==='fusion'||this.systemTab==='codex')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
+    this.logText.setVisible(this.panel!=='path' && this.panel!=='finale' && this.panel!=='tower' && this.panel!=='climb' && this.panel!=='pause' && this.panel!=='runes' && this.panel!=='merchant' && this.panel!=='draw' && !(this.panel==='system' && (this.systemTab==='souls'||this.systemTab==='shades'||this.systemTab==='fusion'||this.systemTab==='codex')) && !play.introducingBoss && this.panel !== 'map' && this.panel !== 'death');
 
     const st = s.core.state;
     const p = st.player;
@@ -487,7 +497,8 @@ export class UIScene extends Phaser.Scene {
     this.bar(8, 16, 120, 3, p.xp / xpToNext(p.level), 0x59dfca);
     // A tower run counts floors without end (F12); a gate shows its depth (B2/5).
     const inTower = s.core.towerRun() !== null;
-    const where = st.world.activeGate ? floorLabel(st.world.activeGate.floor ?? 1, inTower)
+    const finale = play.place === 'finale';
+    const where = finale ? t('finale.name') : st.world.activeGate ? floorLabel(st.world.activeGate.floor ?? 1, inTower)
       : st.world.region !== 'home' ? t('hud.dayIn', { region: t(`region.${st.world.region}`), day: st.world.day })
       : t('hud.day', { day: st.world.day });
     const points = p.statPoints > 0 ? t('hud.points', { n: p.statPoints, key: touch.active ? 'SYS' : lastInput() === 'pad' ? 'Start' : keyLabel(bindings().system[0]) }) : '';
@@ -526,17 +537,17 @@ export class UIScene extends Phaser.Scene {
     if (showArrows) this.arrowText.setText(String(hud.arrows)).setColor(hud.arrows === 0 ? '#ff8080' : '#e8f5e0');
 
     // The guide steps aside for a boss fight and in the tower, which has its own HUD line.
-    this.updateMap(play, time, !!hud.boss || !!hud.tower);
+    this.updateMap(play, time, !!hud.boss || !!hud.tower || finale);
     if (this.keysDevice !== lastInput()) this.buildKeysList();
     this.keysText.setVisible(!play.introducingBoss && !touch.active && !this.keysHidden && this.panel === 'none');
     const f = dayFraction(s.nextDayInMs);
     const floorKeys = ['depth.b1','depth.b2','depth.b3','depth.b4','depth.b5'] as const;
     const depth = st.world.activeGate ? (inTower ? towerDepth(st.world.activeGate.floor ?? 1) : st.world.activeGate.floor ?? 1) : 1;
-    this.clock.setText(st.world.activeGate ? t(floorKeys[depth-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
+    this.clock.setText(finale ? t('finale.name') : st.world.activeGate ? t(floorKeys[depth-1]!) : t('hud.clock', { day: st.world.day, time: clockText(f) })).setColor(isNight(f) ? '#9ab8ff' : '#ffe08a')
       .setVisible(!play.introducingBoss && this.panel === 'none');
     setMusic(pickTrack({
       inGate: !!st.world.activeGate, bossNear: !!hud.boss, night: isNight(f), dead: this.panel === 'death' || play.dead === true,
-      region: st.world.region, tower: inTower, bossFloor: inTower && isBossFloor(st.world.activeGate?.floor ?? 1),
+      finale, region: st.world.region, tower: inTower, bossFloor: inTower && isBossFloor(st.world.activeGate?.floor ?? 1),
     }));
     this.promptText.setText(open || play.introducingBoss ? '' : hud.prompt);
     if (this.panelDirty && open) this.drawPanel();
@@ -682,12 +693,12 @@ export class UIScene extends Phaser.Scene {
     const g = this.add.graphics();
     this.panelLayer.add(g);
     let lx = 28;
-    let ly = VIEW_H - 50;
+    let ly = VIEW_H - 52;
     for (const [kind, label] of legend) {
       const t = this.text(0, ly, label);
       if (lx + 8 + t.width > VIEW_W - 28) {
         lx = 28;
-        ly += 11;
+        ly += 10; // three rows fit above the frame
         t.setY(ly);
       }
       g.fillStyle(kind === 'you' ? 0xffffff : MARKER_COLORS[kind]).fillRect(lx, ly + 2, 5, 5);
@@ -718,6 +729,8 @@ export class UIScene extends Phaser.Scene {
       if(this.panel==='path')this.enterPath=undefined;
       playScene()?.pauseForChoice(this.panel!=='path');
     }
+    if(this.panel==='finale' && p!=='finale')return;
+    if(p==='finale')playScene()?.pauseForChoice(this.panel!=='finale');
     if(this.panel==='pause' && p!=='pause')return;
     if(p==='pause'){
       if(playScene()?.dead)return;
@@ -844,6 +857,7 @@ export class UIScene extends Phaser.Scene {
       this.text(28,43,loc('Guaranteed within','保底剩余','確定まで')+'    '+rarityWord('epic')+'+  '+(10-(loot.epicMisses??0))+' / 10    '+rarityWord('legendary')+'  '+(50-(loot.legendMisses??0))+' / 50','#ffda8b');
       drawMarket(this.panelKit(),'prayer',this.market);
     } else if (this.panel==='merchant' || this.panel==='board') drawTown(this.panelKit(),this.panel,this.smith);
+    else if (this.panel === 'finale') drawFinaleChoice(this.panelKit(), (e) => this.pickEnding(e));
     else if (this.panel === 'tower') drawTowerChoice(this.panelKit(), (m) => this.pickTower(m), () => this.openClimbBoard(null));
     else if (this.panel === 'climb' && this.climb) drawClimbBoard(this.panelKit(), this.climb);
     else this.drawAnvil();
@@ -854,6 +868,12 @@ export class UIScene extends Phaser.Scene {
   }
 
   /** The tower door's choice: close the panel and start that climb. */
+  private pickEnding(ending: Ending): void {
+    if (this.panel !== 'finale') return;
+    this.toggle('finale');
+    (this.scene.get('finale') as unknown as { chooseEnding(e: Ending): void }).chooseEnding(ending);
+  }
+
   private pickTower(mode: TowerMode): void {
     if (this.panel !== 'tower') return;
     this.toggle('tower');

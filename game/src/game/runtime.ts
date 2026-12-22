@@ -62,6 +62,8 @@ export interface PlayScene {
   readonly dead?: boolean;
   uiOpen: boolean;
   readonly introducingBoss?: boolean;
+  /** A place with its own name and music that is neither a region nor a gate. */
+  readonly place?: 'finale';
   pauseForChoice(paused: boolean): void;
   hud(): HudState;
   mapView(): MapView;

@@ -5,6 +5,7 @@ import type { Grid, Point, TileKind } from './map';
 const W = 22, H = 16, SIDE = 7, TOP = 5, BOTTOM = 4;
 
 export interface FinaleMap extends Grid {
+  /** Middle positions are half tiles. */
   entrance: Point;
   boss: Point;
   /** The middle of the Gate, in the wall above the floor. */
@@ -17,10 +18,11 @@ export function buildFinaleMap(): FinaleMap {
   const width = W + SIDE * 2, height = H + TOP + BOTTOM;
   const tiles: TileKind[][] = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) =>
     x >= SIDE && x < SIDE + W && y >= TOP && y < TOP + H ? 'cave' : 'rock'));
-  const mid = SIDE + W / 2;
+  // The floor is an even number of tiles wide, so its middle is between two of them.
+  const mid = SIDE + W / 2 - 0.5;
   // Five down each side, close to the walls and out of the way.
   const lanterns = [0, 1, 2, 3, 4].flatMap((i) => [{ x: SIDE, y: TOP + 1 + i * 3 }, { x: SIDE + W - 1, y: TOP + 1 + i * 3 }]);
-  return { width, height, tiles, entrance: { x: mid, y: TOP + H - 3 }, boss: { x: mid, y: TOP + 4 }, gate: { x: mid, y: TOP - 1 }, lanterns };
+  return { width, height, tiles, entrance: { x: mid, y: TOP + H - 3 }, boss: { x: mid, y: TOP + 2 }, gate: { x: mid, y: TOP - 1 }, lanterns };
 }
 
 /** The floor's edges in world pixels. */

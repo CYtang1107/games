@@ -129,6 +129,8 @@ export function makeTextures(scene: Phaser.Scene): void {
     }
   }
   bakeWardens(scene);
+  // The First Climber: the hunter's own shape, ten winters later (white hair, violet coat, System-blue eyes).
+  pixels(scene, 'first_climber', HERO_ROWS, { ...HERO_COLORS, A: 0x17101f, B: 0xd4d6e8, C: 0x8f90b0, H: 0xffffff, D: 0xe6cdbb, F: 0xb99a92, E: 0x37d8ff, T: 0x3d2a66, J: 0x7a58b8 });
   pixels(scene, 'hero', HERO_ROWS, HERO_COLORS);
   pixels(scene, 'hero_windup', WINDUP_ROWS, HERO_COLORS);
   pixels(scene, 'hero_strike', STRIKE_ROWS, HERO_COLORS);

@@ -7,7 +7,7 @@ import type { AffixRoll, GameState } from './types';
  */
 
 /** Where the broken ring stands on the home map. */
-export const FINALE_TILE = { x: 26, y: 4 };
+export const FINALE_TILE = { x: 26, y: 6 };
 export const FINALE_SOULS = 5;
 
 export const ENDINGS = ['watch', 'break'] as const;

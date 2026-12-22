@@ -12,9 +12,10 @@ export const PHASE_TWO = 0.6;
 export const PHASE_THREE = 0.25;
 /** The opening after each wave of dark: the Climber stands stunned this long. */
 export const DARK_STUN_MS = 1600;
-/** The dark's warning. A safe circle is always within what a walk covers in it. */
-export const DARK_WARN_MS = 2300;
-export const DARK_REACH = 135;
+/** The dark's warning: time to see the nearest safe circle and walk to it. */
+export const DARK_WARN_MS = 2000;
+/** One safe circle always starts within this box around the player, so it is on screen at every zoom. */
+export const DARK_NEAR = { x: 100, y: 55 };
 
 /** The guardians the Climber copies in phase two, in turn. */
 export const ECHOES = ['slime_king', 'bell_colossus', 'lantern_wraith', 'golden_dragon'] as const;
@@ -71,11 +72,11 @@ function crescent(boss: Spot, target: Spot): Zone[] {
   });
 }
 
-/** The safe circles of one wave of dark: at least one is close enough to walk to from where the player stands. */
+/** The safe circles of one wave of dark: at least one is on the player's screen and close enough to walk to. */
 export function darkSpots(arena: Arena, target: Spot, wave: number, seed: number): Zone[] {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 200; i++) {
     const spots = safeSpots(arena, wave, seed + i * 7919);
-    if (spots.some((z) => Math.hypot(z.x - target.x, z.y - target.y) <= DARK_REACH)) return spots;
+    if (spots.some((z) => Math.abs(z.x - target.x) <= DARK_NEAR.x && Math.abs(z.y - target.y) <= DARK_NEAR.y)) return spots;
   }
   const spots = safeSpots(arena, wave, seed);
   return [{ ...inside(target, arena, spots[0]!.radius), radius: spots[0]!.radius }, ...spots.slice(1)];

@@ -6,7 +6,7 @@
 import { BOSS_SETS, setOf } from '../data/bossSets';
 import { MONSTERS } from '../data/monsters';
 import { REGION_IDS } from '../world/regions';
-import { ASH_SHRINES, HOME_SHRINES } from '../world/shrines';
+import { ASH_SHRINES, COAST_SHRINES, HOME_SHRINES } from '../world/shrines';
 import { BOSS_IDS } from './bosses';
 import type { GameState } from './types';
 
@@ -31,7 +31,7 @@ const IDS: Record<CodexSection, readonly string[]> = {
   shades: MONSTER_IDS,
   sets: BOSS_SETS.map((b) => b.id),
   regions: REGION_IDS,
-  shrines: [...HOME_SHRINES, ...ASH_SHRINES].map((s) => s.id),
+  shrines: [...HOME_SHRINES, ...ASH_SHRINES, ...COAST_SHRINES].map((s) => s.id),
 };
 
 /** The ids of a section's entries, in the order the Codex shows them. */

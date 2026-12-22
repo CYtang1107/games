@@ -5,7 +5,7 @@ import { peak } from '../../src/audio/synth';
 const SR = 8000; // low rate keeps the tests fast; the game uses 22050
 
 it('has the three new tracks', () => {
-  expect(Object.keys(SONGS).sort()).toEqual(['ash', 'boss', 'day', 'gate', 'night', 'title', 'tower']);
+  expect(Object.keys(SONGS).sort()).toEqual(['ash', 'boss', 'coast', 'day', 'gate', 'night', 'title', 'tower']);
   expect(SONGS.title.drums).toBeNull();
   expect(SONGS.tower.arp?.rate).toBe(16);
   expect(SONGS.ash.bass.pattern).toBe('walk');

@@ -1,7 +1,7 @@
 import { addVoice, midiHz, peak, type Voice, type Wave } from './synth';
 
 /** Original music: each track is composed from a chord progression by a seeded generator. */
-export type TrackId = 'day' | 'night' | 'gate' | 'boss' | 'ash' | 'tower' | 'title';
+export type TrackId = 'day' | 'night' | 'gate' | 'boss' | 'ash' | 'coast' | 'tower' | 'title';
 
 interface Part { wave: Wave; vol: number; duty?: number }
 export interface SongSpec {
@@ -54,6 +54,15 @@ export const SONGS: Record<TrackId, SongSpec> = {
     bass: { wave: 'triangle', vol: 0.28, pattern: 'walk' },
     arp: { wave: 'triangle', vol: 0.05, rate: 8 },
     drums: { vol: 0.1, pattern: 'calm' },
+  },
+  // The Sunken Coast, day and night: slow and rolling like the tide. A soft lead over a held bass, a gentle
+  // eighth-note arp like water on stone, and no drums.
+  coast: {
+    bpm: 72, root: 42, scale: 'minor', chords: [0, 5, 2, 6, 0, 3, 5, 4], seed: 131,
+    lead: { wave: 'triangle', vol: 0.2, density: 0.3 },
+    bass: { wave: 'triangle', vol: 0.26, pattern: 'root' },
+    arp: { wave: 'square', vol: 0.04, duty: 0.125, rate: 8 },
+    drums: null,
   },
   // The Ascension Tower and Weekly Climb floors (boss floors play boss): tense and climbing.
   tower: {

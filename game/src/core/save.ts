@@ -76,6 +76,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   12: (s) => s,
   // Version 14 added the Hunter's Codex, back-filled from what the save already holds (see core/codex.ts).
   13: (s) => ({ ...s, codex: backfillCodex(s) }),
+  // Version 15 added the Sunken Coast: a new region id and shrine ids, nothing an older save lacks.
+  14: (s) => s,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

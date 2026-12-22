@@ -1,5 +1,6 @@
 import { materialName } from '../data';
 import type { MsgKey } from './en';
+import { nameText } from './names';
 import { getLang, hasKey, t, type Lang } from './index';
 
 /**
@@ -74,10 +75,12 @@ export function translateRefusal(message: string, lang: Lang = getLang()): strin
     const m = re.exec(message);
     if (!m) continue;
     const params: Record<string, string> = { ...m.groups };
-    // A gear slot is a game word, so it follows the language; names stay as written.
+    // A gear slot is a game word, so it follows the language.
     if (params.slot !== undefined && hasKey(`slot.${params.slot}`)) params.slot = t(`slot.${params.slot}` as MsgKey, {}, lang);
     // A material is named, not shown by its code ("Copper Ore", not "copper").
-    if (params.item !== undefined) params.item = materialName(params.item);
+    if (params.item !== undefined) params.item = nameText(materialName(params.item), lang);
+    if (params.gear !== undefined) params.gear = nameText(params.gear, lang);
+    if (params.affix !== undefined) params.affix = nameText(params.affix, lang);
     return t(key, params, lang);
   }
   return message;

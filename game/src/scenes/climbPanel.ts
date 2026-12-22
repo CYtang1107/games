@@ -6,7 +6,7 @@ import { VIEW_W } from '../game/tuning';
 import { t } from '../i18n';
 import type { BoardRow, BoardView, SubmitOutcome } from '../platform/leaderboard';
 import type { PanelKit } from './gearTab';
-import { skillKeyLabel } from './paths';
+import { choiceKey } from './paths';
 
 export type TowerMode = 'endless' | 'weekly';
 
@@ -44,7 +44,7 @@ export function drawTowerChoice(k: PanelKit, pick: (m: TowerMode) => void, board
       .on('pointerout', () => card.setFillStyle(0x14253c))
       .on('pointerdown', () => pick(mode));
     layer.add(card);
-    if (!touch.active) label(x - 82, 58, '[' + skillKeyLabel(i) + ']', ink, 24);
+    if (!touch.active) label(x - 82, 58, choiceKey(i), ink, 24);
     label(x, 68, title, ink, 150, 11);
     lines.forEach((line, j) => label(x, 90 + j * 15, line, j === 0 && mode === 'weekly' ? '#c9ebff' : '#ecf4ff', 180, 8));
     const g = scene.add.graphics();

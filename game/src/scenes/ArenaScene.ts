@@ -1,3 +1,4 @@
+import { shortName } from '../i18n/names';
 import { FUSIONS, SOUL_CD } from '../core/awakening';
 import type { Skill } from '../core/types';
 import { GEMS } from './stone';
@@ -376,7 +377,7 @@ export abstract class ArenaScene extends Phaser.Scene {
       if (!skill) return { slot, label: slotKey(slot), ready: 1, empty: true };
       const recipe=FUSIONS.find(r=>skill.source==='unique' && skill.name===r.name);
       const cd = Math.max(castPlan(skill, 0, held).cooldownMs,recipe?castPlan({...skill,action:recipe.extra},0).cooldownMs:0)*this.towerFx().cooldown*s.core.callingBonus().skillCooldown;
-      return { slot, label: `${slotKey(slot)} ${skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false, match: castPlan(skill, 0, held).affinity };
+      return { slot, label: `${slotKey(slot)} ${shortName(skill.name) ?? skillShort(skill.name)}`, ready: 1 - s.cooldowns.remaining(skill.id, now) / cd, empty: false, match: castPlan(skill, 0, held).affinity };
     });
     const boss = this.bossForHud();
     return {

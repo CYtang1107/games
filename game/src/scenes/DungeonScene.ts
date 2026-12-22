@@ -1,4 +1,5 @@
-import { interactKey } from './quests';
+import { nameText } from '../i18n/names';
+import { interactKey, promptKey } from './quests';
 import { isSlider } from '../core/gates/slider';
 import { solved } from '../core/gates/runeLock';
 import { encounter, SOUL_NAMES, type Encounter } from '../core/awakening';
@@ -769,7 +770,7 @@ export class DungeonScene extends ArenaScene {
       this.finishFx(x,y);
       this.unseal();
       const soul=SOUL_NAMES[this.floor-1]!;
-      session().note(soul+loc(' • Tab > Souls • R to cast',' • Tab > 灵魂 • R 释放',' • Tab > 魂 • Rで発動'));
+      session().note(nameText(soul)+' • '+promptKey('system')+loc(' > Souls',' > 灵魂',' > 魂')+' • '+loc(`${promptKey('soul')} to cast`,`${promptKey('soul')} 释放`,`${promptKey('soul')}で発動`));
       this.fx.burst(x,y,GEMS[this.floor-1]!);
       this.openClearPortal();
       this.refreshChests();

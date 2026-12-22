@@ -1,5 +1,6 @@
+import { nameText } from '../i18n/names';
 import { PATHS,type GatePath } from '../core/types';
-import { drawPaths,pathName,skillKeyLabel } from './paths';
+import { drawPaths,pathName,choiceKey } from './paths';
 import { reducedMotion } from './fx';
 import { display, setDisplay } from '../game/prefs';
 import { objective,journal } from './journey';
@@ -58,7 +59,7 @@ import { firstPadSighting, lastInput, setLastInput } from '../game/inputMode';
 import { PanelFocus } from './panelFocus';
 import { readPad } from './pad';
 import { SettingsScene } from './SettingsScene';
-import { questLine, questShort } from './quests';
+import { questLine, questShort, promptKey } from './quests';
 import { activeQuest, tutorialOff } from '../core/tutorial';
 import { actionForKey, bindings, bindingsVersion, keyLabel, keyNameFromCode, keysFor, moveLabel, type Action } from '../game/bindings';
 import { drawClimbBoard, drawTowerChoice, type ClimbBoardState, type TowerMode } from './climbPanel';
@@ -983,7 +984,7 @@ export class UIScene extends Phaser.Scene {
         .on('pointerout',()=>card.setFillStyle(0x14253c))
         .on('pointerdown',()=>this.pickSkill(i));
       this.panelLayer.add(card);
-      if(!touch.active)label(x-56,66,'['+skillKeyLabel(i)+']',ink,20,9);
+      if(!touch.active)label(x-56,66,choiceKey(i),ink,20,9);
       const g = this.add.graphics();
       this.panelLayer.add(g);
       g.fillStyle(col,0.13).fillCircle(x,79,19).lineStyle(1,col).strokeCircle(x,79,16);
@@ -1015,7 +1016,7 @@ export class UIScene extends Phaser.Scene {
       const description = t(`move.${sk.action}` as MsgKey);
       const effect = {Stone:local('Power +25%','威力 +25%','威力 +25%'),Frost:local('Slow 2s','减速 2秒','減速 2秒'),
         Tide:local('Knockback','击退','ノックバック'),Shadow:local('Ambush ×1.5','偷袭 ×1.5','奇襲 ×1.5'),none:''}[sk.element];
-      label(x,108,sk.name,ink);
+      label(x,108,nameText(sk.name),ink);
       label(x,123,description,'#ecf4ff');
       label(x,137,effect+(plan.durationMs ? '  /  '+plan.durationMs/1000+'s' : plan.chain ? local(' + Chain',' + 连锁',' + 連鎖') : ''),ink);
       label(x,155,local('DMG ','伤害 ','威力 ')+plan.damage+'   '+local('CD ','冷却 ','再使用 ')+Number((plan.cooldownMs/1000).toFixed(2))+'s','#ffdf98');
@@ -1023,7 +1024,7 @@ export class UIScene extends Phaser.Scene {
       g.fillStyle(col,0.18).fillRect(x-61,188,122,22);
       label(x,199,sk.id ? local('Upgrade','升级','強化') : local('Learn','学习','習得'),ink,110,10);
     });
-    label(240,232,local('Free slots fill automatically. Change keys in Tab > Status.','自动装备到空位，可在 Tab > 状态 中更换。','空き枠に自動装備。Tab で付け替え可能。'),'#bfcee0',430);
+    label(240,232,local(`Free slots fill automatically. Change keys in ${promptKey('system')} > Status.`,`自动装备到空位，可在 ${promptKey('system')} > 状态 中更换。`,`空き枠に自動装備。${promptKey('system')} で付け替え可能。`),'#bfcee0',430);
   }
 
   private openDeath(info: DeathInfo): void {
@@ -1248,7 +1249,7 @@ export class UIScene extends Phaser.Scene {
       const slot = st.hotkeys.indexOf(sk.id);
       const weapon = SKILL_WEAPON[sk.action];
       if (weapon) this.panelLayer.add(this.icon(rx + 4, ry + 5, gearIcon(`copper_${weapon}`), 0.6));
-      const row = this.text(rx + 10, ry, t('sys.skillRow', { name: [...sk.name].slice(0, 22).join(''), level: sk.level }), slot >= 0 ? '#e8f5e0' : '#a8b8c8');
+      const row = this.text(rx + 10, ry, t('sys.skillRow', { name: [...nameText(sk.name)].slice(0, 22).join(''), level: sk.level }), slot >= 0 ? '#e8f5e0' : '#a8b8c8');
       this.skillTipOn(row, sk);
       for (let i = 0; i < BALANCE.hotkeySlots; i++) {
         this.panelLayer.add(this.button(rx + 172 + i * 16, ry, i === slot ? `(${i + 1})` : `[${i + 1}]`, () => {
@@ -1365,7 +1366,7 @@ export class UIScene extends Phaser.Scene {
       const active = selected === r;
       const locked = smithing < r.masteryRequired;
       const base = gearBases.find(b => b.id === r.gearBaseId);
-      const name = base?.name ?? materialName(r.output!.material) + ' ×' + r.output!.qty;
+      const name = base ? nameText(base.name) : materialName(r.output!.material) + ' ×' + r.output!.qty;
       const row = this.add.rectangle(x, y, 109, 16, active ? 0x385269 : 0x192941)
         .setOrigin(0).setInteractive({ useHandCursor: true });
       if (active) row.setStrokeStyle(1, 0xf6c274);
@@ -1397,7 +1398,7 @@ export class UIScene extends Phaser.Scene {
       const trophy = trophyId(set.id);
       this.panelLayer.add(this.add.rectangle(28, y, 222, 14, 0x192941).setOrigin(0));
       this.panelLayer.add(this.icon(36, y + 7, materialIcon(trophy), 0.8));
-      const label = this.text(46, y + 2, `${set.name}  ${st.inventory.materials[trophy] ?? 0}`, '#ecf6ff', 8);
+      const label = this.text(46, y + 2, `${nameText(set.name)}  ${st.inventory.materials[trophy] ?? 0}`, '#ecf6ff', 8);
       if (label.width > 100) label.setScale(100 / label.width, 1);
       gearBases.filter(b => b.set === set.id).forEach((b, j) => {
         const x = 160 + j * 22;
@@ -1418,7 +1419,7 @@ export class UIScene extends Phaser.Scene {
     const { player, inventory } = s.core.state;
     const smithing = player.masteries.smithing.level;
     const base = gearBases.find(b => b.id === selected.gearBaseId);
-    const name = base?.name ?? materialName(selected.output!.material) + ' ×' + selected.output!.qty;
+    const name = base ? nameText(base.name) : materialName(selected.output!.material) + ' ×' + selected.output!.qty;
     const locked = smithing < selected.masteryRequired;
     const ready = !locked && Object.entries(selected.materials).every(([id,n]) => (inventory.materials[id] ?? 0) >= n);
     const frame = this.add.graphics();
@@ -1512,11 +1513,11 @@ export class UIScene extends Phaser.Scene {
     if (gear.length === 0) this.text(rx, 72, t('anvil.noGear'), '#a3b7cb');
     gear.forEach((g, i) => {
       const used = g.affixes.length;
-      this.panelLayer.add(this.button(rx, 72 + i * 11, t('anvil.apply', { name: g.name, used, total: used + freeSlots(g) }), () => {
+      this.panelLayer.add(this.button(rx, 72 + i * 11, t('anvil.apply', { name: nameText(g.name), used, total: used + freeSlots(g) }), () => {
         const r = s.run(s.core.applyTome(g.id, sel.id));
         if (r.ok) {
           sfx('enchant');
-          s.note(t('note.applied', { tome: tomeLabel(sel), gear: g.name }));
+          s.note(t('note.applied', { tome: tomeLabel(sel), gear: nameText(g.name) }));
           this.selectedTome = null;
         }
         this.drawPanel();

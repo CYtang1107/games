@@ -10,6 +10,7 @@ import { materialName } from '../game/noticeText';
 import { bindings, keysFor } from '../game/bindings';
 import { PadEdges, type PadButton } from '../game/padMap';
 import { readPad } from './pad';
+import { KeyTaps } from './keyTaps';
 
 export class FishingScene extends Phaser.Scene {
   private sim!:Angling;
@@ -19,6 +20,7 @@ export class FishingScene extends Phaser.Scene {
   private silver=false;
   /** The attack keys cast and reel (Space by default). */
   private rod:Phaser.Input.Keyboard.Key[]=[];
+  private taps!:KeyTaps;
   /** Pad: A casts and reels, B leaves. */
   private readonly padEdges=new PadEdges();
   private held=false;
@@ -55,7 +57,8 @@ export class FishingScene extends Phaser.Scene {
     this.detail=text(219,253,'',9).setColor('#ade4ee');
     this.meter=this.add.graphics();
     this.landed=this.add.container(219,125).setVisible(false);
-    this.rod=keysFor(bindings(),'attack').map(k=>this.input.keyboard!.addKey(k));
+    this.taps=new KeyTaps(this);
+    this.rod=keysFor(bindings(),'attack').map(k=>this.taps.watch(this.input.keyboard!.addKey(k)));
     this.input.keyboard!.addKey('ESC').on('down',()=>this.leave());
     this.input.on('pointerdown',(p:Phaser.Input.Pointer)=>{
       if(p.y<32 && p.x>382){this.leave();return;}
@@ -107,7 +110,7 @@ export class FishingScene extends Phaser.Scene {
     const a=this.sim, before=a.stage;
     const pad=readPad(this), padJust=this.padEdges.update(pad?.held??new Set<PadButton>());
     if(padJust.has('B')){this.leave();return;}
-    const key=this.rod.some(k=>Phaser.Input.Keyboard.JustDown(k))||padJust.has('A');
+    const key=this.rod.some(k=>this.taps.take(k))||padJust.has('A');
     const press=key||this.pressed;
     this.pressed=false;
     if(before==='caught' && session().core.state.player.pendingSkills && (a.ms>2300 || (press && a.ms>550))){

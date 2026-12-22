@@ -1,4 +1,5 @@
 import type { RegionId } from '../world/regions';
+import type { FinaleRecord } from './finale';
 export const TAGS = [
   'stealth', 'aggression', 'evasion', 'precision',
   'endurance', 'patience', 'water', 'earth', 'guard',
@@ -143,6 +144,8 @@ export interface GameState {
   jobs?: { day:number; counts:number[] };
   /** Rifts closed on `day`, by region (core/rifts.ts). */
   rift?: { day: number; done: string[] };
+  /** The First Gate: wins, best time, endings seen and the last day it paid (core/finale.ts). */
+  finale?: FinaleRecord;
   /** Play counts for the AI skill summary, keyed by tallyKey(). Counts only, nothing personal. */
   tally?: Record<string, number>;
   /** First-steps quests (save version 12, see core/tutorial.ts): the active step, and whether the chain is over. */

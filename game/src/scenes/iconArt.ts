@@ -508,6 +508,27 @@ const EMBLEMS: Record<string, string[]> = {
   golden_dragon: ['x...x', 'xx.xx', '.xxx.', '.x.x.', 'x...x'],
 };
 
+// The Climber's Oath: the broken ring on a cord, its last gap closed by a small light.
+ICON_SHAPES.oath = [
+  '................',
+  '...o........o...',
+  '..oco......oco..',
+  '...oco....oco...',
+  '....ocooooco....',
+  '.....oGGGGo.....',
+  '...ooGHLLGGoo...',
+  '..oGGLooooLGGo..',
+  '..oGHo.ww.oLGo..',
+  '..oGLowWWwoLGo..',
+  '..oGLowWWwoLdo..',
+  '..oGGo.ww.odGo..',
+  '...oGGooooGdo...',
+  '....oGGddGdo....',
+  '.....oooooo.....',
+  '................',
+];
+ICON_ART.climbers_oath = { shape: 'oath', palette: { c: 0x8a6bb8, G: 0xe0a83c, H: 0xfff6cf, L: 0xffd978, d: 0x8f5a1e, w: 0x7ff0ff, W: 0xffffff } };
+
 for (const set of BOSS_SETS) {
   const [main, light] = set.color;
   const shape = 'trophy_' + set.id;

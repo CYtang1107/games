@@ -26,7 +26,7 @@ export interface HudState {
 export interface MapMarker {
   x: number;
   y: number;
-  kind: 'chest' | 'deeper' | 'gate' | 'trial' | 'anvil' | 'draw' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off' | 'road' | 'rift';
+  kind: 'chest' | 'deeper' | 'gate' | 'trial' | 'anvil' | 'draw' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off' | 'road' | 'rift' | 'finale';
   /** For a road: the region it leads to. */
   to?: string;
 }

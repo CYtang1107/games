@@ -10,6 +10,7 @@ import { CALLING_RANK } from './classes';
 import { MAX_SHADE_LEVEL, ROSTER_CAP, trimActiveShades } from './companions';
 import { QUEST_COUNT, validTutorial } from './tutorial';
 import { MAX_FLOOR, WEEK_ID, validWeekly } from './weekly';
+import { validFinale } from './finale';
 import { backfillCodex, cleanCodex } from './codex';
 import { CALLINGS, GEAR_SLOTS, PATHS, PASSIVES, FLOOR_COUNT, ACTIVITIES, RANKS, RARITIES, STATS, TAGS, type GameState, type Gear, type Tome } from './types';
 
@@ -297,6 +298,7 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     if (s.jobs !== undefined && (!s.jobs || !Number.isInteger(s.jobs.day) || !Array.isArray(s.jobs.counts) ||
       s.jobs.counts.length!==JOBS.length || s.jobs.counts.some((v,i)=>!Number.isInteger(v)||v< -1||v>JOBS[i]!.target))) errors.push('Invalid job progress.');
     if (s.rift !== undefined && (!s.rift || !Number.isInteger(s.rift.day) || !Array.isArray(s.rift.done) || !s.rift.done.every(isStr))) errors.push('Invalid rift record.');
+    if (!validFinale(s.finale)) errors.push('Invalid finale record.');
     if (s.loot.prayed !== undefined && typeof s.loot.prayed !== 'boolean') errors.push('Invalid prayer flag.');
     if (!validTutorial(s.tutorial)) errors.push('Invalid tutorial progress.');
     if (!validWeekly(s.weekly)) errors.push('Invalid Weekly Climb record.');

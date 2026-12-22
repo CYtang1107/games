@@ -1,5 +1,6 @@
 import { isStock } from '../data/gear';
 import { RIFT_LEVEL, RIFT_REWARD } from './rifts';
+import { ENDINGS, FINALE_REWARD, finaleOpen, OATH_AFFIXES, OATH_BASE, type Ending } from './finale';
 import { initialSlide, isSlider, slide } from './gates/slider';
 import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
 import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
@@ -514,6 +515,33 @@ export class GameCore {
     const notices = [this.gainTome(this.luck('combat'), tier)];
     if (mythril > 0) notices.push(this.gainMaterial('mythril', mythril));
     return ok({ essence }, notices);
+  }
+
+  /**
+   * The First Climber was beaten and the player chose an ending. The first win pays the Climber's Oath,
+   * Essence, mythril and a tier III tome; later wins pay a little, once a game day. Nothing is at risk here.
+   */
+  winFinale(ms: number, ending: Ending): Result<{ first: boolean; essence: number }> {
+    if (this.s.world.activeGate || !finaleOpen(this.s)) return fail('The First Gate is sealed.');
+    if (!ENDINGS.includes(ending)) return fail('Unknown ending.');
+    const rec = (this.s.finale ??= { wins: 0, bestMs: null, endings: [] });
+    const first = rec.wins === 0;
+    rec.wins += 1;
+    if (Number.isFinite(ms) && ms >= 0) rec.bestMs = Math.min(rec.bestMs ?? Infinity, Math.round(ms));
+    if (!rec.endings.includes(ending)) rec.endings.push(ending);
+    const day = this.s.world.day;
+    if (!first && rec.paidDay === day) return ok({ first, essence: 0 });
+    rec.paidDay = day;
+    const pay = first ? FINALE_REWARD.first : FINALE_REWARD.later;
+    this.s.loot.essence += pay.essence;
+    const notices = [this.gainMaterial('mythril', pay.mythril)];
+    if (first) {
+      const base = this.data.gearBases.find((b) => b.id === OATH_BASE)!;
+      const oath = makeGear(newId(this.s, 'g'), base, 'legendary', OATH_AFFIXES.map((a) => ({ ...a })));
+      // One of a kind: its own name, and locked so a bulk salvage cannot take it.
+      notices.push(this.gainTome(this.luck('combat'), FINALE_REWARD.first.tomeTier), this.gainGear({ ...oath, name: base.name, locked: true }));
+    }
+    return ok({ first, essence: pay.essence }, notices);
   }
 
   claimJob(i:number):boolean {

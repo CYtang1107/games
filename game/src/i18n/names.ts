@@ -19,6 +19,9 @@ const WHOLE: Record<string, Pair> = {
   // Gear with its own name
   'Silver Fishing Rod': ['银钓竿', '銀の釣り竿'],
   'Jade Thunderbow': ['翡翠雷弓', '翡翠の雷弓'], Winterfall: ['凛冬降临', '冬の訪れ'], 'Inferno Blade': ['炼狱之刃', '煉獄の刃'], 'Shadow Mantle': ['暗影披风', '影の外套'], Bloodfang: ['血牙', '血牙'],
+  "Climber's Oath": ['攀登者之誓', '登攀者の誓い'],
+  // The final boss (core/finale.ts)
+  'The First Climber': ['最初的攀登者', '最初の登攀者'],
   // Enchantments
   Keen: ['锋锐', '鋭利'], Swift: ['迅击', '迅速'], Sturdy: ['坚固', '頑丈'], Vigor: ['活力', '活力'], Frostbite: ['霜噬', '凍傷'], Lucky: ['幸运', '幸運'],
   Haste: ['疾行', '疾風'], Vampiric: ['吸血', '吸血'], Angler: ['渔师', '釣り師'], Prospector: ['探矿', '探鉱'], Tempest: ['风暴', '嵐'], Ascendant: ['飞升', '昇華'],

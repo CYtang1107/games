@@ -1,5 +1,5 @@
 import { expect,test } from '@playwright/test';
-import { startGame } from './start';
+import { click, settle, startGame, tap } from './start';
 
 test('page through the anvil and keep locked gear during batch salvage',async({page})=>{
   const url='/src/game/runtime.ts';
@@ -17,29 +17,26 @@ test('page through the anvil and keep locked gear during batch salvage',async({p
     w.player.setPosition(w.map.anvil.x*16+8,w.map.anvil.y*16+24);
     w.player.facing.set(0,-1);
   },url);
-  await page.waitForTimeout(250);
-  await page.keyboard.press('e',{delay:120});
+  await settle(page, 250);
+  await tap(page, 'e', 120);
   const tab=async(id:string)=>page.evaluate(id=>{
     const ui=(globalThis as any).ascentGame.scene.getScene('ui');
     ui.anvilTab=id;
     ui.drawPanel();
   },id);
-  const click=async(x:number,y:number)=>{
-    await page.mouse.click(x*2,y*2);
-    await page.waitForTimeout(120);
-  };
+  const press=(x:number,y:number)=>click(page,x*2,y*2);
   await tab('tomes');
-  await click(138,197);
-  await click(51,76);
-  await click(351,197);
+  await press(138,197);
+  await press(51,76);
+  await press(351,197);
   expect(await page.evaluate(()=>{
     const ui=(globalThis as any).ascentGame.scene.getScene('ui');
     return [ui.bookPage,ui.targetPage,!!ui.selectedTome];
   })).toEqual([1,1,true]);
   await tab('upgrade');
-  await click(314,222);
-  await click(116,222);
-  await click(329,160);
+  await press(314,222);
+  await press(116,222);
+  await press(329,160);
   const gear=await page.evaluate(async url=>(await import(url)).session().core.state.inventory.gear,url);
   expect(gear).toHaveLength(1);
   expect(gear[0].locked).toBe(true);

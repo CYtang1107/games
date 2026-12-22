@@ -1,4 +1,4 @@
-import { startGame } from './start';
+import { click, settle, startGame, tap } from './start';
 import { expect,test } from '@playwright/test';
 
 test('fusion, soul hotkey, and encounter survive reload',async({page})=>{
@@ -13,17 +13,17 @@ test('fusion, soul hotkey, and encounter survive reload',async({page})=>{
     s.core.state.souls=[1,2];
     for(const action of ['Dash','Burst'])s.core.state.skills.push({id:'sk'+action,name:action,action,element:'Stone',modifier:'Quick',level:1,uses:0,source:'generated'});
   },url);
-  await page.keyboard.press('Tab');
+  await tap(page, 'Tab');
   const tab=async (name:string)=>page.evaluate(name=>(globalThis as any).ascentGame.scene.getScene('ui').showSystemTab(name),name);
   await tab('fusion');
   await page.screenshot({path:test.info().outputPath('fusion.png')});
-  await page.mouse.click(790,150);
+  await click(page, 790,150);
   await tab('souls');
   await page.screenshot({path:test.info().outputPath('souls.png')});
-  await page.mouse.click(790,150);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('r',{delay:100});
-  await page.keyboard.press('1',{delay:100});
+  await click(page, 790,150);
+  await tap(page, 'Escape');
+  await tap(page, 'r', 100);
+  await tap(page, '1', 100);
   await expect.poll(()=>page.evaluate(async url=>{
     const s=(await import(url)).session();
     return [s.core.state.equippedSoul,s.core.state.skills[2]?.name,s.cooldowns.ready('soul',s.time),s.cooldowns.ready(s.core.state.hotkeys[0],s.time)];
@@ -40,8 +40,8 @@ test('fusion, soul hotkey, and encounter survive reload',async({page})=>{
     d.player.grantInvuln(0,999999);
     d.player.setPosition(d.discovery.x*16+8,d.discovery.y*16+8);
   });
-  await page.waitForTimeout(200);
-  await page.keyboard.press('e',{delay:100});
+  await settle(page, 200);
+  await tap(page, 'e', 100);
   await page.waitForFunction(()=>!(globalThis as any).ascentGame.scene.getScene('dungeon').discovery);
   await page.reload();
   await startGame(page);

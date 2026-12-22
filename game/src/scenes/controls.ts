@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { touch } from '../game/touch';
 import { PAD_GUARD, PAD_SKILLS, PadEdges, type PadButton } from '../game/padMap';
 import { readPad } from './pad';
+import { KeyTaps } from './keyTaps';
 import { bindings, bindingsVersion, keysFor, type Action } from '../game/bindings';
 
 export interface InputSnapshot {
@@ -31,11 +32,13 @@ export class Controls {
   private worldPress = false;
   private readonly mouse: Phaser.Input.Pointer | undefined;
   private readonly padEdges = new PadEdges();
+  private readonly taps: KeyTaps;
 
   constructor(private readonly scene: Phaser.Scene) {
     // A left click on the world attacks. Clicks on HUD controls never get here (the UI scene takes them),
     // and touch taps do not count: touch has the ATK pad.
     this.mouse = scene.input.mousePointer;
+    this.taps = new KeyTaps(scene);
     const onDown = (p: Phaser.Input.Pointer) => {
       if (!p.wasTouch && p.leftButtonDown()) {
         this.clicked = true;
@@ -55,7 +58,7 @@ export class Controls {
     return keysFor(bindings(), a).map((name) => {
       let key = this.keys.get(name);
       if (!key) {
-        key = this.scene.input.keyboard!.addKey(name);
+        key = this.taps.watch(this.scene.input.keyboard!.addKey(name));
         this.keys.set(name, key);
       }
       return key;
@@ -64,7 +67,7 @@ export class Controls {
 
   read(): InputSnapshot {
     const isDown = (a: Action) => this.bound(a).some((key) => key.isDown);
-    const just = (a: Action) => this.bound(a).some((key) => Phaser.Input.Keyboard.JustDown(key));
+    const just = (a: Action) => this.bound(a).some((key) => this.taps.take(key));
     let moveX = (isDown('right') ? 1 : 0) - (isDown('left') ? 1 : 0);
     let moveY = (isDown('down') ? 1 : 0) - (isDown('up') ? 1 : 0);
     const pad = readPad(this.scene);

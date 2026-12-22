@@ -15,6 +15,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - `npm run preview` — serve the built copy
 - `npm test` — run all tests
 - `npm run test:watch` — re-run tests on save
+- `npm run e2e` — play the game in Edge (Playwright). In a browser test, wait with `settle`, `tap` and `click` from `e2e/start.ts`, not `page.waitForTimeout`: they count the game's own time and frames, so a busy machine does not break them. Setting `E2E_FRAME_MS=150` (with `--timeout=180000`) draws a frame only every 150 ms, which brings out timing mistakes on purpose.
 - `npm run typecheck` — TypeScript check
 
 ## How to play

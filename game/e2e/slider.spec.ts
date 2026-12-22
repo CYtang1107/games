@@ -1,4 +1,4 @@
-import { startGame } from './start';
+import { click, settle, startGame, tap } from './start';
 import { expect,test } from '@playwright/test';
 import { slideHint,TARGET } from '../src/core/gates/slider';
 
@@ -24,22 +24,22 @@ test('B4 slides, resets, restores and pays out once',async({page})=>{
       d.player.setPosition(d.runeChest.x*16+8,d.runeChest.y*16+8);
       d.player.grantInvuln(0,999999);
     });
-    await page.waitForTimeout(200);
-    await page.keyboard.press('e',{delay:100});
+    await settle(page, 200);
+    await tap(page, 'e', 100);
     await page.waitForFunction(()=>(globalThis as any).ascentGame.scene.isPaused('dungeon'));
   };
   const board=()=>page.evaluate(async url=>(await import(url)).session().core.slideBoard() as string,url);
   async function move(){
     const before=await board(),i=slideHint(before);
-    await page.mouse.click(144+i%3*108,172+Math.floor(i/3)*108);
+    await click(page, 144+i%3*108,172+Math.floor(i/3)*108);
     await expect.poll(board).not.toBe(before);
-    await page.waitForTimeout(250);
+    await settle(page, 250);
   }
   await open();
   const start=await board();
   await page.screenshot({path:test.info().outputPath('slider.png')});
   await move();
-  await page.mouse.click(764,418);
+  await click(page, 764,418);
   expect(await board()).toBe(start);
   await move();
   const partial=await board();
@@ -47,7 +47,7 @@ test('B4 slides, resets, restores and pays out once',async({page})=>{
   expect(await board()).toBe(partial);
   for(let i=1;i<16;i++)await move();
   expect(await board()).toBe(TARGET);
-  await page.keyboard.press('Escape');
+  await tap(page, 'Escape');
   await page.waitForFunction(()=>!(globalThis as any).ascentGame.scene.getScene('dungeon').runeChest.seal.visible);
   expect(await page.evaluate(async url=>(await import(url)).session().core.state.world.activeGate.loot.materials.silver,url)).toBe(6);
   expect(errors).toEqual([]);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startGame } from './start';
+import { settle, startGame, tap } from './start';
 
 const url = '/src/game/runtime.ts';
 const shots: string | undefined = (globalThis as any).process?.env?.HIGHLANDS_SHOTS;
@@ -36,12 +36,6 @@ async function standAt(page: Page, x: number, y: number): Promise<void> {
   }, [x, y]);
 }
 
-async function walk(page: Page, key: string, ms: number): Promise<void> {
-  await page.keyboard.down(key);
-  await page.waitForTimeout(ms);
-  await page.keyboard.up(key);
-}
-
 test('the road east: sealed below rank C, then the Highlands, a shrine, a reload and the way home', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -51,14 +45,14 @@ test('the road east: sealed below rank C, then the Highlands, a shrine, a reload
 
   // 1. Below rank C the barrier turns the player back.
   await standAt(page, 44, 16);
-  await walk(page, 'd', 1200);
+  await tap(page, 'd', 1200);
   await expect.poll(() => texts(page)).toContain('The road east is sealed. Reach rank C.');
   let w = await world(page);
   expect(w.region).toBe('home');
   expect(w.tile.x).toBe(46);
   if (shots) {
-    await page.keyboard.press('h', { delay: 80 }); // hide the key list that covers the right edge
-    await page.waitForTimeout(400);
+    await tap(page, 'h', 80); // hide the key list that covers the right edge
+    await settle(page, 400);
     await page.screenshot({ path: `${shots}/highlands-sealed-road.png` });
   }
 
@@ -70,7 +64,7 @@ test('the road east: sealed below rank C, then the Highlands, a shrine, a reload
     p.calling = 'warden';
   }, url);
   await standAt(page, 44, 16);
-  await walk(page, 'd', 1200);
+  await tap(page, 'd', 1200);
   await expect.poll(async () => (await world(page)).scene, { timeout: 10_000 }).toBe('ash');
   w = await world(page);
   expect(w.region).toBe('ash');
@@ -83,12 +77,12 @@ test('the road east: sealed below rank C, then the Highlands, a shrine, a reload
   await standAt(page, 13, 24);
   await expect.poll(() => page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('world').hud().prompt))
     .toContain('Emberfall');
-  await page.keyboard.press('e', { delay: 120 });
+  await tap(page, 'e', 120);
   await expect.poll(() => page.evaluate(async (url) => (await import(url)).session().core.state.world.shrines, url))
     .toContain('ash:emberfall');
   if (shots) {
     await standAt(page, 14, 22);
-    await page.waitForTimeout(900);
+    await settle(page, 900);
     await page.screenshot({ path: `${shots}/highlands-emberfall.png` });
   }
 
@@ -101,7 +95,7 @@ test('the road east: sealed below rank C, then the Highlands, a shrine, a reload
 
   // 4. West through the gap: back on the home road.
   await standAt(page, 2, 16);
-  await walk(page, 'a', 1200);
+  await tap(page, 'a', 1200);
   await expect.poll(async () => (await world(page)).scene, { timeout: 10_000 }).toBe('home');
   w = await world(page);
   expect(w.region).toBe('home');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startGame } from './start';
+import { click, settle, startGame, tap } from './start';
 
 const RUNTIME = '/src/game/runtime.ts';
 const WEEKLY = '/src/core/weekly.ts';
@@ -15,14 +15,14 @@ async function openDoor(page: Page): Promise<void> {
     // On the door itself: the nearest thing takes E, so the Merchant sign just above no longer does.
     w.player.setPosition(w.towerDoor.x, w.towerDoor.y);
   });
-  await page.waitForTimeout(150);
-  await page.keyboard.press('e', { delay: 120 });
+  await settle(page, 150);
+  await tap(page, 'e', 120);
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.getScene('ui').panel === 'tower');
 }
 
 /** Pick the Weekly Climb card with the mouse and wait for floor 1. */
 async function startWeekly(page: Page): Promise<void> {
-  await page.mouse.click(700, 248);
+  await click(page, 700, 248);
   await page.waitForFunction(() => {
     const d = (globalThis as any).ascentGame?.scene.getScene('dungeon');
     return d?.ready && d.towerFloor === 1 && (globalThis as any).ascentGame.scene.isActive('dungeon');
@@ -59,7 +59,7 @@ test('the tower door offers a Weekly Climb with the same floors all week, and a 
   expect(door).toContain('Endless');
   expect(door).toContain('Weekly Climb');
   expect(door.some((s) => s.startsWith(`Week ${week.n} · resets in `))).toBe(true);
-  await page.waitForTimeout(200);
+  await settle(page, 200);
   if (shots) await page.screenshot({ path: shots + '/weekly-door.png' });
 
   // Starting a Weekly Climb shows the week label.
@@ -94,9 +94,9 @@ test('the tower door offers a Weekly Climb with the same floors all week, and a 
   expect(board).toContain('Sign in to post your climb.');
   expect(await page.evaluate(async (url) => (await import(url)).session().core.state.weekly, RUNTIME))
     .toMatchObject({ week: week.id, best: 3, paid: [] });
-  await page.waitForTimeout(200);
+  await settle(page, 200);
   if (shots) await page.screenshot({ path: shots + '/weekly-board.png' });
-  await page.keyboard.press('Escape', { delay: 60 });
+  await tap(page, 'Escape', 60);
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.getScene('ui').panel === 'none');
 
   // The board also opens from the door, with no result line.
@@ -110,7 +110,7 @@ test('the tower door offers a Weekly Climb with the same floors all week, and a 
     return ui.panel === 'climb' && ui.climb?.status === 'offline' && ui.climb.result === null;
   }, undefined, { timeout: 15_000 });
   expect((await panelTexts(page)).some((s) => s.startsWith('Climb over'))).toBe(false);
-  await page.keyboard.press('Escape', { delay: 60 });
+  await tap(page, 'Escape', 60);
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.getScene('ui').panel === 'none');
 
   // Starting again in the same week gives the same floor 1.

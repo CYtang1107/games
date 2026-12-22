@@ -1,3 +1,5 @@
+import { nameText } from '../i18n/names';
+import { interactKey, promptKey } from './quests';
 import { isSlider } from '../core/gates/slider';
 import { solved } from '../core/gates/runeLock';
 import { encounter, SOUL_NAMES, type Encounter } from '../core/awakening';
@@ -31,9 +33,6 @@ import type { InputSnapshot } from './controls';
 import type { Light } from './lighting';
 import { BIND_WINDOW_MS, ELITE, eliteSpawns } from '../core/companions';
 import { monsterFrame } from '../entities/Monster';
-import { bindings, keyLabel } from '../game/bindings';
-import { lastInput } from '../game/inputMode';
-import { touch } from '../game/touch';
 import { SHADE_GLOW } from './shades';
 
 /** A fallen elite's body, waiting a few seconds to be bound. */
@@ -763,7 +762,7 @@ export class DungeonScene extends ArenaScene {
   }
 
   private bindKey(): string {
-    return lastInput() === 'pad' ? 'X' : touch.active ? 'E' : keyLabel(bindings().interact[0]);
+    return interactKey();
   }
 
   private finishBoss(x:number,y:number):void {
@@ -771,7 +770,7 @@ export class DungeonScene extends ArenaScene {
       this.finishFx(x,y);
       this.unseal();
       const soul=SOUL_NAMES[this.floor-1]!;
-      session().note(soul+loc(' • Tab > Souls • R to cast',' • Tab > 灵魂 • R 释放',' • Tab > 魂 • Rで発動'));
+      session().note(nameText(soul)+' • '+promptKey('system')+loc(' > Souls',' > 灵魂',' > 魂')+' • '+loc(`${promptKey('soul')} to cast`,`${promptKey('soul')} 释放`,`${promptKey('soul')}で発動`));
       this.fx.burst(x,y,GEMS[this.floor-1]!);
       this.openClearPortal();
       this.refreshChests();
@@ -882,14 +881,14 @@ export class DungeonScene extends ArenaScene {
     }
     if(!solved(active) && near(chest)){
       this.mining.release();
-      this.prompt=isSlider(active)?loc('[E] Sliding chest • order the tiles','[E] 滑块宝箱 • 按数字排序','[E] スライド宝箱 • 数字を並べよう'):loc('[E] Rune chest • light every gem','[E] 符文宝箱 • 点亮全部宝石','[E] ルーン宝箱 • 全ての石を灯そう');
+      this.prompt=isSlider(active)?loc('[{key}] Sliding chest • order the tiles','[{key}] 滑块宝箱 • 按数字排序','[{key}] スライド宝箱 • 数字を並べよう'):loc('[{key}] Rune chest • light every gem','[{key}] 符文宝箱 • 点亮全部宝石','[{key}] ルーン宝箱 • 全ての石を灯そう');
       if(input.interact)this.game.events.emit('openRunes');
       return;
     }
     const event=this.discovery;
     if(event && near(event)){
       this.mining.release();
-      this.prompt='[E] '+{
+      this.prompt='[{key}] '+{
         spring:loc('Spring • Restore 50% HP','泉水 • 恢复50%生命','泉 • HP50%回復'),
         altar:loc('Blood altar • Pay 20% max HP for a tier II tome','血祭坛 • 消耗20%最大生命换取二阶书','血の祭壇 • 最大HP20%で書 II'),
         vein:loc('Rich vein • Silver +','富矿 • 银 +','鉱脈 • 銀 +')+(2+this.floor)

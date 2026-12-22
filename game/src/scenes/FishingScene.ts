@@ -10,6 +10,9 @@ import { materialName } from '../game/noticeText';
 import { bindings, keysFor } from '../game/bindings';
 import { PadEdges, type PadButton } from '../game/padMap';
 import { readPad } from './pad';
+import { lastInput } from '../game/inputMode';
+import { promptKey } from './quests';
+import { KeyTaps } from './keyTaps';
 
 export class FishingScene extends Phaser.Scene {
   private sim!:Angling;
@@ -19,12 +22,14 @@ export class FishingScene extends Phaser.Scene {
   private silver=false;
   /** The attack keys cast and reel (Space by default). */
   private rod:Phaser.Input.Keyboard.Key[]=[];
+  private taps!:KeyTaps;
   /** Pad: A casts and reels, B leaves. */
   private readonly padEdges=new PadEdges();
   private held=false;
   private pressed=false;
   private prompt!:Phaser.GameObjects.Text;
   private detail!:Phaser.GameObjects.Text;
+  private exit!:Phaser.GameObjects.Text;
   private meter!:Phaser.GameObjects.Graphics;
   private catchText='';
   private landed!:Phaser.GameObjects.Container;
@@ -49,13 +54,14 @@ export class FishingScene extends Phaser.Scene {
     const shore=core.state.world.region==='coast';
     text(10,11,(shore?loc('SEASHORE','海岸','海辺'):loc('RIVERBANK','河畔','川辺'))+'   /   '+loc('Fishing','钓鱼','釣り')+' Lv '+core.state.player.masteries.fishing.level,9).setOrigin(0,.5);
     text(240,11,this.silver?loc('Silver rod','银钓竿','銀の竿'):loc('Bamboo rod','竹钓竿','竹の竿'),9).setColor('#8fe6d9');
-    text(469,11,loc('Esc  Leave','Esc  离开','Esc  戻る'),10).setOrigin(1,.5).setColor('#ffdb98');
+    this.exit=text(469,11,'',10).setOrigin(1,.5).setColor('#ffdb98');
     this.add.rectangle(219,244,290,42,0x101e32,.93).setStrokeStyle(1,0x799fa5);
     this.prompt=text(219,236,'',11);
     this.detail=text(219,253,'',9).setColor('#ade4ee');
     this.meter=this.add.graphics();
     this.landed=this.add.container(219,125).setVisible(false);
-    this.rod=keysFor(bindings(),'attack').map(k=>this.input.keyboard!.addKey(k));
+    this.taps=new KeyTaps(this);
+    this.rod=keysFor(bindings(),'attack').map(k=>this.taps.watch(this.input.keyboard!.addKey(k)));
     this.input.keyboard!.addKey('ESC').on('down',()=>this.leave());
     this.input.on('pointerdown',(p:Phaser.Input.Pointer)=>{
       if(p.y<32 && p.x>382){this.leave();return;}
@@ -107,7 +113,7 @@ export class FishingScene extends Phaser.Scene {
     const a=this.sim, before=a.stage;
     const pad=readPad(this), padJust=this.padEdges.update(pad?.held??new Set<PadButton>());
     if(padJust.has('B')){this.leave();return;}
-    const key=this.rod.some(k=>Phaser.Input.Keyboard.JustDown(k))||padJust.has('A');
+    const key=this.rod.some(k=>this.taps.take(k))||padJust.has('A');
     const press=key||this.pressed;
     this.pressed=false;
     if(before==='caught' && session().core.state.player.pendingSkills && (a.ms>2300 || (press && a.ms>550))){
@@ -130,7 +136,11 @@ export class FishingScene extends Phaser.Scene {
       g.fillStyle(color).fillRect(122,211,Math.round(194*Phaser.Math.Clamp(fraction,0,1)),6);
     };
     let msg='',detail='',ink='#ffdc94';
-    const cast=loc('Hold Space or hold on screen to cast','按住空格或长按屏幕抛竿','スペースまたは長押しでキャスト');
+    // The player's own attack key, or the pad's buttons once the pad was used.
+    const onPad=lastInput()==='pad', k=promptKey('attack');
+    this.exit.setText((onPad?'B':'Esc')+'  '+loc('Leave','离开','戻る'));
+    const cast=onPad?loc('Hold A to cast','按住 A 抛竿','A長押しでキャスト')
+      :loc(`Hold ${k} or hold on screen to cast`,`按住 ${k} 或长按屏幕抛竿`,`${k}または長押しでキャスト`);
     switch(stage){
       case 'ready':msg=loc('Cast your line','准备抛竿','キャスト');detail=cast;break;
       case 'casting':msg=loc('Release to cast','松开抛竿','離してキャスト');detail=(6+Math.round(a.power*10))+' m';bar(a.power,0x6be6c3);break;
@@ -139,7 +149,7 @@ export class FishingScene extends Phaser.Scene {
         detail=loc('Wait for the dip before pressing','浮漂下沉后再按','沈むまで待とう');break;
       case 'bite':
         msg=loc('BITE!  Hook now!','上钩！快提竿！','ヒット！今すぐ引こう！');ink='#ff8976';
-        detail=loc('Press Space or tap','按空格或点击','スペースまたはタップ');bar(1-a.ms/1450,0xff8566);break;
+        detail=onPad?loc('Press A','按 A','Aを押す'):loc(`Press ${k} or tap`,`按 ${k} 或点击`,`${k}またはタップ`);bar(1-a.ms/1450,0xff8566);break;
       case 'fight':
         msg=(a.tension>.7?loc('Release!','松开！','離して！'):loc('Hold to reel','按住收线','長押しで巻く'))+'   '+a.distance.toFixed(1)+' m';
         detail=loc('Tension','张力','張力')+' '+Math.floor(100*a.tension)+'%   /   '+loc('Release to ease the line','松开降低张力','離して緩める');

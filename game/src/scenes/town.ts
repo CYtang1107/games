@@ -1,3 +1,4 @@
+import { nameText } from '../i18n/names';
 import { rarityIndex } from '../core/types';
 import { loc } from './awakeningPanel';
 import { JOBS, OFFERS, upgradeCost, salvageGear, MAX_PLUS, gearTitle, bonus } from '../core/adventure';
@@ -116,7 +117,7 @@ export function drawTown(kit:PanelKit, mode:TownPanel, state:SmithState) {
   const cost=upgradeCost(g), max=cost>MAX_PLUS;
   box(241,59,211,153);
   layer.add(scene.add.image(275,92,gearIcon(g.baseId).texture).setScale(3.5));
-  const title=text(307,68,gearTitle(g),gold);
+  const title=text(307,68,nameText(gearTitle(g)),gold);
   if(title.width>140)title.setScale(140/title.width,1);
   text(307,83,rarityWord(g.rarity),'#'+RARITY_COLOR[g.rarity].toString(16));
   const step=g.slot==='weapon'?2:1;

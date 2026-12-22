@@ -296,6 +296,7 @@ export function validateState(s: GameState, data: GameData = DATA): { errors: st
     checkNumbers(errors, 'loot', s.loot, ['essence', 'pity']);
     if (s.jobs !== undefined && (!s.jobs || !Number.isInteger(s.jobs.day) || !Array.isArray(s.jobs.counts) ||
       s.jobs.counts.length!==JOBS.length || s.jobs.counts.some((v,i)=>!Number.isInteger(v)||v< -1||v>JOBS[i]!.target))) errors.push('Invalid job progress.');
+    if (s.rift !== undefined && (!s.rift || !Number.isInteger(s.rift.day) || !Array.isArray(s.rift.done) || !s.rift.done.every(isStr))) errors.push('Invalid rift record.');
     if (s.loot.prayed !== undefined && typeof s.loot.prayed !== 'boolean') errors.push('Invalid prayer flag.');
     if (!validTutorial(s.tutorial)) errors.push('Invalid tutorial progress.');
     if (!validWeekly(s.weekly)) errors.push('Invalid Weekly Climb record.');

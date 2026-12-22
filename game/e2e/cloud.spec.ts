@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startGame } from './start';
+import { settle, startGame, tap } from './start';
 
 // A fake claude.ai host: window.claude.use('user' | 'db'). The cloud documents live in
 // sessionStorage, so they survive a reload of the same tab, like the real cloud would.
@@ -62,12 +62,6 @@ async function saveAndFlush(page: Page): Promise<void> {
   }, [RUNTIME, CLOUD]);
 }
 
-async function tap(page: Page, key: string): Promise<void> {
-  await page.keyboard.down(key);
-  await page.waitForTimeout(120);
-  await page.keyboard.up(key);
-}
-
 let firstSave = '';
 let level7: unknown = null;
 
@@ -82,7 +76,7 @@ test.describe.serial('title screen and cloud save', () => {
     expect(texts).toContain('Signed in as Test Player');
     expect(texts).toContain('Progress saves to your Claude account');
     await startGame(page);
-    await page.waitForTimeout(500);
+    await settle(page, 500);
     await saveAndFlush(page);
     const doc = await cloudDoc(page);
     expect(doc).toMatchObject({ v: 1, dayClock: expect.any(String) });

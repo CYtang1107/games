@@ -1,13 +1,15 @@
 import type { Notice } from '../core/notices';
 import { BALANCE } from '../data/balance';
-import { DATA, materialName } from '../data';
+import { DATA, materialName as dataMaterialName } from '../data';
 import { BOSS_SETS, type SetEffect } from '../data/bossSets';
 import { hasKey, monsterName, t, type MsgKey } from '../i18n';
+import { nameText } from '../i18n/names';
 import { translateRefusal } from '../i18n/refusals';
 
 const ROMAN = ['', 'I', 'II', 'III'];
 
-export { materialName };
+/** A material's name in the current language. */
+export const materialName = (id: string): string => nameText(dataMaterialName(id));
 
 /** "Keen II" for a tome or an affix roll. */
 export function tomeLabel(t: { affixId: string; tier: number }): string {
@@ -15,7 +17,7 @@ export function tomeLabel(t: { affixId: string; tier: number }): string {
 }
 
 export function affixName(id: string): string {
-  return DATA.affixes.find((a) => a.id === id)?.name ?? id;
+  return nameText(DATA.affixes.find((a) => a.id === id)?.name ?? id);
 }
 
 /** Effects stored as fractions, shown as percentages. */
@@ -54,7 +56,7 @@ export function setLines(baseId: string, worn: Record<string, number>): { text: 
   if (!set) return [];
   const n = worn[set.id] ?? 0;
   return [
-    { text: t('set.title', { name: set.name, n }), on: n > 0 },
+    { text: t('set.title', { name: nameText(set.name), n }), on: n > 0 },
     { text: t('set.two'), on: n >= 2 },
     { text: t('set.four', { bonus: setEffectText(set.four) }), on: n >= 4 },
   ];
@@ -81,10 +83,10 @@ export function noticeText(n: Notice): string | null {
     case 'masteryUp': return t('n.mastery', { activity: activityName(n.activity), level: n.level });
     case 'trialAvailable': return t('n.trial', { rank: n.rank });
     case 'rankUp': return t('n.rankUp', { rank: n.rank });
-    case 'skillUnlocked': return t('n.skillNew', { name: n.skill.name });
-    case 'skillEmpowered': return t('n.skillEmpowered', { name: n.skill.name });
-    case 'skillLevelUp': return t('n.skillLevel', { name: n.skill.name, level: n.skill.level });
-    case 'skillNamed': return t('n.skillNamed', { name: n.skill.name });
+    case 'skillUnlocked': return t('n.skillNew', { name: nameText(n.skill.name) });
+    case 'skillEmpowered': return t('n.skillEmpowered', { name: nameText(n.skill.name) });
+    case 'skillLevelUp': return t('n.skillLevel', { name: nameText(n.skill.name), level: n.skill.level });
+    case 'skillNamed': return t('n.skillNamed', { name: nameText(n.skill.name) });
     case 'hint': {
       // Hints are written in English by the rules data; find which one this is and show it translated.
       const i = DATA.uniqueSkills.find((u) => u.id === n.uniqueId)?.hints.indexOf(n.text) ?? -1;
@@ -92,7 +94,7 @@ export function noticeText(n: Notice): string | null {
       return i >= 0 && hasKey(key) ? t(key) : n.text;
     }
     case 'gearGained':
-      return t(n.pending ? 'n.gearPending' : 'n.gear', { name: n.gear.name, rarity: rarityWord(n.gear.rarity) });
+      return t(n.pending ? 'n.gearPending' : 'n.gear', { name: nameText(n.gear.name), rarity: rarityWord(n.gear.rarity) });
     case 'tomeGained': return t('n.tome', { tome: tomeLabel(n.tome) });
     case 'materialGained': return t('n.material', { qty: n.qty, name: materialName(n.materialId) });
     case 'gateOpened': return t(n.gate.trial ? 'n.trialGate' : 'n.gate', { rank: n.gate.rank });

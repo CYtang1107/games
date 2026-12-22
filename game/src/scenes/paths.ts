@@ -1,11 +1,12 @@
+import { lastInput } from '../game/inputMode';
 import {PATHS,RECOVERY,type GatePath} from '../core/types';
 import {session,playScene} from '../game/runtime';
 import {loc} from './awakeningPanel';
 import type {PanelKit} from './gearTab';
 import {bindings,keyLabel} from '../game/bindings';
 
-/** The key that picks choice `i` (0-2): the bound skill 1-3 key. */
-export const skillKeyLabel=(i:number)=>keyLabel(bindings()[(['skill1','skill2','skill3'] as const)[i]!][0]);
+/** The key that picks choice `i` (0-2) in brackets: the bound skill 1-3 key. Empty on a pad, which moves a focus instead. */
+export const choiceKey=(i:number)=>lastInput()==='pad'?'':`[${keyLabel(bindings()[(['skill1','skill2','skill3'] as const)[i]!][0])}]`;
 
 export function pathName(path:GatePath){
   return {
@@ -36,7 +37,7 @@ export function drawPaths(k:PanelKit,select:(path:GatePath)=>void){
       .setInteractive({useHandCursor:true}).on('pointerdown',()=>select(path))
       .on('pointerover',()=>card.setFillStyle(0x294464)).on('pointerout',()=>card.setFillStyle(0x192b45));
     layer.add(card);
-    center(x,81,'['+skillKeyLabel(i)+'] '+pathName(path),ink,10);
+    center(x,81,(choiceKey(i)+' '+pathName(path)).trim(),ink,10);
     layer.add(scene.add.rectangle(x,113,30,30,0x0c192c).setStrokeStyle(1,col).setAngle(45));
     layer.add(scene.add.image(x,113,['icon_iron_armor','icon_iron_bow','chest_locked'][i]!).setScale(1.5));
     center(x,148,effects[i]!,'#fff1d6');

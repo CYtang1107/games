@@ -7,7 +7,7 @@ import { touch } from '../game/touch';
 import { VIEW_H, VIEW_W } from '../game/tuning';
 import { t, type MsgKey } from '../i18n';
 import type { PanelKit } from './gearTab';
-import { skillKeyLabel } from './paths';
+import { choiceKey } from './paths';
 
 const ink = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
@@ -75,7 +75,7 @@ export function drawCallingPanel(k: PanelKit, o: CallingPanelOptions): void {
         .on('pointerout', () => card.setFillStyle(0x14253c))
         .on('pointerdown', () => o.pick(c));
     }
-    if (!touch.active && !o.change) label(x - 56, 62, '[' + skillKeyLabel(i) + ']', ink(col), 20);
+    if (!touch.active && !o.change) label(x - 56, 62, choiceKey(i), ink(col), 20);
     if (c === recommended) label(x + 22, 62, t('class.recommended'), '#ffd75a', 80, 8);
     const g = scene.add.graphics();
     layer.add(g);

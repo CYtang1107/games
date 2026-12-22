@@ -44,7 +44,7 @@ describe('boss sets', () => {
     const firstSet = DATA.gearBases.findIndex((b) => b.set);
     expect(DATA.gearBases.slice(firstSet).every((b) => b.set)).toBe(true);
     const firstRecipe = DATA.recipes.findIndex((r) => r.materials[trophyId(BOSS_IDS[0]!)] !== undefined);
-    expect(firstRecipe).toBe(17);
+    expect(firstRecipe).toBe(24);
   });
 
   it('every piece and trophy has a picture', () => {

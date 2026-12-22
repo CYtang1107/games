@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
+import { lastInput } from '../game/inputMode';
 import { display, motionReduced } from '../game/prefs';
+import { rumble } from '../game/rumble';
 
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 type EmitterConfig = Phaser.Types.GameObjects.Particles.ParticleEmitterConfig;
@@ -87,6 +89,7 @@ export class Fx {
 
   shake(strong = false): void {
     // Read each time, so a change in Settings applies at once.
+    if (display().shake && lastInput() === 'pad') rumble(strong);
     if (!reducedMotion() && display().shake) this.scene.cameras.main.shake(strong ? 180 : 110, strong ? 0.008 : 0.004);
   }
 

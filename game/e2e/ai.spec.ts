@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startGame } from './start';
+import { startGame, tap } from './start';
 
 // A fake claude.ai host with only the 'sample' capability: use('user') and use('db') give null,
 // so the game plays offline with browser saves, and asks Claude only to name new skills.
@@ -40,12 +40,6 @@ const skill = (page: Page, id: string) => page.evaluate(async ([url, sid]) => {
 
 const asked = (page: Page) => page.evaluate(() => (window as any).__asked as { input: string; tier: string }[]);
 
-async function tapKey(page: Page, key: string): Promise<void> {
-  await page.keyboard.down(key);
-  await page.waitForTimeout(120);
-  await page.keyboard.up(key);
-}
-
 test('a new sword skill gets an AI name, and the weapon skill casts', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -73,7 +67,7 @@ test('a new sword skill gets an AI name, and the weapon skill casts', async ({ p
   const slot = await page.evaluate(async (url) => (await import(url)).session().core.state.hotkeys.indexOf(
     (await import(url)).session().core.state.skills.at(-1).id), RUNTIME);
   expect(slot).toBeGreaterThanOrEqual(0);
-  await tapKey(page, String(slot + 1));
+  await tap(page, String(slot + 1), 120);
   await expect.poll(() => page.evaluate(async ([url, id]) => {
     const s = (await import(url!)).session();
     return s.cooldowns.remaining(id, s.time) as number;

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { startGame } from './start';
+import { settle, startGame, tap } from './start';
 
 test('level-up freezes play, a card teaches a skill and home heals', async ({page})=>{
   await page.goto('/');
@@ -19,10 +19,10 @@ test('level-up freezes play, a card teaches a skill and home heals', async ({pag
     return [game.scene.isPaused('world'),s.core.state.skills.length,game.scene.getScene('world').player.hp];
   },'/src/game/runtime.ts');
   await expect.poll(state).toEqual([true,0,50]);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(1100);
+  await tap(page, 'Escape');
+  await settle(page, 1100);
   expect(await state()).toEqual([true,0,50]);
-  await page.keyboard.press('1',{delay:100});
+  await tap(page, '1', 100);
   await expect.poll(async ()=>(await state()).slice(0,2)).toEqual([false,1]);
   await expect.poll(async ()=>(await state())[2]).toBeGreaterThan(50);
   expect(await page.evaluate(async url=>{

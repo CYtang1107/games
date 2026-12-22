@@ -1,3 +1,5 @@
+import { isStock } from '../data/gear';
+import { nameText } from '../i18n/names';
 import { drawReveal, type Reveal } from './drawReveal';
 import { loc } from './awakeningPanel';
 import { rarityIndex, RARITIES, type Gear } from '../core/types';
@@ -58,8 +60,8 @@ export function drawMarket(kit: PanelKit, tab: MarketTab, state: MarketState): v
       box(x+1,71,14,3,i%2 ? 0xd89967 : 0x943747);
       box(x+3,74,10,1,i%2 ? 0xbb714e : 0x783143);
     }
-    // Boss set pieces come only from the anvil; they come after the shop stock, so indices match.
-    const stock = books ? data.affixes : data.gearBases.filter(b=>!b.set);
+    // Mythril and boss set pieces come only from the anvil; they come after the shop stock, so indices match.
+    const stock = books ? data.affixes : data.gearBases.filter(isStock);
     const rows = Math.ceil(stock.length / 4);
     const step = rows === 3 ? 38 : 29;
     stock.forEach((item,i) => {
@@ -72,7 +74,7 @@ export function drawMarket(kit: PanelKit, tab: MarketTab, state: MarketState): v
         .setStrokeStyle(selected ? 2 : 1,selected ? 0xffda87 : edge).setInteractive({useHandCursor:true});
       layer.add(cell);
       image(x,y,books ? tomeIcon(item.id) : gearIcon(item.id),1);
-      if (books) center(x,y+16,item.name,'#f2debd',8);
+      if (books) center(x,y+16,nameText(item.name),'#f2debd',8);
       if ('tier' in item) text(x+13,y+1,String(equipmentPrice(item.tier)),gold,8);
       cell.on('pointerover',()=>cell.setFillStyle(0x51627a))
         .on('pointerout',()=>cell.setFillStyle(selected ? 0x465460 : 0x392d3a))
@@ -108,7 +110,7 @@ export function drawMarket(kit: PanelKit, tab: MarketTab, state: MarketState): v
       const base = data.gearBases.find(b=>b.id===state.reward!.baseId)!;
       box(48,186,172,18,0x39304c);
       center(134,190,t('shop.pray')+'  ...',pale);
-      drawReveal(kit,state.reward,state.reveal,base.name);
+      drawReveal(kit,state.reward,state.reveal,nameText(base.name));
       return;
     }
     if(state.batch){
@@ -169,7 +171,7 @@ export function drawMarket(kit: PanelKit, tab: MarketTab, state: MarketState): v
   }
   image(large ? 295 : 279,large ? 103 : 88,book ? tomeIcon(book.id) : gearIcon(base.id),large ? 5 : 3);
   const tx = large ? 337 : 305;
-  const title = text(tx,large ? 73 : 70,book ? book.name+' I' : base.name,gold,10);
+  const title = text(tx,large ? 73 : 70,nameText(book ? book.name+' I' : base.name),gold,10);
   if (title.width > 445-tx) title.setScale((445-tx)/title.width,1);
   text(tx,large ? 89 : 84,rarityWord(rarity),'#'+RARITY_COLOR[rarity].toString(16));
   text(tx,large ? 103 : 98,book ? book.slots.map(slot=>t(`slot.${slot}`)).join('/') :

@@ -14,7 +14,7 @@ export const PAD_SKILLS: readonly PadButton[] = ['Y', 'RB', 'RT', 'R3'];
 export const PAD_GUARD: readonly PadButton[] = ['LB', 'LT'];
 
 export interface PadFrame {
-  /** -1, 0 or 1 from the left stick or the d-pad. */
+  /** Direction from the d-pad (-1, 0 or 1 each) or the left stick (unit length, any angle). */
   moveX: number;
   moveY: number;
   /** Right stick direction (unit length), or null while it is let go. */
@@ -25,7 +25,17 @@ export interface PadFrame {
   held: Set<PadButton>;
 }
 
-const axis = (v: number | undefined) => (v === undefined || Math.abs(v) < DEAD_ZONE ? 0 : Math.sign(v));
+/** A stick this close to straight (about 10 degrees) goes straight, so walking along a wall or road is easy. */
+const STRAIGHT = 0.17;
+
+/** A stick as a direction of length 1 at any angle, or 0, 0 inside the dead zone. */
+export function stickDir(x: number, y: number): { x: number; y: number } {
+  const len = Math.hypot(x, y);
+  if (len < DEAD_ZONE) return { x: 0, y: 0 };
+  if (Math.abs(y) < STRAIGHT * len) return { x: Math.sign(x), y: 0 };
+  if (Math.abs(x) < STRAIGHT * len) return { x: 0, y: Math.sign(y) };
+  return { x: x / len, y: y / len };
+}
 
 /** One pad's state from its button values (0-1) and axes (-1 to 1). */
 export function padFrame(buttons: readonly number[], axes: readonly number[]): PadFrame {
@@ -33,12 +43,13 @@ export function padFrame(buttons: readonly number[], axes: readonly number[]): P
   ORDER.forEach((b, i) => { if ((buttons[i] ?? 0) > 0.5) held.add(b); });
   const dx = (held.has('Right') ? 1 : 0) - (held.has('Left') ? 1 : 0);
   const dy = (held.has('Down') ? 1 : 0) - (held.has('Up') ? 1 : 0);
+  const left = dx || dy ? { x: dx, y: dy } : stickDir(axes[0] ?? 0, axes[1] ?? 0);
   const rx = axes[2] ?? 0;
   const ry = axes[3] ?? 0;
   const len = Math.hypot(rx, ry);
   return {
-    moveX: dx || axis(axes[0]),
-    moveY: dy || axis(axes[1]),
+    moveX: left.x,
+    moveY: left.y,
     aim: len < DEAD_ZONE ? null : { x: rx / len, y: ry / len },
     stickX: axes[0] ?? 0,
     stickY: axes[1] ?? 0,

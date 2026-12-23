@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startGame } from './start';
+import { settle, startGame, tap } from './start';
 
 const url = '/src/game/runtime.ts';
 const shots: string | undefined = (globalThis as any).process?.env?.COAST_SHOTS;
@@ -36,12 +36,6 @@ async function standAt(page: Page, x: number, y: number): Promise<void> {
   }, [x, y]);
 }
 
-async function walk(page: Page, key: string, ms: number): Promise<void> {
-  await page.keyboard.down(key);
-  await page.waitForTimeout(ms);
-  await page.keyboard.up(key);
-}
-
 const setRank = (page: Page, rank: string) => page.evaluate(async ([url, rank]) => {
   const p = (await import(url)).session().core.state.player;
   p.rank = rank;
@@ -57,27 +51,27 @@ test('the road to the coast: sealed below rank A, then the Sunken Coast, a shrin
   // Rank B: the road east is open, so walk into the Highlands first.
   await setRank(page, 'B');
   await standAt(page, 44, 16);
-  await walk(page, 'd', 1200);
+  await tap(page, 'd', 1200);
   await expect.poll(async () => (await world(page)).scene, { timeout: 10_000 }).toBe('ash');
 
   // 1. Below rank A the barrier on the Highlands' east road turns the player back.
   await standAt(page, 44, 17);
-  await walk(page, 'd', 1200);
+  await tap(page, 'd', 1200);
   await expect.poll(() => texts(page)).toContain('The road to the coast is sealed. Reach rank A.');
   let w = await world(page);
   expect(w.region).toBe('ash');
   expect(w.tile.x).toBe(46);
   if (shots) {
-    await page.keyboard.press('h', { delay: 80 }); // hide the key list that covers the right edge
-    await page.waitForTimeout(400);
+    await tap(page, 'h', 80); // hide the key list that covers the right edge
+    await settle(page, 400);
     await page.screenshot({ path: `${shots}/coast-sealed-road.png` });
-    await page.keyboard.press('h', { delay: 80 });
+    await tap(page, 'h', 80);
   }
 
   // 2. The test hook: rank A. Walking east now loads the coast, and the HUD says so.
   await setRank(page, 'A');
   await standAt(page, 44, 17);
-  await walk(page, 'd', 1200);
+  await tap(page, 'd', 1200);
   await expect.poll(async () => (await world(page)).scene, { timeout: 10_000 }).toBe('coast');
   w = await world(page);
   expect(w.region).toBe('coast');
@@ -91,23 +85,23 @@ test('the road to the coast: sealed below rank A, then the Sunken Coast, a shrin
   await standAt(page, 13, 24);
   await expect.poll(() => page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('world').hud().prompt))
     .toContain('Saltmere');
-  await page.keyboard.press('e', { delay: 120 });
+  await tap(page, 'e', 120);
   await expect.poll(() => page.evaluate(async (url) => (await import(url)).session().core.state.world.shrines, url))
     .toContain('coast:saltmere');
   if (shots) {
-    await page.keyboard.press('h', { delay: 80 });
+    await tap(page, 'h', 80);
     await standAt(page, 12, 22);
-    await page.waitForTimeout(4500); // let the achievement toasts pass
+    await settle(page, 4500); // let the achievement toasts pass
     await page.screenshot({ path: `${shots}/coast-saltmere.png` });
     await standAt(page, 25, 8);
-    await page.waitForTimeout(900);
+    await settle(page, 900);
     await page.screenshot({ path: `${shots}/coast-reef.png` });
-    await page.keyboard.press('h', { delay: 80 });
+    await tap(page, 'h', 80);
   }
 
   // 4. West through the gap: back on the Highlands' east road.
   await standAt(page, 2, 16);
-  await walk(page, 'a', 1200);
+  await tap(page, 'a', 1200);
   await expect.poll(async () => (await world(page)).scene, { timeout: 10_000 }).toBe('ash');
   w = await world(page);
   expect(w.region).toBe('ash');

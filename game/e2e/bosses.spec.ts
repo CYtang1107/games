@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startGame } from './start';
+import { settle, startGame } from './start';
 
 const url = '/src/game/runtime.ts';
 
@@ -53,7 +53,7 @@ test('a rank-gate boss keeps its name, falls to a finishing blow and pays a trop
     const d = (globalThis as any).ascentGame.scene.getScene('dungeon');
     d.hitMonster(d.boss, 10, {}, (await import(url)).session().core.derivedStats());
   }, url);
-  await page.waitForTimeout(300);
+  await settle(page, 300);
   const slowed = await page.evaluate(async (url) => {
     const d = (globalThis as any).ascentGame.scene.getScene('dungeon');
     d.hitMonster(d.boss, 99999, {}, (await import(url)).session().core.derivedStats());

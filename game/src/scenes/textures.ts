@@ -115,8 +115,8 @@ export function makeTextures(scene: Phaser.Scene): void {
     });
   }
   makeIcons(scene);
-  for (const metal of ['iron','copper']) {
-    const palette={...HERO_COLORS, P:metal==='iron'?0x92b8dd:0xe07834, Q:metal==='iron'?0xe9fcff:0xffdc84, S:metal==='iron'?0x465382:0x93412c};
+  for (const [metal,P,Q,S] of [['iron',0x92b8dd,0xe9fcff,0x465382],['copper',0xe07834,0xffdc84,0x93412c],['mythril',0x3fc8c8,0xd8fff6,0x1c6478]] as const) {
+    const palette={...HERO_COLORS, P, Q, S};
     for (const [frame,rows] of [['hero',HERO_ROWS],['hero_windup',WINDUP_ROWS],['hero_strike',STRIKE_ROWS]] as const) {
       const plates=rows.map((row,y)=>{
         if(y<10||y>13)return row;
@@ -129,6 +129,8 @@ export function makeTextures(scene: Phaser.Scene): void {
     }
   }
   bakeWardens(scene);
+  // The First Climber: the hunter's own shape, ten winters later (white hair, violet coat, System-blue eyes).
+  pixels(scene, 'first_climber', HERO_ROWS, { ...HERO_COLORS, A: 0x17101f, B: 0xd4d6e8, C: 0x8f90b0, H: 0xffffff, D: 0xe6cdbb, F: 0xb99a92, E: 0x37d8ff, T: 0x3d2a66, J: 0x7a58b8 });
   pixels(scene, 'hero', HERO_ROWS, HERO_COLORS);
   pixels(scene, 'hero_windup', WINDUP_ROWS, HERO_COLORS);
   pixels(scene, 'hero_strike', STRIKE_ROWS, HERO_COLORS);

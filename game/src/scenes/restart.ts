@@ -13,7 +13,7 @@ export function restartWith(game: Phaser.Game, state: GameState, notices: Notice
   next.note(t('note.saveLoaded'));
   next.save();
   setSession(next);
-  for (const key of ['dungeon', 'world', 'ui']) game.scene.stop(key);
+  for (const key of ['dungeon', 'finale', 'ending', 'world', 'ui']) game.scene.stop(key);
   game.scene.start('world');
   game.scene.start('ui');
 }

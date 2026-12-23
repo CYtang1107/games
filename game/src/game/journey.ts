@@ -1,6 +1,7 @@
 import type { GameState } from '../core/types';
 import type { MapView,MapMarker } from './runtime';
 import { roadOpen } from '../world/regions';
+import { finaleOpen,finaleWon } from '../core/finale';
 
 export function goal(state:Readonly<GameState>){
   const gate=state.world.activeGate;
@@ -15,6 +16,8 @@ export function goal(state:Readonly<GameState>){
   if(!state.equipped.weapon && state.inventory.gear.some(g=>g.slot==='weapon'))return 'equip';
   if(!state.equipped.armor && state.inventory.gear.some(g=>g.slot==='armor'))return 'armor';
   if(!state.tally?.kills)return 'combat';
+  // The First Gate stands open and unbeaten: it is at home, so from elsewhere the goal is the way back.
+  if(finaleOpen(state) && !finaleWon(state))return home?'finale':'finaleHome';
   if(roadOpen(state.player.rank) && !state.world.visited?.includes('ash'))return 'east';
   if(roadOpen(state.player.rank,'coast') && !state.world.visited?.includes('coast'))return 'coast';
   if(state.world.gates.some(g=>g.trial))return home?'trial':'west';

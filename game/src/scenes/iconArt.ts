@@ -403,6 +403,7 @@ export const ICON_ART: Record<string, { shape: string; palette: Record<string, n
   arrow: { shape: 'arrow', palette: { h: 0xe0e8f4, w: 0xbd6c4a, f: 0xf0f0f0 } },
   copper_armor: { shape: 'armor', palette: { g: 0xffdb65, A: 0xd8884c, L: 0xf0b47c, d: 0xa45a34, b: 0x763b36 } },
   iron_armor: { shape: 'armor', palette: { g: 0xffdb65, A: 0x9aa6bc, L: 0xc8d2e2, d: 0x667088, b: 0x4a4e5c } },
+  mythril_armor: { shape: 'armor', palette: { g: 0xffdb65, A: 0x3fbfc4, L: 0xb4fff4, d: 0x1f7f92, b: 0x24506a } },
   iron_pickaxe: { shape: 'pickaxe', palette: { M: 0xc0cbdc, H: 0xbd6c4a } },
   silver_rod: { shape: 'rod', palette: { R: 0xd8e0ec, G: 0x763b36, s: 0xe8e8e8, r: 0xe04040, w: 0xffffff } },
   unknown: { shape: 'unknown', palette: { q: 0xe8e0d0 } },
@@ -413,6 +414,7 @@ for (const shape of ['sword','dagger','axe','hammer','spear','bow']) {
   const trim = { g: 0xffcb5c, J: 0x59f1df, b: 0xb3623e, P: 0xfff1cc };
   ICON_ART['copper_' + shape] = { shape, palette: { ...trim, H: 0xffe899, L: 0xff9b4b, d: 0xc65435 } };
   ICON_ART['iron_' + shape] = { shape, palette: { ...trim, H: 0xffffff, L: 0xb8e1ff, d: 0x6583ae } };
+  ICON_ART['mythril_' + shape] = { shape, palette: { ...trim, J: 0xffe08a, H: 0xe8fffb, L: 0x4fe0d4, d: 0x1b8a9c } };
 }
 
 // Five-by-five seals remain legible in the bag as well as on the inspection stand.
@@ -505,6 +507,27 @@ const EMBLEMS: Record<string, string[]> = {
   shadow_reaper: ['xxxx.', '...xx', '...x.', '..x..', '.x...'],
   golden_dragon: ['x...x', 'xx.xx', '.xxx.', '.x.x.', 'x...x'],
 };
+
+// The Climber's Oath: the broken ring on a cord, its last gap closed by a small light.
+ICON_SHAPES.oath = [
+  '................',
+  '...o........o...',
+  '..oco......oco..',
+  '...oco....oco...',
+  '....ocooooco....',
+  '.....oGGGGo.....',
+  '...ooGHLLGGoo...',
+  '..oGGLooooLGGo..',
+  '..oGHo.ww.oLGo..',
+  '..oGLowWWwoLGo..',
+  '..oGLowWWwoLdo..',
+  '..oGGo.ww.odGo..',
+  '...oGGooooGdo...',
+  '....oGGddGdo....',
+  '.....oooooo.....',
+  '................',
+];
+ICON_ART.climbers_oath = { shape: 'oath', palette: { c: 0x8a6bb8, G: 0xe0a83c, H: 0xfff6cf, L: 0xffd978, d: 0x8f5a1e, w: 0x7ff0ff, W: 0xffffff } };
 
 for (const set of BOSS_SETS) {
   const [main, light] = set.color;

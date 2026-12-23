@@ -26,7 +26,7 @@ export interface HudState {
 export interface MapMarker {
   x: number;
   y: number;
-  kind: 'chest' | 'deeper' | 'gate' | 'trial' | 'anvil' | 'draw' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off' | 'road';
+  kind: 'chest' | 'deeper' | 'gate' | 'trial' | 'anvil' | 'draw' | 'ore' | 'spent' | 'portal' | 'clear' | 'boss' | 'shrine' | 'shrine_off' | 'road' | 'rift' | 'finale';
   /** For a road: the region it leads to. */
   to?: string;
 }
@@ -62,6 +62,10 @@ export interface PlayScene {
   readonly dead?: boolean;
   uiOpen: boolean;
   readonly introducingBoss?: boolean;
+  /** A place with its own name and music that is neither a region nor a gate. */
+  readonly place?: 'finale';
+  /** A spoken line stands where the System log is drawn. */
+  readonly speaking?: boolean;
   pauseForChoice(paused: boolean): void;
   hud(): HudState;
   mapView(): MapView;

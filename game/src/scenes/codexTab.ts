@@ -1,3 +1,4 @@
+import { nameText } from '../i18n/names';
 import type Phaser from 'phaser';
 import { bossName } from '../core/bosses';
 import {
@@ -29,7 +30,7 @@ const SHRINES = [...HOME_SHRINES, ...ASH_SHRINES];
 export function codexName(section: CodexSection, id: string): string {
   switch (section) {
     case 'monsters': case 'bosses': case 'shades': return monsterName(id, bossName(id));
-    case 'sets': return t('codex.set', { name: BOSS_SETS.find((b) => b.id === id)?.name ?? id });
+    case 'sets': return t('codex.set', { name: nameText(BOSS_SETS.find((b) => b.id === id)?.name ?? id) });
     case 'regions': return hasKey(`region.${id}`) ? t(`region.${id}` as MsgKey) : id;
     case 'shrines': return shrineName(id, SHRINES.find((s) => s.id === id)?.name ?? id);
   }

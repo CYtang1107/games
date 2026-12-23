@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { startGame } from './start';
+import { settle, startGame } from './start';
 
 const RUNTIME = '/src/game/runtime.ts';
 const I18N = '/src/i18n/index.ts';
@@ -19,7 +19,7 @@ test('a first kill pops the achievement toast, and the System tab lists it', asy
 
   // The toast slides in at the top right.
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.getScene('ui').toast.showing === 'first_blood');
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   const box = await page.evaluate(() => {
     const t = (globalThis as any).ascentGame.scene.getScene('ui').toast;
     const c = t.box;

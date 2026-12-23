@@ -13,6 +13,8 @@ export interface TrackInputs {
   tower?: boolean;
   /** On one of the tower's boss floors. */
   bossFloor?: boolean;
+  /** Behind the First Gate. */
+  finale?: boolean;
   /** On the title screen. */
   title?: boolean;
 }
@@ -21,6 +23,7 @@ export interface TrackInputs {
 export function pickTrack(o: TrackInputs): TrackId | null {
   if (o.dead) return null;
   if (o.title) return 'title';
+  if (o.finale) return o.bossNear ? 'boss' : 'tower';
   if (o.inGate && o.tower) return o.bossFloor || o.bossNear ? 'boss' : 'tower';
   if (o.inGate) return o.bossNear ? 'boss' : 'gate';
   if (o.region === 'ash') return 'ash';

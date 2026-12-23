@@ -1,3 +1,5 @@
+import { nameText } from '../i18n/names';
+import { interactKey, promptKey } from './quests';
 import { isSlider } from '../core/gates/slider';
 import { solved } from '../core/gates/runeLock';
 import { encounter, SOUL_NAMES, type Encounter } from '../core/awakening';
@@ -25,15 +27,13 @@ import { DEPTH_BOSS_IDS } from '../core/bosses';
 import { buildDungeonMap, type DungeonMap } from '../world/dungeonMap';
 import { tileAt, type Point } from '../world/map';
 import { revealed, roomAt } from '../world/mapView';
-import { BossEntrance, arenaBounds } from './bossEntrance';
+import { BossEntrance, arenaBounds, sealedLines } from './bossEntrance';
+import { drawCastBar, drawSafeSpots, drawStunStars, drawZones, flashArena } from './zoneArt';
 import { ArenaScene, type HitOptions } from './ArenaScene';
 import type { InputSnapshot } from './controls';
 import type { Light } from './lighting';
 import { BIND_WINDOW_MS, ELITE, eliteSpawns } from '../core/companions';
 import { monsterFrame } from '../entities/Monster';
-import { bindings, keyLabel } from '../game/bindings';
-import { lastInput } from '../game/inputMode';
-import { touch } from '../game/touch';
 import { SHADE_GLOW } from './shades';
 
 /** A fallen elite's body, waiting a few seconds to be bound. */
@@ -79,7 +79,7 @@ export class DungeonScene extends ArenaScene {
     this.physics.world.pause();
     this.time.paused=true;
     const gate=session().core.state.world.gates.find(g=>g.id===this.gateId);
-    this.intro=new BossEntrance(this,this.boss,this.floor,this.floor===1?gate?.rank:undefined);
+    this.intro=new BossEntrance(this,this.boss,sealedLines(this.floor,this.floor===1?gate?.rank:undefined));
   }
 
   private unseal():void {
@@ -194,19 +194,8 @@ export class DungeonScene extends ArenaScene {
     m.setAngle(Math.sin(progress*Math.PI)*-14);
     m.setTint(progress>0.8?0xff9474:0xffdb9b);
     const g=this.warning.clear();
-    for(const z of this.zones){
-      if(z.inner){
-        const mid=(z.inner+z.radius)/2;
-        g.lineStyle(z.radius-z.inner,0xff452c,0.32).strokeCircle(z.x,z.y,mid);
-        g.lineStyle(1,0xffbe6e).strokeCircle(z.x,z.y,z.inner);
-      }else{
-        g.fillStyle(0xff372c,this.floor===5?0.10:0.25).fillCircle(z.x,z.y,z.radius);
-      }
-      g.lineStyle(1,0xff8460,this.floor===5?0.52:1).strokeCircle(z.x,z.y,z.radius);
-      g.lineStyle(1,0xffdf93).strokeCircle(z.x,z.y,z.radius-(z.radius-(z.inner??0))*progress);
-    }
-    g.fillStyle(0x240e24).fillRect(m.x-16,m.y-24,32,4);
-    g.fillStyle(0xffb05e).fillRect(m.x-15,m.y-23,30*progress,2);
+    drawZones(g,this.zones,progress,this.floor===5);
+    drawCastBar(g,m,progress);
     if(this.specialClock>0)return true;
 
     const color=GEMS[this.floor-1]!;
@@ -318,11 +307,7 @@ export class DungeonScene extends ArenaScene {
     if(!this.uiOpen)sky.t+=dt;
     const st=skyState(sky.t);
     const burn=()=>{
-      const flash=this.add.graphics().setDepth(3.5);
-      const a=this.arena;
-      flash.fillStyle(0xff8132,0.5).fillRect(a.west,a.north,a.east-a.west,a.south-a.north);
-      for(const z of sky.spots)flash.fillStyle(0x0f2c3a,0.9).fillCircle(z.x,z.y,z.radius);
-      this.tweens.add({targets:flash,alpha:0,duration:320,onComplete:()=>flash.destroy()});
+      flashArena(this,this.arena,sky.spots);
       sfx('slam');
       if(inFire(p,sky.spots))this.monsterHit(m,now,stats,1.1);
     };
@@ -335,14 +320,7 @@ export class DungeonScene extends ArenaScene {
       }
       sky.air=true;
       m.setAlpha(0.25).setAngle(0);
-      const g=this.warning.clear(), a=this.arena;
-      const progress=(sky.t%SKY.waveMs)/SKY.waveMs;
-      g.fillStyle(0xff452c,0.12+0.2*progress).fillRect(a.west,a.north,a.east-a.west,a.south-a.north);
-      for(const z of sky.spots){
-        g.fillStyle(0x10303e,0.9).fillCircle(z.x,z.y,z.radius);
-        g.lineStyle(2,0x8fffe0).strokeCircle(z.x,z.y,z.radius);
-        g.lineStyle(1,0xffdf93).strokeCircle(z.x,z.y,z.radius+4*(1-progress));
-      }
+      drawSafeSpots(this.warning.clear(),this.arena,sky.spots,(sky.t%SKY.waveMs)/SKY.waveMs);
       return true;
     }
     if(!sky.landed){
@@ -357,11 +335,7 @@ export class DungeonScene extends ArenaScene {
     }
     if(st.stunned){
       m.setTint(0xb8b8b8);
-      const g=this.warning.clear();
-      for(let i=0;i<3;i++){
-        const a=sky.t/200+i*Math.PI*2/3;
-        g.fillStyle(0xffe08a).fillCircle(m.x+12*Math.cos(a),m.y-26+3*Math.sin(a),2);
-      }
+      drawStunStars(this.warning.clear(),m,sky.t);
       return true;
     }
     this.warning.clear();
@@ -763,7 +737,7 @@ export class DungeonScene extends ArenaScene {
   }
 
   private bindKey(): string {
-    return lastInput() === 'pad' ? 'X' : touch.active ? 'E' : keyLabel(bindings().interact[0]);
+    return interactKey();
   }
 
   private finishBoss(x:number,y:number):void {
@@ -771,7 +745,7 @@ export class DungeonScene extends ArenaScene {
       this.finishFx(x,y);
       this.unseal();
       const soul=SOUL_NAMES[this.floor-1]!;
-      session().note(soul+loc(' • Tab > Souls • R to cast',' • Tab > 灵魂 • R 释放',' • Tab > 魂 • Rで発動'));
+      session().note(nameText(soul)+' • '+promptKey('system')+loc(' > Souls',' > 灵魂',' > 魂')+' • '+loc(`${promptKey('soul')} to cast`,`${promptKey('soul')} 释放`,`${promptKey('soul')}で発動`));
       this.fx.burst(x,y,GEMS[this.floor-1]!);
       this.openClearPortal();
       this.refreshChests();
@@ -882,14 +856,14 @@ export class DungeonScene extends ArenaScene {
     }
     if(!solved(active) && near(chest)){
       this.mining.release();
-      this.prompt=isSlider(active)?loc('[E] Sliding chest • order the tiles','[E] 滑块宝箱 • 按数字排序','[E] スライド宝箱 • 数字を並べよう'):loc('[E] Rune chest • light every gem','[E] 符文宝箱 • 点亮全部宝石','[E] ルーン宝箱 • 全ての石を灯そう');
+      this.prompt=isSlider(active)?loc('[{key}] Sliding chest • order the tiles','[{key}] 滑块宝箱 • 按数字排序','[{key}] スライド宝箱 • 数字を並べよう'):loc('[{key}] Rune chest • light every gem','[{key}] 符文宝箱 • 点亮全部宝石','[{key}] ルーン宝箱 • 全ての石を灯そう');
       if(input.interact)this.game.events.emit('openRunes');
       return;
     }
     const event=this.discovery;
     if(event && near(event)){
       this.mining.release();
-      this.prompt='[E] '+{
+      this.prompt='[{key}] '+{
         spring:loc('Spring • Restore 50% HP','泉水 • 恢复50%生命','泉 • HP50%回復'),
         altar:loc('Blood altar • Pay 20% max HP for a tier II tome','血祭坛 • 消耗20%最大生命换取二阶书','血の祭壇 • 最大HP20%で書 II'),
         vein:loc('Rich vein • Silver +','富矿 • 银 +','鉱脈 • 銀 +')+(2+this.floor)

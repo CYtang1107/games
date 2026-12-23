@@ -7,6 +7,7 @@ import { VIEW_H, VIEW_W } from '../game/tuning';
 import { measureString, px, t, textRes, type MsgKey } from '../i18n';
 import { reducedMotion } from './fx';
 import { readPad } from './pad';
+import { paintRidge, paintSky } from './storyArt';
 
 export interface IntroData {
   /** Replayed from the pause journal: close back to it instead of starting the world. */
@@ -17,13 +18,6 @@ export interface IntroData {
 export const PANEL_MS = 4000;
 const FADE_MS = 600;
 const LINES: readonly MsgKey[] = ['intro.1', 'intro.2', 'intro.3', 'intro.4'];
-
-/** A fixed scatter (so the stars stay put between panels and runs). */
-function scatter(n: number, seed: number): { x: number; y: number; r: number }[] {
-  let a = seed;
-  const next = () => ((a = (a * 1103515245 + 12345) >>> 0) / 0x100000000);
-  return Array.from({ length: n }, () => ({ x: next(), y: next(), r: next() }));
-}
 
 /**
  * The story intro: four short panels painted with Phaser graphics, played once before a new game's
@@ -144,33 +138,11 @@ export class IntroScene extends Phaser.Scene {
     this.timer = this.time.delayedCall(PANEL_MS, () => this.next());
   }
 
-  private sky(g: Phaser.GameObjects.Graphics, top: number, bottom: number): void {
-    const bands = 18;
-    const a = Phaser.Display.Color.IntegerToColor(top);
-    const b = Phaser.Display.Color.IntegerToColor(bottom);
-    for (let k = 0; k < bands; k++) {
-      const c = Phaser.Display.Color.Interpolate.ColorWithColor(a, b, bands - 1, k);
-      g.fillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b)).fillRect(0, Math.floor((k * VIEW_H) / bands), VIEW_W, Math.ceil(VIEW_H / bands) + 1);
-    }
-    for (const s of scatter(70, 7)) {
-      g.fillStyle(0xdfe8ff, 0.3 + s.r * 0.6).fillRect(Math.floor(s.x * VIEW_W), Math.floor(s.y * 150), 1, 1);
-    }
-  }
-
-  /** Ridges: a jagged line of hills filled down to the bottom. */
-  private ridge(g: Phaser.GameObjects.Graphics, base: number, height: number, color: number, seed: number): void {
-    const pts = scatter(12, seed);
-    const poly: Phaser.Types.Math.Vector2Like[] = [{ x: 0, y: VIEW_H }];
-    pts.forEach((p, k) => poly.push({ x: (k / (pts.length - 1)) * VIEW_W, y: base - p.r * height }));
-    poly.push({ x: VIEW_W, y: VIEW_H });
-    g.fillStyle(color).fillPoints(poly, true);
-  }
-
   /** 1. A night valley; a thin crack of light opens in the sky. */
   private paintValley(g: Phaser.GameObjects.Graphics): void {
-    this.sky(g, 0x060a1c, 0x1b2546);
-    this.ridge(g, 170, 50, 0x111a33, 3);
-    this.ridge(g, 195, 30, 0x0a1124, 11);
+    paintSky(g, 0x060a1c, 0x1b2546);
+    paintRidge(g, 170, 50, 0x111a33, 3);
+    paintRidge(g, 195, 30, 0x0a1124, 11);
     const crack = this.add.graphics();
     this.layer.add(crack);
     const x = VIEW_W / 2;
@@ -188,9 +160,9 @@ export class IntroScene extends Phaser.Scene {
 
   /** 2. Many small gates glow along the hills. */
   private paintGates(g: Phaser.GameObjects.Graphics): void {
-    this.sky(g, 0x0a0d24, 0x2a2350);
-    this.ridge(g, 150, 40, 0x18183a, 5);
-    this.ridge(g, 185, 35, 0x0f1029, 9);
+    paintSky(g, 0x0a0d24, 0x2a2350);
+    paintRidge(g, 150, 40, 0x18183a, 5);
+    paintRidge(g, 185, 35, 0x0f1029, 9);
     const glow = this.add.graphics();
     this.layer.add(glow);
     const spots = [[60, 150], [120, 168], [185, 140], [250, 162], [318, 146], [380, 170], [430, 150], [95, 190], [290, 192], [210, 186]];
@@ -205,8 +177,8 @@ export class IntroScene extends Phaser.Scene {
 
   /** 3. A lantern-lit house and a small figure. */
   private paintHouse(g: Phaser.GameObjects.Graphics): void {
-    this.sky(g, 0x070a18, 0x161d36);
-    this.ridge(g, 175, 25, 0x0d1428, 13);
+    paintSky(g, 0x070a18, 0x161d36);
+    paintRidge(g, 175, 25, 0x0d1428, 13);
     g.fillStyle(0x101a14).fillRect(0, 196, VIEW_W, VIEW_H - 196);
     const hx = 196, hy = 196;
     g.fillStyle(0x2b1f24).fillRect(hx, hy - 46, 76, 46);

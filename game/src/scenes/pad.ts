@@ -9,7 +9,9 @@ import { padFrame, type PadFrame } from '../game/padMap';
 export function readPad(scene: Phaser.Scene): PadFrame | null {
   const gp = scene.input.gamepad;
   if (!gp || gp.total === 0) return null;
-  const pad = gp.getAll().find((p) => p?.connected);
+  // Phaser keeps an unplugged pad with its last buttons and sticks held, so ask the browser too.
+  const live = navigator.getGamepads();
+  const pad = gp.getAll().find((p) => p?.connected && live[p.index]?.connected);
   if (!pad) return null;
   markPadSeen();
   const f = padFrame(pad.buttons.map((b) => b.value), pad.axes.map((a) => a.getValue()));

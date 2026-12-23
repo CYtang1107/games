@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { startGame } from './start';
+import { settle, startGame, tap } from './start';
 
 const url = '/src/game/runtime.ts';
 
@@ -31,7 +31,7 @@ test('reaching rank C offers the class paths; the pick is saved, worn and shown 
   const shown = await texts();
   for (const name of ['Warden', 'Hunter', 'Arcanist', 'Recommended']) expect(shown).toContain(name);
   // The first choice cannot be closed.
-  await page.keyboard.press('Escape');
+  await tap(page, 'Escape');
   expect(await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('ui').panel)).toBe('class');
   if (shots) await page.screenshot({ path: shots + '/class-choice.png' });
 
@@ -49,6 +49,7 @@ test('reaching rank C offers the class paths; the pick is saved, worn and shown 
     return x < 167 ? 'warden' : x < 313 ? 'hunter' : 'arcanist';
   });
   await page.waitForFunction(() => (globalThis as any).ascentGame.scene.getScene('ui').panel === 'none');
+  await settle(page); // the ring follows on the next frame
   const after = await page.evaluate(async (url) => {
     const s = (await import(url)).session();
     const w = (globalThis as any).ascentGame.scene.getScene('world');
@@ -63,7 +64,7 @@ test('reaching rank C offers the class paths; the pick is saved, worn and shown 
   await startGame(page);
   await page.waitForFunction(() => !!(globalThis as any).ascentGame?.scene.getScene('world')?.player);
   expect(await page.evaluate(async (url) => (await import(url)).session().core.state.player.calling, url)).toBe(picked);
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   expect(await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('ui').panel)).toBe('none');
 
   // Status shows the path, with a way to change it.
@@ -75,7 +76,7 @@ test('reaching rank C offers the class paths; the pick is saved, worn and shown 
   const name = picked.charAt(0).toUpperCase() + picked.slice(1);
   await expect.poll(texts).toContain(`Path: ${name}`);
   expect(await texts()).toContain('[Change path]');
-  await page.waitForTimeout(150);
+  await settle(page, 150);
   if (shots) await page.screenshot({ path: shots + '/class-status.png' });
   expect(errors).toEqual([]);
 });

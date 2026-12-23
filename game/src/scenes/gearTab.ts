@@ -1,3 +1,5 @@
+import { getLang } from '../i18n';
+import { nameText } from '../i18n/names';
 import { loc } from './awakeningPanel';
 import { rarityIndex } from '../core/types';
 import { bonus,gearTitle } from '../core/adventure';
@@ -123,7 +125,8 @@ export class GearTab {
       const key = `slot:${slot}`;
       const cell = this.cell(x, y, g ? RARITY_COLOR[g.rarity] : EMPTY_SLOT_COLOR, this.st.selected === key);
       if (g) this.kit.layer.add(this.icon(x + CELL / 2, y + CELL / 2, gearIcon(g.baseId), 1));
-      this.kit.text(x + CELL / 2, y + 23, cap(t(`slot.${slot}`)), small ? '#d7e6f2' : '#a3b7cb', small ? 7 : 8).setOrigin(0.5, 0);
+      const label = this.kit.text(x + CELL / 2, y + 23, cap(t(`slot.${slot}`)), small ? '#d7e6f2' : '#a3b7cb', small ? 7 : 8).setOrigin(0.5, 0);
+      if (small) label.setStroke('#172942', 3); // readable over the moon
       if (!g) return;
       const lines = () => [...this.gearLines(g, false), { text: t(touch.active ? 'gear.unequipHintTouch' : 'gear.unequipHint'), color: '#a3b7cb' }];
       this.interact(cell, key, x, y, lines, RARITY_COLOR[g.rarity], () => {
@@ -135,7 +138,8 @@ export class GearTab {
     const d = this.core.derivedStats();
     const stats = this.kit.text(30, 199, t('gear.stats', { atk: d.attack, def: d.defense, hp: d.maxHp }), '#e8f5e0');
     // Kept left of the tomes row: wider Chinese and Japanese text drops a size.
-    if (stats.width > 124) stats.setStyle(this.kit.style(8)).setColor('#e8f5e0');
+    if (stats.width > 116) stats.setStyle(this.kit.style(8)).setColor('#e8f5e0');
+    if (stats.width > 116) stats.setScale(116 / stats.width, 1);
   }
 
   // ---- right: bag, materials, tomes ----
@@ -146,15 +150,17 @@ export class GearTab {
     if(this.st.sort)gear.sort((a,b)=>rarityIndex(b.rarity)-rarityIndex(a.rarity));
     // Accessories: the helm and charm boss pieces.
     const labels=[loc('All','全部','全て'),loc('Weapon','武器','武器'),loc('Armor','护甲','防具'),loc('Tool','工具','道具'),loc('Accessory','饰品','装飾品')];
-    const filter=this.kit.button(334,38,'['+(labels[i]??labels[0])+']',()=>{
+    // Chinese and Japanese letters are taller: a little lower, clear of the tabs.
+    const top=getLang()==='en'?38:40;
+    const filter=this.kit.button(334,top,'['+(labels[i]??labels[0])+']',()=>{
       this.st.filter=(i+1)%BAG_FILTERS.length;this.st.page=0;this.st.selected=null;this.kit.redraw();
     });
     // The longest label shrinks so it never runs into the sort button.
     if(filter.width>54)filter.setScale(54/filter.width,1);
-    this.kit.button(392,38,this.st.sort?loc('[Rarity]','[品质]','[レア度]'):loc('[Order]','[获取顺序]','[入手順]'),()=>{
+    this.kit.button(392,top,this.st.sort?loc('[Rarity]','[品质]','[レア度]'):loc('[Order]','[获取顺序]','[入手順]'),()=>{
       this.st.sort=!this.st.sort;this.st.page=0;this.st.selected=null;this.kit.redraw();
     });
-    this.kit.text(BAG_X, 38, t(touch.active ? 'gear.bagTouch' : 'gear.bag'), '#7de5da');
+    this.kit.text(BAG_X, top, t(touch.active ? 'gear.bagTouch' : 'gear.bag'), '#7de5da');
     const pages = Math.max(1, Math.ceil(gear.length / BAG_PAGE));
     this.st.page = Math.min(this.st.page, pages - 1);
     const shown = gear.slice(this.st.page * BAG_PAGE, (this.st.page + 1) * BAG_PAGE);
@@ -235,7 +241,7 @@ export class GearTab {
 
   private gearLines(g: Gear, compare: boolean): TipLine[] {
     const lines: TipLine[] = [
-      { text: gearTitle(g), color: hex(RARITY_COLOR[g.rarity]) },
+      { text: nameText(gearTitle(g)), color: hex(RARITY_COLOR[g.rarity]) },
       { text: cap(t('gear.tipLine', { rarity: rarityWord(g.rarity), type: gearTypeWord(g.baseId), stat: this.statText(g) }).trim()), color: '#e8f5e0' },
       ...g.affixes.map((a) => ({ text: `${tomeLabel(a)}: ${affixEffectText(a.affixId, a.tier)}`, color: '#c8d8e0' })),
       ...setLines(g.baseId, this.wornSets()).map((l, i) => ({ text: l.text, color: i === 0 ? (l.on ? '#ffd36b' : '#c9a85a') : l.on ? '#8ce5c4' : '#7f8c99' })),
@@ -255,7 +261,7 @@ export class GearTab {
     }
     const worn = this.equipped(g.slot);
     if (compare && worn && worn.id !== g.id) {
-      lines.push({ text: t('gear.tipEquipped', { name: gearTitle(worn), stat: this.statText(worn) }).replace(/\s+\)/, ')').replace(/\s+）/, '）'), color: '#a3b7cb' });
+      lines.push({ text: t('gear.tipEquipped', { name: nameText(gearTitle(worn)), stat: this.statText(worn) }).replace(/\s+\)/, ')').replace(/\s+）/, '）'), color: '#a3b7cb' });
     }
     return lines;
   }

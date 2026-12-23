@@ -18,6 +18,8 @@ export function objective(id:ReturnType<typeof goal>){
     case 'east':return loc('Take the road east to the Ashen Highlands','沿东边的路前往灰烬高地','東の道から灰の高地へ向かおう');
     case 'coast':return loc('Take the road to the Sunken Coast','沿道路前往沉没海岸','道を進んで沈んだ海岸へ向かおう');
     case 'west':return loc('Rank trial at home • take the road west','晋级试炼在家园 • 沿西边的路回去','昇格試練は故郷で • 西の道を戻ろう');
+    case 'finale':return loc('First Gate open • north field','第一道传送门已开启 • 北边原野','最初のゲートが開いた • 北の野原');
+    case 'finaleHome':return loc('The First Gate is open at home • go back west','家园的第一道传送门已开启 • 往西回去','故郷で最初のゲートが開いた • 西へ戻ろう');
     case 'trial':return loc('Enter the gold rank trial','进入金色晋级试炼','金色の昇格試練に挑もう');
     case 'gate':return loc(`${use} at a gate • hunt guardians`,`到传送门按 ${use} 挑战守护者`,`ゲートで ${use} • 守護者に挑もう`);
     case 'guardian':return loc('Explore • find the guardian','探索地牢 • 寻找守护者','探索して守護者を探そう');

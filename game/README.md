@@ -15,6 +15,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - `npm run preview` â€” serve the built copy
 - `npm test` â€” run all tests
 - `npm run test:watch` â€” re-run tests on save
+- `npm run e2e` â€” play the game in Edge (Playwright). In a browser test, wait with `settle`, `tap` and `click` from `e2e/start.ts`, not `page.waitForTimeout`: they count the game's own time and frames, so a busy machine does not break them. Setting `E2E_FRAME_MS=150` (with `--timeout=180000`) draws a frame only every 150 ms, which brings out timing mistakes on purpose.
 - `npm run typecheck` â€” TypeScript check
 
 ## How to play
@@ -25,6 +26,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - On a touch screen: stick bottom left; ATK, ROLL, E and SYS buttons on the right; tap a hotkey box to cast.
 - Fish at the river, mine in the cave to the north-east, fight in the forest, smith and work tomes at the anvil in the house.
 - Gates (purple portals) open each in-game day (20 minutes of play). Inside: beat the boss and step into its light to clear the gate, or take the blue portal home with your loot. Falling in a gate loses that gate's loot.
+- **Rifts.** From level 3 (after the first quests) a rift opens in every region each in-game day, marked on the map. Break its seal with **E** and beat three waves; the last is led by an elite. Closing it gives Essence (6 at home, 12 in the Highlands, 20 on the coast), a tome, and mythril ore in the Highlands (1) and on the coast (2). Falling, walking far off or entering a gate seals it again and the waves start over.
 - Reaching a rank's level opens a trial gate (gold); clearing it ranks you up. Ranks run E, D (level 10), C (21), B (34), A (50) and S (70); each step takes clearly more play than the last. Gate labels wear their rank's colour.
 - The game saves every minute, when you enter or leave a gate, and when the page is hidden or closed.
 
@@ -47,7 +49,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 - **Map.** A minimap sits at the top right. **M** (or a tap on the minimap) opens the full map with a legend. Inside a gate, rooms appear on the map once you step into them, and the explored rooms are saved with the gate run.
 - **Controls list.** A list of the keys sits under the minimap. **H** hides or shows it (remembered in this browser). It is not shown on touch screens, which have labelled buttons.
 - **Clock.** The in-game time sits under the minimap (each 20-minute day runs 06:00 to 06:00; blue at night). It stands still inside gates.
-- **Languages.** English, Simplified Chinese and Japanese. The game starts in your browser's language; switch with the Language button in the System panel (Tab). Menus and messages are translated; monster, item and skill names stay in English.
+- **Languages.** English, Simplified Chinese and Japanese. The game starts in your browser's language; switch with the Language button in the System panel (Tab). Menus, messages and names are translated (`src/i18n/names.ts` turns the data's English names into the player's language on the screen; saves keep the English ones). A skill Claude or the player named keeps that name.
 - **Sound and music.** Retro chiptune made in code (no audio files): day, night, gate and boss themes, plus an Ashen Highlands theme, a tower theme for the Ascension Tower and the Weekly Climb (boss floors keep the boss theme) and a calm title theme, all cross-fading, and a sound for every action. Music and Effects volume are in the System panel; N mutes. Sound starts after your first click or key press.
 - **Zoom.** The world is drawn at 1.5× by default. The mouse wheel or **+** / **-** switches between 1×, 1.5× and 2×; the HUD and panels never zoom. The choice is kept in this browser.
 - **Dying and shrines.** At 0 HP the screen fades and **YOU DIED** names what beat you. Pick an attuned shrine to wake beside it with full HP and 2 seconds of safety. Press **E** at a waystone to attune to it: the home region has Home (attuned from the start), Riverside and Cave Mouth, and future towns and villages add their own. Dying costs nothing extra; falling in a gate still loses that gate's loot.
@@ -62,7 +64,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Weapons and gear
 
-- **Six weapon types**, each made in copper and iron at the anvil (iron needs Smithing 5): sword, dagger, axe, spear, hammer and bow. Bare hands punch.
+- **Six weapon types**, each made in copper, iron (Smithing 5) and mythril (Smithing 12) at the anvil. Mythril weapons and armor are only made there, never dropped or sold, and sit just under the tier III boss sets. The types: sword, dagger, axe, spear, hammer and bow. Bare hands punch.
 - **Tap** attack (Space, J, left click or ATK) to strike at once. **Hold** it for a quarter second or more: a charge bar fills under you and you move at half speed; let go for the weapon's hold attack. Guarding, rolling or opening a panel cancels a charge.
   - Sword: slash; hold for a **dash slash** that cuts through everything on the way and cannot be hit.
   - Dagger: quick **double stab** with extra crit; hold to **throw 3 knives** in a fan.
@@ -108,12 +110,13 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 ## Controller and settings
 
 - **Game pad** (Xbox or PlayStation layout, "standard" mapping; PlayStation buttons sit in the same places: Cross = A, Circle = B, Square = X, Triangle = Y, L1/L2 = LB/LT, R1/R2 = RB/RT). Phaser's gamepad plugin reads the first connected pad.
-  - Left stick or d-pad: move. A (hold): attack and the weapon hold attacks. B: roll. LB or LT (hold): guard. X (hold): interact.
+  - Left stick (any angle) or d-pad: move. A (hold): attack and the weapon hold attacks. B: roll. LB or LT (hold): guard. X (hold): interact.
   - Skill slots 1-4: Y, RB, RT, R3 (click the right stick). L3 (click the left stick): soul skill. Every slot is one press away, with no modifier to hold.
   - Right stick: aim. The hero faces where it points, and the bow shoots straight that way instead of auto-aiming.
-  - Start: System panel. Back / Select: map.
+  - Start: System panel (LB and RB change tabs, there and at the anvil). Back / Select: map.
+  - Taking a hit and heavy blows vibrate the pad (Settings: Shake, vibration). Unplugging it pauses the game. A button still held when a panel closes does nothing until it is pressed again.
   - In panels (System tabs, Gear, Merchant, Quest board, Lucky Draw, anvil, choice cards, Settings) the d-pad or stick moves a gold focus between the buttons, A presses the focused one, B goes back. On the death screen up/down pick a shrine and A wakes there. On the title the d-pad moves the selection and A chooses. Fishing: A casts and reels, B leaves.
-  - The keys help (under the minimap) shows pad buttons after the pad was used, and keyboard keys again after a key or mouse press. A System line, and a line on the title, say when a controller is detected.
+  - Prompts, the hotbar and the keys help (under the minimap) show pad buttons after the pad was used, and keyboard keys again after a key or mouse press. A System line, and a line on the title, say when a controller is detected.
 - **Settings** (title menu, or [ Settings ] on the System panel's Status tab): fullscreen (also F11 or Alt+Enter), music and effects volume, sound on/off (N still mutes), screen shake, reduced motion (starts from the system setting), language, and Change keys.
 - **Change keys**: every action (move, attack, guard, roll, interact, skills 1-4, soul skill, System, map) has a main and a second key. Choose a slot and press a key; Esc cancels, Backspace clears a second key. A key another action already uses is refused (the line says which action has it); Esc, Enter, Backspace, Delete, F11, N, H and +/- are kept for menus and hotkeys. Reset to defaults restores the table. The mouse buttons stay as they are; pad buttons are not rebindable.
 - All of this is kept in the browser (`ascent.keys`, `ascent.display`, with `ascent.audio` and `ascent.lang`), never in the save, and changes nothing in play. A stored fullscreen choice is applied on the first click or key press (browsers need one).
@@ -121,7 +124,7 @@ Plan 1 (rules core), Plan 2 (the playable game: home region, gates, skills, tome
 
 ## Achievements
 
-- 60 achievements cover the first-steps quests, combat, every boss and the depths, the Weekly Climb, rank ups, class paths, shades, the Ashen Highlands, the Sunken Coast, the Hunter's Codex, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, and four secret ones. Every rank up to S and every rank boss has one.
+- 62 achievements cover the first-steps quests, combat, every boss and the depths, the Weekly Climb, rank ups, class paths, shades, the Ashen Highlands, the Sunken Coast, the Hunter's Codex, skills, gear, crafting, fishing, mining, the Lucky Draw, the quest board, rune locks and slider puzzles, Luck, one mastery per weapon kind, the First Gate, and five secret ones. Every rank up to S and every rank boss has one.
 - An unlock slides a small "Achievement unlocked" toast in at the top right, under the minimap and clear of the boss HP bar, with a chime. Toasts queue one at a time and wait while a panel, the map, the death screen or a boss entrance is up.
 - System panel > Achievements: unlocked and total counts, a grid of every achievement (locked ones greyed, secret ones "???" until earned), and the name, description and unlock date of the one under the pointer or the pad focus.
 - The rules live in `src/core/achievements.ts` and read the counters the save already keeps (play counts, boss record, rank, skills, gear). Moments the state cannot prove later (a boss beaten without a hit, a soul cast, a Legendary from the draw, a claimed quest, a solved puzzle) are noticed by GameCore as they happen.
@@ -200,6 +203,16 @@ A third overworld region past the Highlands (world/coastMap.ts, world/regions.ts
 - Coast gates open from rank A, are rank A up to the player's rank, and are never trials.
 - From rank A until the first visit (after the Highlands) the journal goal is "Take the road to the Sunken Coast", and its arrow follows the road that leads there.
 - Save v15 (the migration only bumps the version). Codex: the region and its three shrines. Achievements: Tidewalker (reach the coast), Lighthouse Keeper (attune all three coast shrines).
+
+## The First Gate
+
+The final boss and the ending. A ring of old stone stands in the north field at home from day one.
+
+- **Three marks** open it: rank S, the Eclipse Monarch beaten, all five guardian souls. Interact with the ring to read what is missing (`src/core/finale.ts`, `src/scenes/sealedGate.ts`).
+- **The First Climber** fights in three phases: charges and a crescent; the guardians' own moves; then the open Gate, whose waves of dark spare only the lit circles and leave the Climber stunned (`src/game/finalePatterns.ts`, `src/scenes/FinaleScene.ts`). Falling sends you home with nothing lost.
+- **Two endings.** Take the watch or break the Gate (`src/scenes/EndingScene.ts`). The win is saved before the pictures play. Come back for the other one.
+- **Rewards.** First win: 500 Essence, 5 mythril, a tier III tome and the Climber's Oath, a Legendary charm found nowhere else. A rematch pays 60 Essence and 1 mythril, once a game day.
+- The boss is not in `MONSTERS` or `BOSS_IDS`, and the fight is not an `activeGate`. `e2e/finale.spec.ts` plays it through.
 
 ## Story intro and first steps
 

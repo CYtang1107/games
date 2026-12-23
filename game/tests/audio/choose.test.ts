@@ -16,6 +16,11 @@ describe('pickTrack', () => {
     expect(pickTrack({ ...base, inGate: true, tower: true, region: 'ash' })).toBe('tower');
     expect(pickTrack({ ...base, inGate: true, region: 'ash' })).toBe('gate');
   });
+  it('plays tower music at the First Gate, and boss while the Climber fights', () => {
+    expect(pickTrack({ ...base, finale: true, region: 'home', night: true })).toBe('tower');
+    expect(pickTrack({ ...base, finale: true, bossNear: true })).toBe('boss');
+    expect(pickTrack({ ...base, finale: true, bossNear: true, dead: true })).toBeNull();
+  });
   it('plays title on the title screen, and nothing when dead', () => {
     expect(pickTrack({ ...base, title: true })).toBe('title');
     expect(pickTrack({ ...base, inGate: true, tower: true, dead: true })).toBeNull();

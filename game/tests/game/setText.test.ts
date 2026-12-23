@@ -24,7 +24,7 @@ describe('set tooltip lines', () => {
 
   it('is translated', () => {
     setLang('zh', store);
-    expect(setLines('slime_king_helm', { slime_king: 1 })[0]!.text).toBe('Royal Gel套装（已穿 1/4）');
+    expect(setLines('slime_king_helm', { slime_king: 1 })[0]!.text).toBe('皇家凝胶套装（已穿 1/4）');
     setLang('ja', store);
     expect(setLines('slime_king_helm', { slime_king: 1 })[1]!.text).toBe('2個：ボスへのダメージ +10%');
     setLang('en', store);

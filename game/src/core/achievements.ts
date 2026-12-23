@@ -8,6 +8,7 @@ import { DEPTH_BOSS_IDS, bossName } from './bosses';
 import { GEAR_SLOTS, RANKS, rankIndex, type GameState, type Rank } from './types';
 import { ASH_SHRINES, COAST_SHRINES } from '../world/shrines';
 import { codexComplete } from './codex';
+import { finaleWon } from './finale';
 
 export interface AchievementText { en: string; zh: string; ja: string }
 
@@ -112,6 +113,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   ...([[10, 'Spire Climber', 'silver'], [25, 'Cloud Walker', 'mythril'], [50, 'Top of the World', 'tome_ascendant']] as const).map(([n, name, icon]) =>
     ach(`tower_${n}`, name, icon, `Reach floor ${n} of the Ascension Tower.`, `抵达登天之塔第 ${n} 层。`, `昇天の塔の${n}階に到達する。`,
       (s) => (s.towerBest ?? 0) >= n)),
+  ach('ten_winters', 'Ten Winters', 'climbers_oath', 'Relieve the First Climber.', '接替最初的攀登者。', '最初の登攀者の任を解く。', (s) => finaleWon(s)),
   ach('weekly_climber', 'Weekly Climber', 'tome_haste', 'Clear floor 10 in a Weekly Climb.', '在每周攀登中通过第 10 层。', 'ウィークリークライムで10階を突破する。',
     (s) => (s.weekly?.best ?? 0) >= 10 || (s.weekly?.paid.includes(10) ?? false)),
   // Rank
@@ -170,6 +172,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   ach('close_shave', 'Close Shave', 'tome_vampiric', 'Defeat a boss while at low HP.', '在低生命值时击败首领。', 'HPが少ない状態でボスを倒す。', undefined, true),
   ach('bare_knuckles', 'Bare Knuckles', 'tome_vigor', 'Defeat a boss with no weapon equipped.', '不装备武器击败首领。', '武器なしでボスを倒す。', undefined, true),
   ach('hoarder', "Dragon's Hoard", 'silver', 'Hold 10,000 Essence at once.', '同时持有 10,000 精华。', 'エッセンスを10,000所持する。', (s) => s.loot.essence >= 10000, true),
+  ach('both_roads', 'Both Roads', 'eclipse_monarch_charm', 'See both endings of the First Gate.', '见证第一道传送门的两种结局。', '最初のゲートの二つの結末を見る。', (s) => (s.finale?.endings.length ?? 0) >= 2, true),
   ach('patient_angler', 'Still Waters', 'moonfish', 'Wait 45 seconds for a bite, and land the fish.', '等待 45 秒才咬钩，并把鱼钓上来。', '45秒待って食いついた魚を釣り上げる。', undefined, true),
 ];
 

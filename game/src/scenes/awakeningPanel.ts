@@ -1,3 +1,5 @@
+import { nameText } from '../i18n/names';
+import { promptKey } from './quests';
 import { eligible, FUSIONS, SOUL_NAMES } from '../core/awakening';
 import { getLang } from '../i18n';
 import { session } from '../game/runtime';
@@ -17,7 +19,7 @@ export function awakeningPanel(k:PanelKit, fusion:boolean):void {
   ];
   const names=fusion?FUSIONS.map(r=>r.name):SOUL_NAMES;
   k.text(32,44,fusion?loc('Know both skills to fuse. You keep the originals.','学会两种技能即可融合，保留原技能。','両方のスキルを覚えると合成可能。元のスキルも残ります。'):
-    loc('Defeat each boss to unlock its soul. Press R to cast.','击败首领解锁灵魂，按 R 释放。','ボスを倒して魂を解放。Rで発動。'),'#ffdb97');
+    loc(`Defeat each boss to unlock its soul. Press ${promptKey('soul')} to cast.`,`击败首领解锁灵魂，按 ${promptKey('soul')} 释放。`,`ボスを倒して魂を解放。${promptKey('soul')}で発動。`),'#ffdb97');
   names.forEach((name,i)=>{
     const n=i+1,c=GEMS[i]!,col='#'+c.toString(16);
     const recipe=FUSIONS[i]!;
@@ -38,9 +40,9 @@ export function awakeningPanel(k:PanelKit, fusion:boolean):void {
       k.layer.add(rune);
     }else k.layer.add(k.scene.add.image(49,y+14,'warden'+n).setScale(1.45).setAlpha(selected||ready?1:.4));
     if(!fusion)k.layer.add(k.scene.add.image(49,y+14,'light').setDisplaySize(38,38).setTint(c).setAlpha(ready?.25:.06));
-    k.text(68,y+4,(fusion?'':'B'+n+'  ')+name,col);
+    k.text(68,y+4,(fusion?'':'B'+n+'  ')+nameText(name),col);
     const parts=[recipe.action,recipe.extra];
-    const desc=fusion?parts.map(a=>(st.skills.some(sk=>sk.action===a)?'+ ':'- ')+a).join('    ')+'    /    '+recipe.element:descriptions[i]!;
+    const desc=fusion?parts.map(a=>(st.skills.some(sk=>sk.action===a)?'+ ':'- ')+nameText(a)).join('    ')+'    /    '+nameText(recipe.element):descriptions[i]!;
     k.text(68,y+16,desc,'#bcd0de');
     const action=selected?(fusion?loc('Learned','已学会','習得済'):loc('Equipped','已装备','装備中')):
       ready?(fusion?loc('Fuse','融合','合成'):loc('Equip','装备','装備')):loc('Locked','未解锁','未解放');
@@ -54,5 +56,5 @@ export function awakeningPanel(k:PanelKit, fusion:boolean):void {
     }
   });
   k.text(32,228,fusion?loc('Assign in Status. + known   - missing','在状态中设置快捷键。+ 已学会   - 未学会','ステータスで設定。+ 習得済   - 未習得'):
-    loc('Shared cooldown 30s  /  Tap the R slot to cast','共享冷却 30 秒，点击 R 栏释放','共通の再使用時間30秒。R枠をタップして発動'),'#87d6ca');
+    loc(`Shared cooldown 30s  /  ${promptKey('soul')} or its slot casts`,`共享冷却 30 秒，按 ${promptKey('soul')} 或点击其栏位释放`,`共通の再使用時間30秒。${promptKey('soul')}か枠をタップで発動`),'#87d6ca');
 }

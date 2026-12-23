@@ -43,7 +43,16 @@ export class PanelFocus {
     const items = this.items();
     if (!items.length) return;
     const i = this.current ? items.indexOf(this.current) : -1;
-    const next = items[i === -1 && this.at ? nearestTo(items.map(rect), this.at) : nextFocus(items.map(rect), i, dir)] ?? null;
+    this.focus(items[i === -1 && this.at ? nearestTo(items.map(rect), this.at) : nextFocus(items.map(rect), i, dir)] ?? null);
+  }
+
+  /** Focus the open tab (its label is in <>), or else the panel's first control. */
+  start(): void {
+    const items = this.items();
+    this.focus(items.find((o) => o instanceof Phaser.GameObjects.Text && /^<.*>$/.test(o.text)) ?? items[0] ?? null);
+  }
+
+  private focus(next: Clickable | null): void {
     if (next === this.current) return;
     this.leave();
     this.current = next;

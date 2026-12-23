@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { startGame } from './start';
+import { settle, startGame, tap } from './start';
 
 const url = '/src/game/runtime.ts';
 const shots: string | undefined = (globalThis as any).process?.env?.SHADE_SHOTS;
@@ -48,7 +48,7 @@ test('an active shade follows the player across the overworld, idles in town and
     return { hp: m.hp, calm: w.shadesCalm(w.player.x, w.player.y) };
   });
   expect(calm.calm).toBe(true);
-  await page.waitForTimeout(1500);
+  await settle(page, 1500);
   expect(await page.evaluate(() => (globalThis as any).__townMonster.hp)).toBe(calm.hp);
   await page.evaluate(() => {
     const m = (globalThis as any).__townMonster;
@@ -69,17 +69,15 @@ test('an active shade follows the player across the overworld, idles in town and
     return { x: w.player.x, y: w.player.y, calm: w.shadesCalm(w.player.x, w.player.y) };
   });
   expect(from.calm).toBe(false);
-  await page.keyboard.down('d');
-  await page.waitForTimeout(900);
-  await page.keyboard.up('d');
-  await page.waitForTimeout(500);
+  await tap(page, 'd', 900);
+  await settle(page, 500);
   const walked = await page.evaluate((from) => {
     const w = (globalThis as any).ascentGame.scene.getScene('world');
     return Math.round(Math.hypot(w.player.x - from.x, w.player.y - from.y));
   }, from);
   expect(walked).toBeGreaterThan(30);
   expect((await shades(page))[0].d).toBeLessThanOrEqual(45);
-  await page.waitForTimeout(150);
+  await settle(page, 150);
   if (shots) await page.screenshot({ path: shots + '/shade-following.png' });
 
   // A field monster beside the player outside town: the shade goes for it; the player never swings.
@@ -91,7 +89,7 @@ test('an active shade follows the player across the overworld, idles in town and
     return m.hp;
   });
   await page.waitForFunction((hp) => (globalThis as any).__target.hp < hp, hp, { timeout: 10_000 });
-  await page.waitForTimeout(200);
+  await settle(page, 200);
   if (shots) await page.screenshot({ path: shots + '/shade-fighting-overworld.png' });
   // The shade lands the killing blow and takes a quarter of the kill XP, as in gates.
   const xp = await page.evaluate(() => { const m = (globalThis as any).__target; m.hp = 1; return m.def.xp; });
@@ -118,7 +116,7 @@ test('the Training Dummy names itself only when the player is close, clear of th
   await page.goto('/');
   await startGame(page);
   await world(page);
-  await page.waitForTimeout(300);
+  await settle(page, 300);
   expect(await page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('world').dummy.label.visible)).toBe(false);
   if (shots) await page.screenshot({ path: shots + '/dummy-label-far.png' });
   await page.evaluate(() => {
@@ -126,7 +124,7 @@ test('the Training Dummy names itself only when the player is close, clear of th
     w.player.setPosition(w.dummy.x - 30, w.dummy.y + 10);
   });
   await expect.poll(() => page.evaluate(() => (globalThis as any).ascentGame.scene.getScene('world').dummy.label.visible)).toBe(true);
-  await page.waitForTimeout(400);
+  await settle(page, 400);
   // On screen, the label sits left of the minimap's column.
   const placed = await page.evaluate(() => {
     const g = (globalThis as any).ascentGame;

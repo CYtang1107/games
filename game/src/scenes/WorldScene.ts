@@ -1,3 +1,8 @@
+import { ELITE } from '../core/companions';
+import { riftSpot, type RiftFoe } from '../core/rifts';
+import { Rift } from './rift';
+import { FINALE_TILE, finaleOpen, finaleWon } from '../core/finale';
+import { missingLine, SealedGate } from './sealedGate';
 import { outdoors } from './weather';
 import { dressMine } from './stone';
 import Phaser from 'phaser';
@@ -15,7 +20,7 @@ import { monsterName, shrineName, t as tr, type MsgKey } from '../i18n';
 import { HOME_MAP } from '../world/homeMap';
 import { respawnTile, type Shrine } from '../world/shrines';
 import { tileAt, type NamedPoint, type Point, type TileKind, type WorldMap } from '../world/map';
-import { allGateSpawnIds, deathChoices, exitAt, inTown, region, regionMap, regionOfShrine, roadOpen, shrineById, type Region, type RegionId } from '../world/regions';
+import { allGateSpawnIds, deathChoices, exitAt, inTown, townCentre, region, regionMap, regionOfShrine, roadOpen, shrineById, type Region, type RegionId } from '../world/regions';
 import { animateWater, ART_TEXTURE } from './artTiles';
 import { ArenaScene } from './ArenaScene';
 import { rankInk } from '../core/progression';
@@ -30,7 +35,7 @@ export const DUMMY_TILE = { x: 16, y: 24 };
 /** It swings only at a player this close (and only during the guard and parry quests). */
 const DUMMY_RANGE = 3 * TILE;
 
-type GateOutcome = 'GateLeft' | 'GateCleared' | 'GateFailed';
+type GateOutcome = 'GateLeft' | 'GateCleared' | 'GateFailed' | 'FinaleLost' | 'FinaleWon';
 
 export class WorldScene extends ArenaScene {
   map!: WorldMap;
@@ -59,6 +64,13 @@ export class WorldScene extends ArenaScene {
   /** Where the player stood last frame, and the part of a tile walked since the last whole one (the move quest). */
   private lastStep: { x: number; y: number } | null = null;
   private walked = 0;
+  /** The First Gate's broken ring (home only), or null. */
+  sealedGate: SealedGate | null = null;
+  /** Today's rift in this region, or null. */
+  rift: Rift | null = null;
+  private riftKey = '';
+  /** The day and region the log last named a rift, so it says so once. */
+  private riftNoted = '';
 
   constructor() {
     super('world');
@@ -237,8 +249,11 @@ export class WorldScene extends ArenaScene {
     this.drawLabel = undefined;
     this.towerLabel = undefined;
     this.dummy = null;
+    this.sealedGate = null;
     this.lastStep = null;
     this.walked = 0;
+    this.rift = null;
+    this.riftKey = '';
     const wake = data?.wake ? shrineById(data.wake) : undefined;
     const start = wake ? respawnTile(wake) : data?.arrive ?? this.map.playerSpawn;
     this.mining = new Mining();
@@ -256,6 +271,7 @@ export class WorldScene extends ArenaScene {
       this.drawLuckyStand();
       this.drawTowerDoor();
       this.placeDummy();
+      this.sealedGate = new SealedGate(this, this.fx);
     }
     this.drawRoad();
     this.createTown();
@@ -385,10 +401,15 @@ export class WorldScene extends ArenaScene {
   protected onMonsterDied(m: Monster): void {
     const { spawn, def } = m;
     m.destroy();
+    if (this.rift?.owns(spawn.id)) {
+      this.rift.fell(spawn.id);
+      return;
+    }
     this.time.delayedCall(MONSTER_RESPAWN_MS, () => this.spawnMonster(spawn, def.id));
   }
 
   protected onKnockedOut(): void {
+    this.rift?.reset();
     this.stopActivities();
     this.showDeath(this.lastHitBy, false);
   }
@@ -399,12 +420,32 @@ export class WorldScene extends ArenaScene {
   }
 
   /** Back from a gate: rest to full HP. After falling in it, the death screen opens here. */
-  private onReturn(_sys: unknown, data?: { outcome?: GateOutcome; cause?: string | null }): void {
+  private onReturn(_sys: unknown, data?: { outcome?: GateOutcome; cause?: string | null; essence?: number }): void {
     this.player.setVelocity(0, 0);
     // The gate had its own shades: these rise again beside the player, not at the gate mouth.
     this.squad?.clear();
     if (data?.outcome === 'GateFailed') this.showDeath(data.cause ?? null, true);
     else this.player.hp = session().core.derivedStats().maxHp;
+    if (data?.outcome !== 'FinaleLost' && data?.outcome !== 'FinaleWon') return;
+    this.pauseForChoice(false); // the key that ended the scene before does nothing here
+    this.cameras.main.fadeIn(400, 4, 3, 8);
+    const s = session();
+    if (data.outcome === 'FinaleLost') return s.note(tr('finale.letGo'));
+    if (data.essence) s.note(tr('finale.paid', { n: data.essence }));
+    s.note(tr('finale.returned'));
+  }
+
+  /** E at the ring: name what is missing, or step through to the First Climber. */
+  private useSealedGate(): void {
+    const s = session();
+    if (!finaleOpen(s.core.state)) return s.note(missingLine(s.core.state));
+    this.stopActivities();
+    this.rift?.reset();
+    this.player.setVelocity(0, 0);
+    sfx('portal');
+    s.save();
+    this.scene.launch('finale');
+    this.scene.sleep();
   }
 
   private enterGate(gateId: string, resume: boolean): void {
@@ -414,6 +455,7 @@ export class WorldScene extends ArenaScene {
       if (s.core.state.world.activeGate?.gateId !== gateId) return;
     }
     this.stopActivities();
+    this.rift?.reset();
     this.player.setVelocity(0, 0);
     sfx('portal');
     s.save();
@@ -450,11 +492,14 @@ export class WorldScene extends ArenaScene {
     this.updateDummy(now);
     // Like the dummy's, the tower's name shows only within 3 tiles of its door.
     this.towerLabel?.setVisible(inReach(this.player.x, this.player.y, this.towerDoor.x, this.towerDoor.y, 3 * TILE));
+    this.sealedGate?.update(s.core.state, this.player);
     this.mineBar.clear();
     if (this.mining.progress === 0) this.mineQuarter = 0;
     this.refreshOres(now);
     this.refreshGates();
     this.refreshShrines();
+    this.refreshRift();
+    this.rift?.update(now);
     if (this.walkRoad(now)) return;
 
     if (this.uiOpen) return;
@@ -670,7 +715,7 @@ export class WorldScene extends ArenaScene {
       const title = tr(`v.${sign.kind}`);
       // Used from below or beside, never from behind the stall.
       spots.push({ x: sign.x, y: sign.y, range: 24, usable: this.player.y > sign.y - 8,
-        item: { prompt: 'E  ' + title, run: () => this.game.events.emit('openTown', sign.kind) } });
+        item: { prompt: '{key}: ' + title, run: () => this.game.events.emit('openTown', sign.kind) } });
     }
     if (this.drawLabel) spots.push({ x: DRAW_X, y: DRAW_Y, range: 26, usable: this.player.x < 4 * TILE,
       item: { prompt: tr('prompt.draw'), run: () => this.game.events.emit('openDraw') } });
@@ -685,6 +730,11 @@ export class WorldScene extends ArenaScene {
       if (sp) spots.push({ x: (sp.x + 0.5) * TILE, y: (sp.y + 0.5) * TILE, range: 18,
         item: { prompt: tr(g.trial ? 'prompt.trialGate' : 'prompt.gate', { rank: g.rank }), run: () => this.enterGate(g.id, false) } });
     }
+    const ring = this.sealedGate;
+    if (ring) spots.push({ x: ring.x, y: ring.y, range: 26,
+      item: { prompt: tr(!finaleOpen(s.core.state) ? 'prompt.finaleSealed' : finaleWon(s.core.state) ? 'prompt.finaleAgain' : 'prompt.finale'), run: () => this.useSealedGate() } });
+    const rift = this.rift;
+    if (rift) spots.push({ x: rift.x, y: rift.y, range: 20, usable: rift.wave === 0, item: { prompt: tr('prompt.rift'), run: () => rift.begin() } });
     return nearestSpot(this.player.x, this.player.y, spots);
   }
 
@@ -727,7 +777,8 @@ export class WorldScene extends ArenaScene {
   protected mapMarkers(): MapMarker[] {
     const s = session();
     const out: MapMarker[] = [{ x: this.map.anvil.x, y: this.map.anvil.y, kind: 'anvil' }];
-    if (this.region.id === 'home') out.push({ ...DRAW_TILE, kind: 'draw' });
+    if (this.region.id === 'home') out.push({ ...DRAW_TILE, kind: 'draw' }, { ...FINALE_TILE, kind: 'finale' });
+    if (this.rift) out.push({ ...this.rift.at, kind: 'rift' });
     for (const e of this.region.exits) out.push({ ...e.tiles[Math.floor(e.tiles.length / 2)]!, kind: 'road', to: e.to });
     for (const o of this.map.oreNodes) out.push({ x: o.x, y: o.y, kind: this.ores.available(o.id, s.time) ? 'ore' : 'spent' });
     for (const g of s.core.state.world.gates) {
@@ -757,10 +808,49 @@ export class WorldScene extends ArenaScene {
     const shrines = this.region.shrines.filter((sh) => attuned.includes(sh.id))
       .map((sh) => ({ x: (sh.x + 0.5) * TILE, y: sh.y * TILE + 8, radius: 36 }));
     const stand = this.region.id === 'home' ? [{ x: DRAW_X, y: DRAW_Y-10, radius: 43 }] : [];
-    return [...super.lightSources(), ...gates, ...shrines, ...stand];
+    return [...super.lightSources(), ...gates, ...shrines, ...stand, ...(this.sealedGate?.light(session().core.state) ?? [])];
   }
 
   /** Draw a portal for each open gate; redraw when the list of gates changes. */
+  /** Open today's rift, or take it away once it is closed (never in the middle of its waves). */
+  private refreshRift(): void {
+    if (this.rift && this.rift.wave > 0) return;
+    const s = session();
+    const here = this.region.id;
+    const open = s.core.riftOpen(here);
+    const key = open ? `${here}:${s.core.state.world.day}` : '';
+    if (key === this.riftKey) return;
+    this.riftKey = key;
+    this.rift?.destroy();
+    this.rift = null;
+    if (!open) return;
+    const avoid = [...this.map.gateSpawns, ...this.region.shrines, ...this.region.exits.flatMap((e) => e.tiles), this.map.playerSpawn, this.map.anvil, ...(here === 'home' ? [FINALE_TILE] : [])];
+    const at = riftSpot(this.map, s.core.state.world.day, here, townCentre(here), avoid);
+    if (!at) return;
+    this.rift = new Rift(this, at, {
+      fx: this.fx, player: this.player, kinds: this.region.monsters, note: (text) => s.note(text),
+      spawn: (id, foe, x, y) => this.spawnRiftFoe(id, foe, x, y),
+      clear: (ids) => { for (const m of this.liveMonsters()) if (ids.has(m.spawn.id)) m.destroy(); },
+      closed: () => {
+        const r = s.run(s.core.closeRift());
+        if (!r.ok) return;
+        s.note(tr('note.riftClosed', { n: r.value.essence }));
+        sfx('lootRare');
+        s.save();
+      },
+    });
+    if (this.riftNoted !== key) s.note(tr('note.riftOpen'));
+    this.riftNoted = key;
+  }
+
+  private spawnRiftFoe(id: string, foe: RiftFoe, x: number, y: number): void {
+    const base = session().core.data.monsters.find((m) => m.id === foe.monsterId)!;
+    const def = { ...base, name: monsterName(base.id, base.name), hp: Math.round(base.hp * (foe.elite ? ELITE.hp : 1)), damage: Math.round(base.damage * (foe.elite ? ELITE.damage : 1)) };
+    const m = new Monster(this, def, { id, x: Math.floor(x / TILE), y: Math.floor(y / TILE) }, x, y, foe.elite ? ELITE.size : 1);
+    if (foe.elite) m.makeElite(tr('shade.elite'));
+    this.monsters.add(m);
+  }
+
   private refreshGates(): void {
     const gates = session().core.state.world.gates;
     const key = gates.map((g) => g.id).join(',');

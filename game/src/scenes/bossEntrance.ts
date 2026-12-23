@@ -6,7 +6,7 @@ import { tileAt, type Point } from '../world/map';
 import { reducedMotion } from './fx';
 import { GEMS } from './stone';
 import type { Monster } from '../entities/Monster';
-import type { DungeonScene } from './DungeonScene';
+import type { ArenaScene } from './ArenaScene';
 import { sfx } from '../audio/player';
 
 // Use the actual carved openings, including rooms with multiple entrances.
@@ -18,6 +18,16 @@ export function arenaBounds(map: DungeonMap) {
     if ((x===left || x===right || y===top || y===bottom) && tileAt(map,x,y)==='cave') doors.push({x,y});
   }
   return {doors, west:(left+1)*TILE, east:right*TILE, north:(top+1)*TILE, south:bottom*TILE};
+}
+
+export interface EntranceLines { color: number; top: string; bottom: string }
+
+/** The banner of a guardian behind a sealed arena; `rank` is shown for a rank-gate boss (B1). */
+export function sealedLines(floor:number, rank?:string):EntranceLines {
+  const lang=getLang();
+  return { color:GEMS[floor-1]!,
+    top:'B'+floor+(rank?'   /   '+({en:'RANK '+rank,zh:rank+' 级',ja:rank+' ランク'})[lang]:'')+'   /   '+({en:'ARENA SEALED',zh:'竞技场已封锁',ja:'闘技場封鎖'})[lang],
+    bottom:({en:'Defeat the guardian to break the seal',zh:'击败守卫，解除封印',ja:'守護者を倒して封印を解け'})[lang] };
 }
 
 export class BossEntrance {
@@ -32,10 +42,9 @@ export class BossEntrance {
   private landed = false;
   private readonly rest: number | null;
 
-  /** `rank` is shown on the banner for a rank-gate boss (B1). */
-  constructor(private scene:DungeonScene, private boss:Monster, floor:number, rank?:string) {
+  constructor(private scene:ArenaScene, private boss:Monster, lines:EntranceLines) {
     const {x,y} = boss;
-    this.color = GEMS[floor-1]!;
+    this.color = lines.color;
     this.zoom = scene.cameras.main.zoom;
     scene.cameras.main.stopFollow();
     this.ring = scene.add.graphics().setDepth(3);
@@ -54,11 +63,10 @@ export class BossEntrance {
     const title=(cy:number,text:string,size:number,color:string)=>ui.add.text(240,cy,text,{
       fontFamily:'monospace',fontStyle:'bold',fontSize:size+'px',color,resolution:2
     }).setOrigin(.5);
-    const lang=getLang();
     this.banner=ui.add.container(0,0,[frame,
-      title(20,'B'+floor+(rank?'   /   '+({en:'RANK '+rank,zh:rank+' 级',ja:rank+' ランク'})[lang]:'')+'   /   '+({en:'ARENA SEALED',zh:'竞技场已封锁',ja:'闘技場封鎖'})[lang],11,ink),
+      title(20,lines.top,11,ink),
       title(227,boss.def.name.toUpperCase(),17,'#fff4d6'),
-      title(250,({en:'Defeat the guardian to break the seal',zh:'击败守卫，解除封印',ja:'守護者を倒して封印を解け'})[lang],10,ink)
+      title(250,lines.bottom,10,ink)
     ]).setDepth(1000);
     scene.events.once('shutdown',this.dispose,this);
     sfx('portal');

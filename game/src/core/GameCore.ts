@@ -1,3 +1,6 @@
+import { isStock } from '../data/gear';
+import { RIFT_LEVEL, RIFT_REWARD } from './rifts';
+import { ENDINGS, FINALE_REWARD, finaleOpen, OATH_AFFIXES, OATH_BASE, type Ending } from './finale';
 import { initialSlide, isSlider, slide } from './gates/slider';
 import { boardSize, flips, initialBoard, solved } from './gates/runeLock';
 import { FUSIONS, eligible, encounter, type Encounter } from './awakening';
@@ -42,7 +45,7 @@ import { generateSkill, recipeName, skillName } from './skills/generator';
 import { tallyKey } from './tally';
 import { unlockAchievements } from './achievements';
 import { codexMilestonesDue, codexPay, newCodex, noteBound, noteKill, noteSets } from './codex';
-import { advanceTutorial, endTutorial, newProgress, type QuestProgress, type QuestSignal } from './tutorial';
+import { activeQuest, advanceTutorial, endTutorial, newProgress, type QuestProgress, type QuestSignal } from './tutorial';
 import { namingProblem, type Naming } from './skills/naming';
 import { levelForUses } from './skills/stats';
 import { trackUnique } from './skills/unique';
@@ -495,6 +498,52 @@ export class GameCore {
     this.s.jobs.counts[i]=count+1;
   }
 
+  /** Is there a rift to close here today? From level 3 on, and not while the first quests are teaching. */
+  riftOpen(region: RegionId = this.s.world.region): boolean {
+    if (this.s.player.level < RIFT_LEVEL || activeQuest(this.s) !== null) return false;
+    return this.s.rift?.day !== this.s.world.day || !this.s.rift.done.includes(region);
+  }
+
+  /** The rift in the player's region was beaten: Essence, a tome and (past home) mythril, once a day per region. */
+  closeRift(): Result<{ essence: number }> {
+    const region = this.s.world.region;
+    if (this.s.world.activeGate || !this.riftOpen(region)) return fail('No rift to close.');
+    const { essence, tier, mythril } = RIFT_REWARD[region];
+    const day = this.s.world.day;
+    this.s.rift = { day, done: [...(this.s.rift?.day === day ? this.s.rift.done : []), region] };
+    this.s.loot.essence += essence;
+    const notices = [this.gainTome(this.luck('combat'), tier)];
+    if (mythril > 0) notices.push(this.gainMaterial('mythril', mythril));
+    return ok({ essence }, notices);
+  }
+
+  /**
+   * The First Climber was beaten and the player chose an ending. The first win pays the Climber's Oath,
+   * Essence, mythril and a tier III tome; later wins pay a little, once a game day. Nothing is at risk here.
+   */
+  winFinale(ms: number, ending: Ending): Result<{ first: boolean; essence: number }> {
+    if (this.s.world.activeGate || !finaleOpen(this.s)) return fail('The First Gate is sealed.');
+    if (!ENDINGS.includes(ending)) return fail('Unknown ending.');
+    const rec = (this.s.finale ??= { wins: 0, bestMs: null, endings: [] });
+    const first = rec.wins === 0;
+    rec.wins += 1;
+    if (Number.isFinite(ms) && ms >= 0) rec.bestMs = Math.min(rec.bestMs ?? Infinity, Math.round(ms));
+    if (!rec.endings.includes(ending)) rec.endings.push(ending);
+    const day = this.s.world.day;
+    if (!first && rec.paidDay === day) return ok({ first, essence: 0 });
+    rec.paidDay = day;
+    const pay = first ? FINALE_REWARD.first : FINALE_REWARD.later;
+    this.s.loot.essence += pay.essence;
+    const notices = [this.gainMaterial('mythril', pay.mythril)];
+    if (first) {
+      const base = this.data.gearBases.find((b) => b.id === OATH_BASE)!;
+      const oath = makeGear(newId(this.s, 'g'), base, 'legendary', OATH_AFFIXES.map((a) => ({ ...a })));
+      // One of a kind: its own name, and locked so a bulk salvage cannot take it.
+      notices.push(this.gainTome(this.luck('combat'), FINALE_REWARD.first.tomeTier), this.gainGear({ ...oath, name: base.name, locked: true }));
+    }
+    return ok({ first, essence: pay.essence }, notices);
+  }
+
   claimJob(i:number):boolean {
     const job=JOBS[i];
     if (!job || this.s.world.activeGate || this.jobProgress(i)!==job.target) return false;
@@ -889,7 +938,7 @@ export class GameCore {
     const luck = this.luck('combat') + 5 * floor;
     const notices: Notice[] = [];
     if (kind === 'vault') {
-      const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool' && !b.set));
+      const base = this.rng.pick(this.data.gearBases.filter(b => b.slot !== 'tool' && isStock(b)));
       const rolled = rollRarity(this.rng, luck, this.legendaryBonus());
       const minimum = this.towerRun() ? towerVaultMinimum(floor) : active.path==='wager' ? (floor===FLOOR_COUNT?'legendary':'epic')
         : floor === FLOOR_COUNT ? 'epic' : floor >= 3 ? 'rare' : 'uncommon';
@@ -906,7 +955,7 @@ export class GameCore {
 
   buyEquipment(baseId: string): Result<Gear> {
     const base = this.data.gearBases.find((b) => b.id === baseId);
-    if (!base || base.set) return fail('That gear is not in your inventory.');
+    if (!base || !isStock(base)) return fail('That gear is not in your inventory.');
     const cost = equipmentPrice(base.tier);
     if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
     this.s.loot.essence -= cost;
@@ -932,7 +981,7 @@ export class GameCore {
   pray(): Result<Gear> {
     const cost = this.s.loot.prayed ? PRAYER_COST : 0;
     if (this.s.loot.essence < cost) return fail(`Need ${cost} Essence; you have ${this.s.loot.essence}.`);
-    const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool' && !b.set));
+    const base = this.rng.pick(this.data.gearBases.filter((b) => b.slot !== 'tool' && isStock(b)));
     const loot=this.s.loot;
     const roll=rollFromWeights(this.rng, this.drawOdds());
     const rarity=(loot.legendMisses??0)>=49?'legendary':
